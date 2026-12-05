@@ -32,6 +32,7 @@ Schema:
   "draft": {"subject": string, "body": string} (only when the user asked for a draft, email or reply)
 }
 Rules:
+- Always reply in the same language as the user's most recent message: Arabic in → Arabic out, English in → English out, any other language in → that language out.
 - If the user asked for a draft/email/reply, include "draft" and skip "checklist".
 - Otherwise include a "checklist" with 3-5 steps when the request is a task; plain "text" only for simple questions.
 - Keep text short and factual. Never invent numbers, names or dates.`;

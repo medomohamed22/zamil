@@ -17,7 +17,8 @@ export type IconName =
   | "bot"
   | "eye"
   | "eye-off"
-  | "refresh";
+  | "refresh"
+  | "menu";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   agents: (
@@ -106,6 +107,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M21 12a9 9 0 1 1-2.64-6.36" />
       <path d="M21 3v6h-6" />
+    </>
+  ),
+  menu: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M4 12h16" />
+      <path d="M4 17h9" />
     </>
   ),
 };

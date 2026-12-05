@@ -1,31 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  getAgent,
-  seedActivity,
-  seedMessages,
-  seedTasks,
-  type ActivityItem,
-  type AgentId,
-  type AgentTask,
-  type ChatMessage,
-  type ChecklistStep,
-} from "@/lib/agents";
-import { AgentRoster } from "@/components/AgentRoster";
-import { ActivityPanel } from "@/components/ActivityPanel";
+import type { AgentTask, ChatConversation, ChatMessage, ChecklistStep } from "@/lib/agents";
 import { ChatPanel } from "@/components/ChatPanel";
+import { Drawer } from "@/components/Drawer";
 import { TasksView } from "@/components/TasksView";
 import { SettingsView } from "@/components/SettingsView";
-import { AgentsSheet, BottomNav, type MainView } from "@/components/BottomNav";
 import { Icon } from "@/components/icons";
+import {
+  detectInitialLang,
+  LANG_STORAGE_KEY,
+  t,
+  type UILang,
+} from "@/lib/i18n";
 
-const STORAGE_KEY = "zamil-v1";
+const CHATS_KEY = "zamil-chats";
+const TASKS_KEY = "zamil-tasks";
 const AI_KEY_STORAGE = "zamil-ai-key";
 const AI_MODEL_STORAGE = "zamil-ai-model";
 const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
 const DEFAULT_AI_MODEL = "muse-ember";
 const MODEL = process.env.NEXT_PUBLIC_META_MODEL ?? "muse-ember";
+
+type View = "chat" | "tasks" | "settings";
+
+function uid(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function titleFrom(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const short = clean.length > 28 ? `${clean.slice(0, 27)}…` : clean;
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
 
 function readAiSettings(): { key: string; model: string } {
   if (typeof window === "undefined") return { key: "", model: MODEL };
@@ -49,14 +56,36 @@ function readWebSearch(): boolean {
   }
 }
 
-function uid(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+function readChats(): ChatConversation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CHATS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatConversation[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (c) => c && typeof c.id === "string" && Array.isArray(c.messages),
+    );
+  } catch {
+    return [];
+  }
 }
 
-function titleFrom(text: string): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const short = clean.length > 48 ? `${clean.slice(0, 45)}…` : clean;
-  return short.charAt(0).toUpperCase() + short.slice(1);
+function readTasks(): AgentTask[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(TASKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as AgentTask[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function newConversation(): ChatConversation {
+  const now = Date.now();
+  return { id: uid(), title: "", messages: [], createdAt: now, updatedAt: now };
 }
 
 interface ApiReply {
@@ -66,37 +95,81 @@ interface ApiReply {
   sources?: { title: string; url: string }[];
 }
 
-interface PersistedState {
-  histories?: Record<AgentId, ChatMessage[]>;
-  tasks?: AgentTask[];
-  activity?: ActivityItem[];
-}
-
-function readStored(): PersistedState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as PersistedState) : null;
-  } catch {
-    return null; // Corrupt storage: fall back to the seeded state.
-  }
-}
-
 export default function ZamilApp() {
-  const [activeAgentId, setActiveAgentId] = useState<AgentId>("sales");
-  const [histories, setHistories] = useState<Record<AgentId, ChatMessage[]>>(
-    () => readStored()?.histories ?? seedMessages(),
-  );
-  const [tasks, setTasks] = useState<AgentTask[]>(() => readStored()?.tasks ?? seedTasks());
-  const [activity, setActivity] = useState<ActivityItem[]>(() => readStored()?.activity ?? seedActivity());
-  const [view, setView] = useState<MainView>("chat");
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [activityOpen, setActivityOpen] = useState(true);
+  const [lang, setLang] = useState<UILang>(() => detectInitialLang());
+  const [chats, setChats] = useState<ChatConversation[]>(() => readChats());
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<AgentTask[]>(() => readTasks());
+  const [view, setView] = useState<View>("chat");
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
   // The user's own Meta API key + model, stored only in this browser.
   const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
+
+  // UI language: document dir/lang + persistence.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Storage unavailable — the setting still applies in memory.
+    }
+  }, [lang]);
+
+  // Persist chats + tasks (client only).
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+    } catch {
+      // Storage full or unavailable — the app keeps working in memory.
+    }
+  }, [chats]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+    } catch {
+      // Storage full or unavailable — the app keeps working in memory.
+    }
+  }, [tasks]);
+
+  const tasksRef = useRef(tasks);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
+
+  // Simulated work: every few seconds the oldest in-progress task advances one step.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = tasksRef.current;
+      const idx = current.findIndex((t) => t.status === "in-progress" && !t.hold);
+      if (idx === -1) return;
+      const task = current[idx];
+      const steps: ChecklistStep[] = task.steps.map((s) => ({ ...s }));
+      const cur = steps.findIndex((s) => s.status === "in-progress");
+      if (cur === -1) return;
+      const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      steps[cur] = { ...steps[cur], status: "completed", detail: `Completed · ${time}` };
+      const next = steps.findIndex((s) => s.status === "pending");
+      if (next !== -1) steps[next] = { ...steps[next], status: "in-progress", detail: "In progress" };
+      const done = steps.filter((s) => s.status === "completed").length;
+      const progress = Math.round((done / steps.length) * 100);
+      const status = done === steps.length ? "completed" : "in-progress";
+      const updated: AgentTask = { ...task, steps, stepsDone: done, progress, status };
+      setTasks((prev) => {
+        const nextTasks = [...prev];
+        nextTasks[idx] = updated;
+        return nextTasks;
+      });
+    }, 3500);
+    return () => clearInterval(timer);
+  }, []);
+
+  const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
+  const messages: ChatMessage[] = activeChat?.messages ?? [];
 
   function toggleWebSearch() {
     setWebSearch((prev) => {
@@ -132,63 +205,55 @@ export default function ZamilApp() {
     }
   }
 
-  const tasksRef = useRef(tasks);
-  useEffect(() => {
-    tasksRef.current = tasks;
-  }, [tasks]);
-
-  // Persist state (client only — this component never renders on the server).
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ histories, tasks, activity }));
-    } catch {
-      // Storage full or unavailable — the app keeps working in memory.
+  /** Start a fresh chat. If the current one is still empty, just keep it. */
+  function newChat() {
+    if (activeChat && activeChat.messages.length === 0) {
+      setView("chat");
+      setDrawerOpen(false);
+      return;
     }
-  }, [histories, tasks, activity]);
-
-  function pushActivity(agentId: AgentId, text: string) {
-    setActivity((prev) => [{ id: uid(), agentId, text, createdAt: Date.now() }, ...prev].slice(0, 30));
+    const chat = newConversation();
+    setChats((prev) => [chat, ...prev]);
+    setActiveChatId(chat.id);
+    setView("chat");
+    setDrawerOpen(false);
   }
 
-  // Simulated work: every few seconds the oldest in-progress task advances one step.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const current = tasksRef.current;
-      const idx = current.findIndex((t) => t.status === "in-progress" && !t.hold);
-      if (idx === -1) return;
-      const task = current[idx];
-      const steps: ChecklistStep[] = task.steps.map((s) => ({ ...s }));
-      const cur = steps.findIndex((s) => s.status === "in-progress");
-      if (cur === -1) return;
-      const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-      steps[cur] = { ...steps[cur], status: "completed", detail: `Completed · ${time}` };
-      const finishedLabel = steps[cur].label;
-      const next = steps.findIndex((s) => s.status === "pending");
-      if (next !== -1) steps[next] = { ...steps[next], status: "in-progress", detail: "In progress" };
-      const done = steps.filter((s) => s.status === "completed").length;
-      const progress = Math.round((done / steps.length) * 100);
-      const status = done === steps.length ? "completed" : "in-progress";
-      const updated: AgentTask = { ...task, steps, stepsDone: done, progress, status };
-      setTasks((prev) => {
-        const nextTasks = [...prev];
-        nextTasks[idx] = updated;
-        return nextTasks;
-      });
-      pushActivity(task.agentId, `completed "${finishedLabel.toLowerCase()}"`);
-      if (status === "completed") {
-        pushActivity(task.agentId, `completed ${task.title.toLowerCase()}`);
-      }
-    }, 3500);
-    return () => clearInterval(timer);
-  }, []);
+  function selectChat(id: string) {
+    setActiveChatId(id);
+    setView("chat");
+    setDrawerOpen(false);
+  }
 
-  const agent = getAgent(activeAgentId);
-  const messages = histories[activeAgentId] ?? [];
+  function deleteChat(id: string) {
+    setChats((prev) => prev.filter((c) => c.id !== id));
+    if (activeChatId === id) setActiveChatId(null);
+  }
+
+  function updateChatMessages(chatId: string, updater: (msgs: ChatMessage[]) => ChatMessage[]) {
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === chatId
+          ? { ...c, messages: updater(c.messages), updatedAt: Date.now() }
+          : c,
+      ),
+    );
+  }
 
   async function sendMessage(text: string, aiOverride?: { apiKey?: string; model?: string }) {
-    const agentId = activeAgentId;
-    const userMsg: ChatMessage = { id: uid(), role: "user", agentId, text, createdAt: Date.now() };
-    const historyForApi = [...messages, userMsg]
+    // Ensure there is a conversation to send in.
+    let chatId = activeChatId;
+    if (!chatId) {
+      const chat = newConversation();
+      chatId = chat.id;
+      setChats((prev) => [chat, ...prev]);
+      setActiveChatId(chat.id);
+    }
+    const targetId = chatId;
+    const current = chats.find((c) => c.id === targetId);
+    const baseMessages = current?.messages ?? [];
+    const userMsg: ChatMessage = { id: uid(), role: "user", text, createdAt: Date.now() };
+    const historyForApi = [...baseMessages, userMsg]
       .slice(-12)
       .map((m) => ({
         role: m.role === "agent" ? ("assistant" as const) : ("user" as const),
@@ -196,14 +261,25 @@ export default function ZamilApp() {
       }))
       .filter((m) => m.content.trim() !== "");
 
-    setHistories((prev) => ({ ...prev, [agentId]: [...(prev[agentId] ?? []), userMsg] }));
+    const title = titleFrom(text);
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === targetId
+          ? {
+              ...c,
+              title: c.title || title,
+              messages: [...c.messages, userMsg],
+              updatedAt: Date.now(),
+            }
+          : c,
+      ),
+    );
     setSending(true);
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          agentId,
           messages: historyForApi,
           ...(aiOverride?.apiKey ? { apiKey: aiOverride.apiKey } : {}),
           ...(aiOverride?.model ? { model: aiOverride.model } : {}),
@@ -212,12 +288,11 @@ export default function ZamilApp() {
       });
       const data = (await res.json()) as { mode?: string; reply?: ApiReply };
       setMode(data.mode === "live" ? "live" : "demo");
-      const reply = data.reply ?? { text: "I couldn't produce a reply. Please try again." };
+      const reply = data.reply ?? { text: t(lang, "noReply") };
 
       const agentMsg: ChatMessage = {
         id: uid(),
         role: "agent",
-        agentId,
         text: reply.text,
         createdAt: Date.now(),
       };
@@ -238,8 +313,7 @@ export default function ZamilApp() {
         const done = steps.filter((s) => s.status === "completed").length;
         const task: AgentTask = {
           id: taskId,
-          agentId,
-          title: titleFrom(text),
+          title,
           status: done === steps.length ? "completed" : "in-progress",
           progress: Math.round((done / steps.length) * 100),
           stepsDone: done,
@@ -251,7 +325,6 @@ export default function ZamilApp() {
         agentMsg.checklist = steps;
         agentMsg.taskId = taskId;
         setTasks((prev) => [task, ...prev]);
-        pushActivity(agentId, `started ${task.title.toLowerCase()}`);
       }
 
       if (reply.draft) {
@@ -262,160 +335,113 @@ export default function ZamilApp() {
         agentMsg.sources = reply.sources;
       }
 
-      setHistories((prev) => ({ ...prev, [agentId]: [...(prev[agentId] ?? []), agentMsg] }));
+      updateChatMessages(targetId, (msgs) => [...msgs, agentMsg]);
     } catch {
-      setHistories((prev) => ({
-        ...prev,
-        [agentId]: [
-          ...(prev[agentId] ?? []),
-          {
-            id: uid(),
-            role: "agent",
-            agentId,
-            text: "I couldn't reach the agent service. Please check your connection and try again.",
-            createdAt: Date.now(),
-          },
-        ],
-      }));
+      updateChatMessages(targetId, (msgs) => [
+        ...msgs,
+        {
+          id: uid(),
+          role: "agent",
+          text: t(lang, "cantReach"),
+          createdAt: Date.now(),
+        },
+      ]);
     } finally {
       setSending(false);
     }
   }
 
   function approveDraft(messageId: string) {
-    setHistories((prev) => ({
-      ...prev,
-      [activeAgentId]: (prev[activeAgentId] ?? []).map((m) =>
+    if (!activeChatId) return;
+    updateChatMessages(activeChatId, (msgs) =>
+      msgs.map((m) =>
         m.id === messageId && m.draft ? { ...m, draft: { ...m.draft, status: "approved" } } : m,
       ),
-    }));
-    pushActivity(activeAgentId, "approved a draft reply");
+    );
   }
 
   function saveDraft(messageId: string, body: string) {
-    setHistories((prev) => ({
-      ...prev,
-      [activeAgentId]: (prev[activeAgentId] ?? []).map((m) =>
+    if (!activeChatId) return;
+    updateChatMessages(activeChatId, (msgs) =>
+      msgs.map((m) =>
         m.id === messageId && m.draft ? { ...m, draft: { ...m.draft, body } } : m,
       ),
-    }));
-  }
-
-  function newTask() {
-    const greeting: ChatMessage = {
-      id: uid(),
-      role: "agent",
-      agentId: activeAgentId,
-      text: `Hi, I'm ${agent.name}. What should I work on?`,
-      createdAt: Date.now(),
-    };
-    setHistories((prev) => ({ ...prev, [activeAgentId]: [greeting] }));
-    setView("chat");
-  }
-
-  function selectAgent(id: AgentId) {
-    setActiveAgentId(id);
-    setView("chat");
-    setSheetOpen(false);
+    );
   }
 
   function clearHistory() {
-    setHistories(seedMessages());
-    setTasks(seedTasks());
-    setActivity(seedActivity());
+    setChats([]);
+    setTasks([]);
+    setActiveChatId(null);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(CHATS_KEY);
+      localStorage.removeItem(TASKS_KEY);
     } catch {
       // Ignore storage errors.
     }
   }
 
+  function setLangAndClose(next: UILang) {
+    setLang(next);
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-white">
-      <header className="shrink-0 border-b border-black/10 bg-white">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-center px-4 py-3 sm:px-6 lg:justify-between lg:py-4">
-          <div className="flex items-baseline gap-3">
-            <h1 className="font-display text-[38px] font-semibold leading-none tracking-tight lg:text-[44px]">
-              Zamil
-            </h1>
-            <p className="hidden text-[15px] text-neutral-600 md:block">
-              Your AI teammates, always working.
-            </p>
-          </div>
-          <div className="hidden items-center gap-2 lg:flex">
-            <button
-              type="button"
-              onClick={() => setView("tasks")}
-              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
-            >
-              <Icon name="tasks" className="h-4 w-4" />
-              Tasks
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("settings")}
-              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
-            >
-              <Icon name="settings" className="h-4 w-4" />
-              Settings
-            </button>
-            <button
-              type="button"
-              onClick={newTask}
-              className="flex min-h-11 items-center gap-2 rounded-xl bg-black px-5 text-sm font-semibold text-white transition hover:bg-neutral-800"
-            >
-              <Icon name="plus" className="h-4 w-4" />
-              New Task
-            </button>
-          </div>
+      <header className="flex shrink-0 items-center justify-between border-b border-black/10 bg-white px-3 py-2.5 sm:px-4">
+        {/* Wordmark + hamburger (inline-start: right in RTL, left in LTR). */}
+        <div className="flex items-center gap-1">
+          <span className="font-display text-[26px] font-semibold leading-none tracking-tight">
+            Zamil
+          </span>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label={t(lang, "menu")}
+            className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100"
+          >
+            <Icon name="menu" className="h-5 w-5" />
+          </button>
         </div>
+        {/* EN/AR toggle (inline-end). Shows the language you switch to. */}
+        <button
+          type="button"
+          onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+          aria-label={lang === "ar" ? "Switch to English" : "التبديل إلى العربية"}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/20 bg-white text-xs font-bold transition hover:bg-neutral-100"
+        >
+          {lang === "ar" ? "EN" : "AR"}
+        </button>
       </header>
 
       {mode === "demo" && (
-        <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug sm:px-6">
+        <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug">
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            <span className="font-bold">Demo mode</span> — replies are generated locally. Add your
-            key in Settings → AI Connection to connect the live model.
-          </p>
+          <p>{t(lang, "demoBanner")}</p>
         </div>
       )}
 
-      <main className="min-h-0 flex-1 bg-neutral-100 lg:bg-white">
+      <main className="min-h-0 flex-1 bg-white">
         {view === "chat" ? (
-          <div className="mx-auto flex h-full max-w-[1600px] gap-4 px-3 pb-20 pt-3 sm:px-4 lg:gap-5 lg:px-6 lg:pb-5 lg:pt-4">
-            <aside className="hidden w-[220px] shrink-0 lg:block xl:w-[240px]">
-              <AgentRoster activeId={activeAgentId} onSelect={selectAgent} />
-            </aside>
-            <div className="min-w-0 flex-1">
-              <ChatPanel
-                agent={agent}
-                messages={messages}
-                tasks={tasks}
-                sending={sending}
-                activityOpen={activityOpen}
-                aiKey={ai.key}
-                aiModel={ai.model}
-                onToggleActivity={() => setActivityOpen((v) => !v)}
-                onSend={sendMessage}
-                onApproveDraft={approveDraft}
-                onSaveDraft={saveDraft}
-                onNewTask={newTask}
-              />
-            </div>
-            {activityOpen && (
-              <aside className="hidden w-[250px] shrink-0 lg:block xl:w-[270px]">
-                <ActivityPanel activity={activity} />
-              </aside>
-            )}
-          </div>
+          <ChatPanel
+            lang={lang}
+            messages={messages}
+            tasks={tasks}
+            sending={sending}
+            aiKey={ai.key}
+            aiModel={ai.model}
+            onSend={sendMessage}
+            onApproveDraft={approveDraft}
+            onSaveDraft={saveDraft}
+            onNewChat={newChat}
+          />
         ) : view === "tasks" ? (
           <div className="h-full overflow-y-auto bg-white pt-4">
-            <TasksView tasks={tasks} />
+            <TasksView lang={lang} tasks={tasks} />
           </div>
         ) : (
           <div className="h-full overflow-y-auto bg-white pt-4">
             <SettingsView
+              lang={lang}
               mode={mode}
               model={ai.model}
               aiKey={ai.key}
@@ -425,17 +451,29 @@ export default function ZamilApp() {
               onSaveAi={saveAi}
               onClearAi={clearAi}
               onClearHistory={clearHistory}
+              onSetLang={setLangAndClose}
             />
           </div>
         )}
       </main>
 
-      <BottomNav view={view} onNavigate={setView} onOpenAgents={() => setSheetOpen(true)} />
-      <AgentsSheet
-        open={sheetOpen}
-        activeId={activeAgentId}
-        onSelect={selectAgent}
-        onClose={() => setSheetOpen(false)}
+      <Drawer
+        open={drawerOpen}
+        lang={lang}
+        chats={chats}
+        activeChatId={activeChatId}
+        onClose={() => setDrawerOpen(false)}
+        onNewChat={newChat}
+        onSelectChat={selectChat}
+        onDeleteChat={deleteChat}
+        onGoTasks={() => {
+          setView("tasks");
+          setDrawerOpen(false);
+        }}
+        onGoSettings={() => {
+          setView("settings");
+          setDrawerOpen(false);
+        }}
       />
     </div>
   );

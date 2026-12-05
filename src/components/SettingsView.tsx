@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { AGENTS } from "@/lib/agents";
+import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 const DEFAULT_MODELS = ["muse-ember"];
 
 interface SettingsViewProps {
+  lang: UILang;
   mode: "live" | "demo" | null;
   model: string;
   aiKey: string;
@@ -16,6 +17,7 @@ interface SettingsViewProps {
   onSaveAi: (key: string, model: string) => void;
   onClearAi: () => void;
   onClearHistory: () => void;
+  onSetLang: (lang: UILang) => void;
 }
 
 function uniqueModels(list: string[]): string[] {
@@ -23,6 +25,7 @@ function uniqueModels(list: string[]): string[] {
 }
 
 export function SettingsView({
+  lang,
   mode,
   model,
   aiKey,
@@ -32,6 +35,7 @@ export function SettingsView({
   onSaveAi,
   onClearAi,
   onClearHistory,
+  onSetLang,
 }: SettingsViewProps) {
   const [keyInput, setKeyInput] = useState(aiKey);
   const [showKey, setShowKey] = useState(false);
@@ -46,7 +50,7 @@ export function SettingsView({
   async function refreshModels() {
     const key = keyInput.trim();
     if (!key) {
-      setRefreshError("Enter your API key first.");
+      setRefreshError(t(lang, "enterKeyFirst"));
       return;
     }
     setRefreshing(true);
@@ -65,7 +69,7 @@ export function SettingsView({
       setModels(data.models);
       if (!data.models.includes(selectedModel)) setSelectedModel(data.models[0]);
     } catch {
-      setRefreshError("Couldn't load models — check your key and try again.");
+      setRefreshError(t(lang, "loadModelsError"));
     } finally {
       setRefreshing(false);
     }
@@ -76,9 +80,7 @@ export function SettingsView({
     const chosen = selectedModel.trim() || "muse-ember";
     onSaveAi(key, chosen);
     setModels((prev) => uniqueModels([chosen, ...prev]));
-    setSavedMsg(
-      key ? "Saved — chats will now use your key." : "Saved — no key set, chats stay in demo mode.",
-    );
+    setSavedMsg(key ? t(lang, "savedWithKey") : t(lang, "savedNoKey"));
   }
 
   function clear() {
@@ -87,34 +89,66 @@ export function SettingsView({
     setSelectedModel("muse-ember");
     setModels([...DEFAULT_MODELS]);
     setRefreshError(null);
-    setSavedMsg("Key removed — chats are back in demo mode.");
+    setSavedMsg(t(lang, "keyRemoved"));
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-2 lg:pb-8">
-      <h2 className="text-2xl font-bold">Settings</h2>
-      <p className="mt-1 text-sm text-neutral-500">Model, mode and your agent team.</p>
+    <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
+      <h2 className="text-2xl font-bold">{t(lang, "settings")}</h2>
+      <p className="mt-1 text-sm text-neutral-500">{t(lang, "settingsSub")}</p>
 
-      <section aria-label="Model" className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5">
-        <h3 className="text-base font-bold">Model</h3>
+      <section
+        aria-label={t(lang, "language")}
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+      >
+        <h3 className="text-base font-bold">{t(lang, "language")}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500">{t(lang, "languageSub")}</p>
+        <div className="mt-3 flex gap-2" role="group" aria-label={t(lang, "language")}>
+          {(["en", "ar"] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => onSetLang(code)}
+              aria-pressed={lang === code}
+              className={`min-h-11 rounded-lg px-5 text-sm font-semibold transition ${
+                lang === code
+                  ? "bg-black text-white"
+                  : "border border-black/20 bg-white hover:bg-neutral-100"
+              }`}
+            >
+              {code === "en" ? t(lang, "english") : t(lang, "arabic")}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section
+        aria-label={t(lang, "modelSection")}
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+      >
+        <h3 className="text-base font-bold">{t(lang, "modelSection")}</h3>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">Provider</dt>
+            <dt className="text-neutral-500">{t(lang, "provider")}</dt>
             <dd className="font-semibold">Meta Model API</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">Model</dt>
+            <dt className="text-neutral-500">{t(lang, "modelLabel")}</dt>
             <dd className="font-semibold">{model}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">Mode</dt>
+            <dt className="text-neutral-500">{t(lang, "modeLabel")}</dt>
             <dd>
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
                   mode === "live" ? "bg-black text-white" : "bg-neutral-100 text-black"
                 }`}
               >
-                {mode === "live" ? "Live" : mode === "demo" ? "Demo mode" : "Not connected yet"}
+                {mode === "live"
+                  ? t(lang, "live")
+                  : mode === "demo"
+                    ? t(lang, "demoMode")
+                    : t(lang, "notConnected")}
               </span>
             </dd>
           </div>
@@ -123,26 +157,27 @@ export function SettingsView({
           <p className="mt-4 flex items-start gap-2 rounded-xl bg-neutral-100 p-3 text-sm leading-relaxed">
             <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              Demo mode — replies are generated locally on this device. Add your key in AI
-              Connection below, or set{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 text-[13px] font-semibold">META_API_KEY</code>{" "}
-              in the environment. The key is never stored in the code.
+              {t(lang, "demoNote").split("META_API_KEY")[0]}
+              <code className="rounded bg-white px-1.5 py-0.5 text-[13px] font-semibold">
+                META_API_KEY
+              </code>
+              {t(lang, "demoNote").split("META_API_KEY")[1]}
             </span>
           </p>
         )}
       </section>
 
       <section
-        aria-label="AI Connection"
+        aria-label={t(lang, "aiConnection")}
         className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
       >
-        <h3 className="text-base font-bold">AI Connection</h3>
+        <h3 className="text-base font-bold">{t(lang, "aiConnection")}</h3>
         <p className="mt-1 text-sm leading-relaxed text-neutral-500">
-          Use your own Meta API key to chat with the live model — no server setup needed.
+          {t(lang, "aiConnectionSub")}
         </p>
 
         <label htmlFor="ai-key" className="mt-4 block text-sm font-semibold">
-          API key
+          {t(lang, "apiKey")}
         </label>
         <div className="relative mt-1.5">
           <input
@@ -153,17 +188,17 @@ export function SettingsView({
               setKeyInput(e.target.value);
               setSavedMsg(null);
             }}
-            placeholder="Paste your Meta API key"
+            placeholder={t(lang, "apiKeyPlaceholder")}
             autoComplete="off"
             spellCheck={false}
-            className="min-h-12 w-full rounded-xl border border-black/20 bg-white py-3 pl-4 pr-12 text-sm outline-none transition placeholder:text-neutral-500 focus:ring-2 focus:ring-black"
+            className="min-h-12 w-full rounded-xl border border-black/20 bg-white py-3 ps-4 pe-12 text-sm outline-none transition placeholder:text-neutral-500 focus:ring-2 focus:ring-black"
           />
           <button
             type="button"
             onClick={() => setShowKey((v) => !v)}
-            aria-label={showKey ? "Hide API key" : "Show API key"}
+            aria-label={showKey ? t(lang, "hideKey") : t(lang, "showKey")}
             aria-pressed={showKey}
-            className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100"
+            className="absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100"
           >
             <Icon name={showKey ? "eye-off" : "eye"} className="h-5 w-5" />
           </button>
@@ -176,11 +211,8 @@ export function SettingsView({
             disabled={refreshing}
             className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100 disabled:cursor-default disabled:opacity-50"
           >
-            <Icon
-              name="refresh"
-              className={`h-4 w-4 ${refreshing ? "animate-zamil-spin" : ""}`}
-            />
-            {refreshing ? "Loading..." : "Refresh models"}
+            <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-zamil-spin" : ""}`} />
+            {refreshing ? t(lang, "loading") : t(lang, "refreshModels")}
           </button>
           {refreshError && (
             <p
@@ -194,7 +226,7 @@ export function SettingsView({
         </div>
 
         <label htmlFor="ai-model" className="mt-4 block text-sm font-semibold">
-          Model
+          {t(lang, "modelLabel")}
         </label>
         <select
           id="ai-model"
@@ -212,21 +244,21 @@ export function SettingsView({
           ))}
         </select>
         <p className="mt-1.5 text-xs text-neutral-500">
-          Model id: <code className="font-semibold text-black">{selectedModel}</code>
+          {t(lang, "modelId")} <code className="font-semibold text-black">{selectedModel}</code>
         </p>
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold">Web search</p>
+            <p className="text-sm font-semibold">{t(lang, "webSearch")}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
-              Let the live model search the web and cite its sources.
+              {t(lang, "webSearchSub")}
             </p>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={webSearch}
-            aria-label="Web search"
+            aria-label={t(lang, "webSearch")}
             onClick={onToggleWebSearch}
             className={`relative h-6 w-11 shrink-0 rounded-full transition ${
               webSearch ? "bg-black" : "bg-neutral-300"
@@ -234,7 +266,7 @@ export function SettingsView({
           >
             <span
               className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                webSearch ? "left-[22px]" : "left-0.5"
+                webSearch ? "start-[22px]" : "start-0.5"
               }`}
             />
           </button>
@@ -246,7 +278,7 @@ export function SettingsView({
             onClick={save}
             className="min-h-11 rounded-lg bg-black px-5 text-sm font-semibold text-white transition hover:bg-neutral-800"
           >
-            Save
+            {t(lang, "save")}
           </button>
           <button
             type="button"
@@ -254,7 +286,7 @@ export function SettingsView({
             className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
           >
             <Icon name="trash" className="h-4 w-4" />
-            Remove key
+            {t(lang, "removeKey")}
           </button>
         </div>
         {savedMsg && (
@@ -265,51 +297,36 @@ export function SettingsView({
         )}
 
         <p className="mt-4 text-sm text-neutral-500">
-          Active model: <span className="font-semibold text-black">{model}</span> · Last reply:{" "}
+          {t(lang, "activeModel")}{" "}
+          <span className="font-semibold text-black">{model}</span> · {t(lang, "lastReply")}{" "}
           <span className="font-semibold text-black">
-            {mode === "live" ? "Live" : mode === "demo" ? "Demo" : "Not tested yet"}
+            {mode === "live"
+              ? t(lang, "liveReply")
+              : mode === "demo"
+                ? t(lang, "demoReply")
+                : t(lang, "notTested")}
           </span>
         </p>
 
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-neutral-100 p-3 text-sm leading-relaxed">
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Your key is stored only in this browser and is sent only to this site&apos;s server to
-            call Meta&apos;s API.
-          </span>
+          <span>{t(lang, "keyNote")}</span>
         </p>
       </section>
 
-      <section aria-label="Your agents" className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5">
-        <h3 className="text-base font-bold">Your agents</h3>
-        <ul className="mt-3 divide-y divide-black/10">
-          {AGENTS.map((agent) => (
-            <li key={agent.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100">
-                <Icon name="bot" className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold">{agent.name}</p>
-                <p className="text-sm text-neutral-500">{agent.role}</p>
-                <p className="mt-0.5 text-sm leading-relaxed text-neutral-600">{agent.description}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label="Chat history" className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5">
-        <h3 className="text-base font-bold">Chat history</h3>
-        <p className="mt-1 text-sm leading-relaxed text-neutral-500">
-          Chats are stored only in this browser (localStorage). Clearing them cannot be undone.
-        </p>
+      <section
+        aria-label={t(lang, "historySection")}
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+      >
+        <h3 className="text-base font-bold">{t(lang, "historySection")}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500">{t(lang, "historyNote")}</p>
         <button
           type="button"
           onClick={onClearHistory}
           className="mt-3 flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
         >
           <Icon name="trash" className="h-4 w-4" />
-          Clear all chat history
+          {t(lang, "clearHistory")}
         </button>
       </section>
     </div>

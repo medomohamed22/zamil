@@ -9,7 +9,7 @@ const ZamilApp = dynamic(() => import("@/components/ZamilApp"), {
   loading: () => (
     <div className="flex h-dvh flex-col items-center justify-center bg-white">
       <p className="font-display text-5xl font-semibold">Zamil</p>
-      <p className="mt-2 text-sm text-neutral-500">Your AI teammates, always working.</p>
+      <p className="mt-2 text-sm text-neutral-500">Your AI teammate, always working.</p>
     </div>
   ),
 });

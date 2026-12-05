@@ -1,17 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAgent, type AgentId } from "@/lib/agents";
+import { ZAMIL_SYSTEM_PROMPT } from "@/lib/agents";
 import { generateLocalDemo } from "@/lib/ai/fallback";
 import { chatWithMeta, type AgentReply } from "@/lib/ai/meta";
 
 interface ChatBody {
-  agentId?: string;
   messages?: { role?: string; content?: string }[];
   apiKey?: string;
   model?: string;
   webSearch?: boolean;
 }
-
-const VALID_IDS = new Set(["sales", "support", "research", "coder"]);
 
 export async function POST(req: NextRequest) {
   let body: ChatBody;
@@ -19,11 +16,6 @@ export async function POST(req: NextRequest) {
     body = (await req.json()) as ChatBody;
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
-  }
-
-  const agentId = (body.agentId ?? "") as AgentId;
-  if (!VALID_IDS.has(agentId)) {
-    return NextResponse.json({ error: "Unknown agentId" }, { status: 400 });
   }
 
   const messages = (body.messages ?? [])
@@ -37,7 +29,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "A user message is required" }, { status: 400 });
   }
 
-  const agent = getAgent(agentId);
   // Precedence: key/model from the request body (user's own key from Settings)
   // win over the server environment; the env wins over the built-in default.
   const bodyKey = typeof body.apiKey === "string" && body.apiKey.trim() !== "" ? body.apiKey.trim() : undefined;
@@ -50,11 +41,10 @@ export async function POST(req: NextRequest) {
 
   // Demo mode: no key configured yet.
   if (!apiKey) {
-    const reply = generateLocalDemo(agentId, lastUserText);
+    const reply = generateLocalDemo(lastUserText);
     return NextResponse.json({
       mode: "demo",
       model,
-      agentId,
       reply,
       sources: [],
       note: "Demo mode — set META_API_KEY to talk to the live model.",
@@ -63,7 +53,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const reply: AgentReply = await chatWithMeta({
-      systemPrompt: agent.systemPrompt,
+      systemPrompt: ZAMIL_SYSTEM_PROMPT,
       messages,
       apiKey,
       model,
@@ -72,16 +62,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       mode: "live",
       model,
-      agentId,
       reply,
       sources: reply.sources ?? [],
     });
   } catch {
-    const reply = generateLocalDemo(agentId, lastUserText);
+    const reply = generateLocalDemo(lastUserText);
     return NextResponse.json({
       mode: "demo",
       model,
-      agentId,
       reply,
       sources: [],
       note: "Meta API was unreachable — fell back to the local demo generator.",

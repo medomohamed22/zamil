@@ -1,0 +1,267 @@
+/**
+ * Zamil i18n — English + Arabic UI strings.
+ *
+ * UI language (this file) and reply language are independent: the UI follows
+ * the EN/AR toggle, while the agent's replies follow the language of the
+ * user's most recent message (see the system prompt in lib/agents.ts and
+ * the demo fallback in lib/ai/fallback.ts).
+ */
+
+export type UILang = "en" | "ar";
+
+export const LANG_STORAGE_KEY = "zamil-ui-lang";
+
+export function detectInitialLang(): UILang {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
+      if (stored === "ar" || stored === "en") return stored;
+    } catch {
+      // Ignore storage errors.
+    }
+    if (typeof navigator !== "undefined") {
+      return navigator.language.toLowerCase().startsWith("ar") ? "ar" : "en";
+    }
+  }
+  return "en";
+}
+
+const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+/** True when the text contains Arabic script — used for reply-language detection. */
+export function isArabicText(text: string): boolean {
+  return ARABIC_RE.test(text);
+}
+
+type Dict = Record<string, string>;
+
+const EN: Dict = {
+  tagline: "Your AI teammate, always working.",
+  newChat: "New chat",
+  chatHistory: "Chat history",
+  tasks: "Tasks",
+  settings: "Settings",
+  menu: "Menu",
+  close: "Close",
+  noChats: "No chats yet",
+  deleteChat: "Delete chat",
+  greetingMorning: "Good morning",
+  greetingAfternoon: "Good afternoon",
+  greetingEvening: "Good evening",
+  greetingSub: "How can I help you?",
+  composerPlaceholder: "Ask Zamil…",
+  sendMessage: "Send message",
+  typing: "Zamil is typing",
+  demoBanner:
+    "Demo mode — replies are generated locally. Add your key in Settings → AI Connection to connect the live model.",
+  tasksSubtitle: "Everything Zamil is working on for you.",
+  noTasks: "No tasks yet",
+  noTasksSub: "Ask Zamil to do something and it will show up here.",
+  inProgress: "In progress",
+  completed: "Completed",
+  progressLabel: "Progress",
+  showSteps: "Show steps",
+  hideSteps: "Hide steps",
+  taskComplete: "Task complete — ready for your review.",
+  sources: "Sources",
+  draftLabel: "Draft",
+  approved: "Approved",
+  approve: "Approve",
+  edit: "Edit",
+  saveDraft: "Save draft",
+  cancel: "Cancel",
+  editDraft: "Edit draft",
+  settingsSub: "Model, mode and your AI teammate.",
+  modelSection: "Model",
+  provider: "Provider",
+  modelLabel: "Model",
+  modeLabel: "Mode",
+  live: "Live",
+  demoMode: "Demo mode",
+  notConnected: "Not connected yet",
+  demoNote:
+    "Demo mode — replies are generated locally on this device. Add your key in AI Connection below, or set META_API_KEY in the environment. The key is never stored in the code.",
+  aiConnection: "AI Connection",
+  aiConnectionSub:
+    "Use your own Meta API key to chat with the live model — no server setup needed.",
+  apiKey: "API key",
+  apiKeyPlaceholder: "Paste your Meta API key",
+  showKey: "Show API key",
+  hideKey: "Hide API key",
+  refreshModels: "Refresh models",
+  loading: "Loading...",
+  enterKeyFirst: "Enter your API key first.",
+  loadModelsError: "Couldn't load models — check your key and try again.",
+  modelId: "Model id:",
+  webSearch: "Web search",
+  webSearchSub: "Let the live model search the web and cite its sources.",
+  save: "Save",
+  removeKey: "Remove key",
+  savedWithKey: "Saved — chats will now use your key.",
+  savedNoKey: "Saved — no key set, chats stay in demo mode.",
+  keyRemoved: "Key removed — chats are back in demo mode.",
+  activeModel: "Active model:",
+  lastReply: "Last reply:",
+  liveReply: "Live",
+  demoReply: "Demo",
+  notTested: "Not tested yet",
+  keyNote:
+    "Your key is stored only in this browser and is sent only to this site's server to call Meta's API.",
+  language: "Language",
+  languageSub: "Interface language and reading direction.",
+  english: "English",
+  arabic: "Arabic",
+  historySection: "Chat history",
+  historyNote:
+    "Chats are stored only in this browser (localStorage). Clearing them cannot be undone.",
+  clearHistory: "Clear all chat history",
+  cantReach:
+    "I couldn't reach the agent service. Please check your connection and try again.",
+  noReply: "I couldn't produce a reply. Please try again.",
+};
+
+const AR: Dict = {
+  tagline: "زميلك الذكي، يعمل دائمًا.",
+  newChat: "محادثة جديدة",
+  chatHistory: "سجل المحادثات",
+  tasks: "المهام",
+  settings: "الإعدادات",
+  menu: "القائمة",
+  close: "إغلاق",
+  noChats: "لا توجد محادثات بعد",
+  deleteChat: "حذف المحادثة",
+  greetingMorning: "صباح الخير",
+  greetingAfternoon: "مساء الخير",
+  greetingEvening: "مساء الخير",
+  greetingSub: "كيف يمكنني مساعدتك؟",
+  composerPlaceholder: "اسأل زميل…",
+  sendMessage: "إرسال الرسالة",
+  typing: "زميل يكتب",
+  demoBanner:
+    "الوضع التجريبي — الردود تُنشأ محليًا. أضف مفتاحك في الإعدادات ← اتصال الذكاء الاصطناعي للاتصال بالنموذج المباشر.",
+  tasksSubtitle: "كل ما يعمل عليه زميل من أجلك.",
+  noTasks: "لا توجد مهام بعد",
+  noTasksSub: "اطلب من زميل تنفيذ شيء وسيظهر هنا.",
+  inProgress: "قيد التنفيذ",
+  completed: "مكتمل",
+  progressLabel: "التقدم",
+  showSteps: "عرض الخطوات",
+  hideSteps: "إخفاء الخطوات",
+  taskComplete: "اكتملت المهمة — جاهزة للمراجعة.",
+  sources: "المصادر",
+  draftLabel: "مسودة",
+  approved: "تم الاعتماد",
+  approve: "اعتماد",
+  edit: "تعديل",
+  saveDraft: "حفظ المسودة",
+  cancel: "إلغاء",
+  editDraft: "تعديل المسودة",
+  settingsSub: "النموذج والوضع وزميلك الذكي.",
+  modelSection: "النموذج",
+  provider: "المزود",
+  modelLabel: "النموذج",
+  modeLabel: "الوضع",
+  live: "مباشر",
+  demoMode: "الوضع التجريبي",
+  notConnected: "غير متصل بعد",
+  demoNote:
+    "الوضع التجريبي — الردود تُنشأ محليًا على هذا الجهاز. أضف مفتاحك في قسم اتصال الذكاء الاصطناعي أدناه، أو اضبط META_API_KEY في البيئة. لا يُحفظ المفتاح في الكود أبدًا.",
+  aiConnection: "اتصال الذكاء الاصطناعي",
+  aiConnectionSub:
+    "استخدم مفتاح Meta API الخاص بك للدردشة مع النموذج المباشر — دون أي إعداد خادم.",
+  apiKey: "مفتاح API",
+  apiKeyPlaceholder: "الصق مفتاح Meta API",
+  showKey: "إظهار مفتاح API",
+  hideKey: "إخفاء مفتاح API",
+  refreshModels: "تحديث النماذج",
+  loading: "جارٍ التحميل…",
+  enterKeyFirst: "أدخل مفتاح API أولاً.",
+  loadModelsError: "تعذّر تحميل النماذج — تحقق من المفتاح وحاول مجددًا.",
+  modelId: "معرّف النموذج:",
+  webSearch: "بحث الويب",
+  webSearchSub: "اسمح للنموذج المباشر بالبحث في الويب وذكر مصادره.",
+  save: "حفظ",
+  removeKey: "إزالة المفتاح",
+  savedWithKey: "تم الحفظ — ستستخدم المحادثات مفتاحك الآن.",
+  savedNoKey: "تم الحفظ — لا يوجد مفتاح، ستظل المحادثات في الوضع التجريبي.",
+  keyRemoved: "تمت إزالة المفتاح — عادت المحادثات إلى الوضع التجريبي.",
+  activeModel: "النموذج النشط:",
+  lastReply: "آخر رد:",
+  liveReply: "مباشر",
+  demoReply: "تجريبي",
+  notTested: "لم يتم الاختبار بعد",
+  keyNote:
+    "يُحفظ مفتاحك في هذا المتصفح فقط ويُرسل إلى خادم هذا الموقع فقط لاستدعاء Meta API.",
+  language: "اللغة",
+  languageSub: "لغة الواجهة واتجاه القراءة.",
+  english: "English",
+  arabic: "العربية",
+  historySection: "سجل المحادثات",
+  historyNote:
+    "تُحفظ المحادثات في هذا المتصفح فقط (localStorage). لا يمكن التراجع عن مسحها.",
+  clearHistory: "مسح كل سجل المحادثات",
+  cantReach: "تعذّر الوصول إلى خدمة المساعد. تحقق من اتصالك وحاول مجددًا.",
+  noReply: "تعذّر إنشاء رد. حاول مجددًا.",
+};
+
+export type DictKey = keyof typeof EN;
+
+export function t(lang: UILang, key: DictKey): string {
+  const dict = lang === "ar" ? AR : EN;
+  return dict[key] ?? EN[key] ?? key;
+}
+
+/** Time-aware greeting for the empty state, in the UI language. */
+export function greeting(lang: UILang, now = new Date()): string {
+  const hour = now.getHours();
+  if (hour < 12) return t(lang, "greetingMorning");
+  if (hour < 18) return t(lang, "greetingAfternoon");
+  return t(lang, "greetingEvening");
+}
+
+export function suggestions(lang: UILang): string[] {
+  return lang === "ar"
+    ? ["اكتب بريدًا إلكترونيًا احترافيًا", "اشرح لي موضوعًا ببساطة", "خطط لي يومي"]
+    : ["Write a professional email", "Explain a topic simply", "Plan my day"];
+}
+
+/** Localized relative time, e.g. "5 minutes ago" / "منذ 5 دقائق". */
+export function timeAgo(ts: number, lang: UILang): string {
+  const diff = Math.max(0, Date.now() - ts);
+  const minutes = Math.floor(diff / 60_000);
+  if (lang === "ar") {
+    if (minutes < 1) return "الآن";
+    if (minutes < 60) return minutes === 1 ? "منذ دقيقة" : `منذ ${minutes} دقائق`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return hours === 1 ? "منذ ساعة" : `منذ ${hours} ساعات`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? "منذ يوم" : `منذ ${days} أيام`;
+  }
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+export function progressText(lang: UILang, progress: number, done: number, total: number): string {
+  return lang === "ar"
+    ? `${t(lang, "progressLabel")} — ${progress}% · ${done} من ${total} خطوات`
+    : `${t(lang, "progressLabel")} — ${progress}% · ${done} of ${total} steps`;
+}
+
+export function taskProgressLine(
+  lang: UILang,
+  progress: number,
+  done: number,
+  total: number,
+): string {
+  return lang === "ar"
+    ? `مكتمل بنسبة ${progress}% · ${done} من ${total} خطوات`
+    : `${progress}% complete · ${done} of ${total} steps done`;
+}
+
+export function startedText(lang: UILang, ts: number): string {
+  return lang === "ar" ? `بدأت ${timeAgo(ts, lang)}` : `Started ${timeAgo(ts, lang)}`;
+}

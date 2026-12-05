@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { getAgent, type AgentTask } from "@/lib/agents";
-import { timeAgo } from "./ActivityPanel";
+import type { AgentTask } from "@/lib/agents";
+import { startedText, t, taskProgressLine, type UILang } from "@/lib/i18n";
 import { StepIcon } from "./ChatPanel";
 import { Icon } from "./icons";
 
 interface TasksViewProps {
+  lang: UILang;
   tasks: AgentTask[];
 }
 
-export function TasksView({ tasks }: TasksViewProps) {
+export function TasksView({ lang, tasks }: TasksViewProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const sorted = [...tasks].sort((a, b) => {
     if (a.status !== b.status) return a.status === "in-progress" ? -1 : 1;
@@ -18,22 +19,17 @@ export function TasksView({ tasks }: TasksViewProps) {
   });
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-2 lg:pb-8">
-      <h2 className="text-2xl font-bold">Tasks</h2>
-      <p className="mt-1 text-sm text-neutral-500">
-        Every task your agents are working on, across the whole team.
-      </p>
+    <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
+      <h2 className="text-2xl font-bold">{t(lang, "tasks")}</h2>
+      <p className="mt-1 text-sm text-neutral-500">{t(lang, "tasksSubtitle")}</p>
       {sorted.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-black/10 bg-white p-6 text-center">
-          <p className="font-bold">No tasks yet</p>
-          <p className="mt-1 text-sm text-neutral-500">
-            Ask any agent to do something and it will show up here.
-          </p>
+          <p className="font-bold">{t(lang, "noTasks")}</p>
+          <p className="mt-1 text-sm text-neutral-500">{t(lang, "noTasksSub")}</p>
         </div>
       ) : (
         <ul className="mt-5 space-y-3">
           {sorted.map((task) => {
-            const agent = getAgent(task.agentId);
             const done = task.status === "completed";
             return (
               <li
@@ -42,9 +38,8 @@ export function TasksView({ tasks }: TasksViewProps) {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-base font-bold leading-snug">{task.title}</p>
-                    <p className="mt-0.5 text-sm text-neutral-500">
-                      {agent.name} · {agent.role}
+                    <p className="text-base font-bold leading-snug" dir="auto">
+                      {task.title}
                     </p>
                   </div>
                   <span
@@ -52,7 +47,7 @@ export function TasksView({ tasks }: TasksViewProps) {
                       done ? "bg-black text-white" : "bg-neutral-100 text-black"
                     }`}
                   >
-                    {done ? "Completed" : "In progress"}
+                    {done ? t(lang, "completed") : t(lang, "inProgress")}
                   </span>
                 </div>
                 <div
@@ -69,10 +64,10 @@ export function TasksView({ tasks }: TasksViewProps) {
                   />
                 </div>
                 <p className="mt-2 text-sm text-neutral-600">
-                  {task.progress}% complete · {task.stepsDone} of {task.stepsTotal} steps done
+                  {taskProgressLine(lang, task.progress, task.stepsDone, task.stepsTotal)}
                   {task.estimate && !done ? ` · ${task.estimate}` : ""}
                 </p>
-                <p className="mt-1 text-xs text-neutral-500">Started {timeAgo(task.createdAt)}</p>
+                <p className="mt-1 text-xs text-neutral-500">{startedText(lang, task.createdAt)}</p>
                 {task.steps.length > 0 && (
                   <div className="mt-3">
                     <button
@@ -87,7 +82,7 @@ export function TasksView({ tasks }: TasksViewProps) {
                           openId === task.id ? "rotate-90" : ""
                         }`}
                       />
-                      {openId === task.id ? "Hide steps" : "Show steps"}
+                      {openId === task.id ? t(lang, "hideSteps") : t(lang, "showSteps")}
                     </button>
                     {openId === task.id && (
                       <ul className="mt-2.5 space-y-2.5 border-t border-black/10 pt-3">
@@ -95,7 +90,9 @@ export function TasksView({ tasks }: TasksViewProps) {
                           <li key={step.id} className="flex items-start gap-3">
                             <StepIcon status={step.status} />
                             <div className="min-w-0">
-                              <p className="text-sm font-medium leading-snug">{step.label}</p>
+                              <p className="text-sm font-medium leading-snug" dir="auto">
+                                {step.label}
+                              </p>
                               {step.detail && (
                                 <p className="mt-0.5 text-xs text-neutral-500">{step.detail}</p>
                               )}

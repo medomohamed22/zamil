@@ -1,0 +1,110 @@
+import type { SVGProps } from "react";
+
+export type IconName =
+  | "agents"
+  | "chat"
+  | "tasks"
+  | "settings"
+  | "plus"
+  | "send"
+  | "check"
+  | "edit"
+  | "close"
+  | "clock"
+  | "chevron-right"
+  | "info"
+  | "trash"
+  | "bot";
+
+const PATHS: Record<IconName, React.ReactNode> = {
+  agents: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+      <circle cx="17" cy="9" r="2.6" />
+      <path d="M15.5 14.6c2.3.3 4.1 1.9 4.7 4.4" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z" />
+      <circle cx="8.5" cy="11.5" r="0.4" fill="currentColor" />
+      <circle cx="12.5" cy="11.5" r="0.4" fill="currentColor" />
+      <circle cx="16.5" cy="11.5" r="0.4" fill="currentColor" />
+    </>
+  ),
+  tasks: (
+    <>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M3.5 6l1.2 1.2L7 4.9" />
+      <path d="M3.5 12l1.2 1.2L7 10.9" />
+      <path d="M3.5 18l1.2 1.2L7 16.9" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.55 1H21a2 2 0 1 1 0 4h-.09c-.69 0-1.31.4-1.51 1Z" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  send: <path d="M21 3 10.5 13.5M21 3l-7 18-3.5-7.5L3 10l18-7Z" />,
+  check: <path d="M4.5 12.5l5 5 10-11" />,
+  edit: (
+    <>
+      <path d="M17 3.5a2.1 2.1 0 0 1 3 3L8.5 18l-4 1 1-4L17 3.5Z" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  "chevron-right": <path d="M9 5.5l7 6.5-7 6.5" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5" />
+      <circle cx="12" cy="7.8" r="0.4" fill="currentColor" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </>
+  ),
+  bot: (
+    <>
+      <rect x="5" y="8" width="14" height="11" rx="2.5" />
+      <path d="M12 8V4.5M12 4.5h0" />
+      <circle cx="9.2" cy="13" r="0.5" fill="currentColor" />
+      <circle cx="14.8" cy="13" r="0.5" fill="currentColor" />
+      <path d="M9.5 16.5h5" />
+    </>
+  ),
+};
+
+export function Icon({
+  name,
+  className,
+  ...props
+}: { name: IconName; className?: string } & SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}

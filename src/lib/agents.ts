@@ -114,6 +114,8 @@ export interface ChatMessage {
   checklist?: ChecklistStep[];
   draft?: Draft;
   taskId?: string;
+  /** Real sources cited by the live model (web search), if any. */
+  sources?: { title: string; url: string }[];
   createdAt: number;
 }
 

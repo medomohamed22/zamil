@@ -21,7 +21,33 @@ import { AgentsSheet, BottomNav, type MainView } from "@/components/BottomNav";
 import { Icon } from "@/components/icons";
 
 const STORAGE_KEY = "zamil-v1";
+const AI_KEY_STORAGE = "zamil-ai-key";
+const AI_MODEL_STORAGE = "zamil-ai-model";
+const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
+const DEFAULT_AI_MODEL = "muse-ember";
 const MODEL = process.env.NEXT_PUBLIC_META_MODEL ?? "muse-ember";
+
+function readAiSettings(): { key: string; model: string } {
+  if (typeof window === "undefined") return { key: "", model: MODEL };
+  try {
+    return {
+      key: localStorage.getItem(AI_KEY_STORAGE) ?? "",
+      model: localStorage.getItem(AI_MODEL_STORAGE) ?? MODEL,
+    };
+  } catch {
+    return { key: "", model: MODEL };
+  }
+}
+
+/** Web search is ON unless the user explicitly turned it off. */
+function readWebSearch(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(AI_WEBSEARCH_STORAGE) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -37,6 +63,7 @@ interface ApiReply {
   text: string;
   checklist?: { label: string; status: "completed" | "in-progress" | "pending" }[];
   draft?: { subject: string; body: string };
+  sources?: { title: string; url: string }[];
 }
 
 interface PersistedState {
@@ -67,6 +94,43 @@ export default function ZamilApp() {
   const [activityOpen, setActivityOpen] = useState(true);
   const [sending, setSending] = useState(false);
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
+  // The user's own Meta API key + model, stored only in this browser.
+  const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
+  const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
+
+  function toggleWebSearch() {
+    setWebSearch((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(AI_WEBSEARCH_STORAGE, next ? "1" : "0");
+      } catch {
+        // Storage unavailable — the setting still applies in memory.
+      }
+      return next;
+    });
+  }
+
+  function saveAi(key: string, model: string) {
+    const next = { key, model: model || DEFAULT_AI_MODEL };
+    setAi(next);
+    try {
+      if (next.key) localStorage.setItem(AI_KEY_STORAGE, next.key);
+      else localStorage.removeItem(AI_KEY_STORAGE);
+      localStorage.setItem(AI_MODEL_STORAGE, next.model);
+    } catch {
+      // Storage unavailable — the app keeps working in memory.
+    }
+  }
+
+  function clearAi() {
+    setAi({ key: "", model: DEFAULT_AI_MODEL });
+    try {
+      localStorage.removeItem(AI_KEY_STORAGE);
+      localStorage.removeItem(AI_MODEL_STORAGE);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
 
   const tasksRef = useRef(tasks);
   useEffect(() => {
@@ -121,7 +185,7 @@ export default function ZamilApp() {
   const agent = getAgent(activeAgentId);
   const messages = histories[activeAgentId] ?? [];
 
-  async function sendMessage(text: string) {
+  async function sendMessage(text: string, aiOverride?: { apiKey?: string; model?: string }) {
     const agentId = activeAgentId;
     const userMsg: ChatMessage = { id: uid(), role: "user", agentId, text, createdAt: Date.now() };
     const historyForApi = [...messages, userMsg]
@@ -138,7 +202,13 @@ export default function ZamilApp() {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, messages: historyForApi }),
+        body: JSON.stringify({
+          agentId,
+          messages: historyForApi,
+          ...(aiOverride?.apiKey ? { apiKey: aiOverride.apiKey } : {}),
+          ...(aiOverride?.model ? { model: aiOverride.model } : {}),
+          webSearch,
+        }),
       });
       const data = (await res.json()) as { mode?: string; reply?: ApiReply };
       setMode(data.mode === "live" ? "live" : "demo");
@@ -186,6 +256,10 @@ export default function ZamilApp() {
 
       if (reply.draft) {
         agentMsg.draft = { ...reply.draft, status: "pending" };
+      }
+
+      if (reply.sources && reply.sources.length > 0) {
+        agentMsg.sources = reply.sources;
       }
 
       setHistories((prev) => ({ ...prev, [agentId]: [...(prev[agentId] ?? []), agentMsg] }));
@@ -268,14 +342,32 @@ export default function ZamilApp() {
               Your AI teammates, always working.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={newTask}
-            className="hidden min-h-11 items-center gap-2 rounded-xl bg-black px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 lg:flex"
-          >
-            <Icon name="plus" className="h-4 w-4" />
-            New Task
-          </button>
+          <div className="hidden items-center gap-2 lg:flex">
+            <button
+              type="button"
+              onClick={() => setView("tasks")}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
+            >
+              <Icon name="tasks" className="h-4 w-4" />
+              Tasks
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("settings")}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
+            >
+              <Icon name="settings" className="h-4 w-4" />
+              Settings
+            </button>
+            <button
+              type="button"
+              onClick={newTask}
+              className="flex min-h-11 items-center gap-2 rounded-xl bg-black px-5 text-sm font-semibold text-white transition hover:bg-neutral-800"
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              New Task
+            </button>
+          </div>
         </div>
       </header>
 
@@ -283,9 +375,8 @@ export default function ZamilApp() {
         <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug sm:px-6">
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            <span className="font-bold">Demo mode</span> — replies are generated locally. Set{" "}
-            <code className="rounded bg-white px-1.5 py-0.5 text-xs font-semibold">META_API_KEY</code>{" "}
-            to connect the live model.
+            <span className="font-bold">Demo mode</span> — replies are generated locally. Add your
+            key in Settings → AI Connection to connect the live model.
           </p>
         </div>
       )}
@@ -303,6 +394,8 @@ export default function ZamilApp() {
                 tasks={tasks}
                 sending={sending}
                 activityOpen={activityOpen}
+                aiKey={ai.key}
+                aiModel={ai.model}
                 onToggleActivity={() => setActivityOpen((v) => !v)}
                 onSend={sendMessage}
                 onApproveDraft={approveDraft}
@@ -322,7 +415,17 @@ export default function ZamilApp() {
           </div>
         ) : (
           <div className="h-full overflow-y-auto bg-white pt-4">
-            <SettingsView mode={mode} model={MODEL} onClearHistory={clearHistory} />
+            <SettingsView
+              mode={mode}
+              model={ai.model}
+              aiKey={ai.key}
+              aiModel={ai.model}
+              webSearch={webSearch}
+              onToggleWebSearch={toggleWebSearch}
+              onSaveAi={saveAi}
+              onClearAi={clearAi}
+              onClearHistory={clearHistory}
+            />
           </div>
         )}
       </main>

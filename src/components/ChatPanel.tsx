@@ -179,8 +179,10 @@ interface ChatPanelProps {
   tasks: AgentTask[];
   sending: boolean;
   activityOpen: boolean;
+  aiKey: string;
+  aiModel: string;
   onToggleActivity: () => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, ai?: { apiKey?: string; model?: string }) => void;
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
   onNewTask: () => void;
@@ -192,6 +194,8 @@ export function ChatPanel({
   tasks,
   sending,
   activityOpen,
+  aiKey,
+  aiModel,
   onToggleActivity,
   onSend,
   onApproveDraft,
@@ -227,12 +231,12 @@ export function ChatPanel({
     const text = input.trim();
     if (!text || sending) return;
     setInput("");
-    onSend(text);
+    onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined });
   }
 
   function sendChip(text: string) {
     if (sending) return;
-    onSend(text);
+    onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined });
   }
 
   return (
@@ -333,6 +337,27 @@ export function ChatPanel({
                         onApprove={() => onApproveDraft(msg.id)}
                         onSave={(body) => onSaveDraft(msg.id, body)}
                       />
+                    )}
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="mt-2.5 border-t border-black/10 pt-2.5">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                          Sources
+                        </p>
+                        <ul className="mt-1.5 space-y-1">
+                          {msg.sources.map((source) => (
+                            <li key={source.url}>
+                              <a
+                                href={source.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="break-all text-sm font-medium underline decoration-black/30 underline-offset-2 transition hover:decoration-black"
+                              >
+                                {source.title}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
                     {task && task.status === "completed" && (
                       <p className="mt-2.5 text-xs italic text-neutral-500">

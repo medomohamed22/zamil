@@ -6,6 +6,9 @@ import { chatWithMeta, type AgentReply } from "@/lib/ai/meta";
 interface ChatBody {
   agentId?: string;
   messages?: { role?: string; content?: string }[];
+  apiKey?: string;
+  model?: string;
+  webSearch?: boolean;
 }
 
 const VALID_IDS = new Set(["sales", "support", "research", "coder"]);
@@ -35,17 +38,25 @@ export async function POST(req: NextRequest) {
   }
 
   const agent = getAgent(agentId);
-  const model = process.env.META_MODEL ?? "muse-ember";
+  // Precedence: key/model from the request body (user's own key from Settings)
+  // win over the server environment; the env wins over the built-in default.
+  const bodyKey = typeof body.apiKey === "string" && body.apiKey.trim() !== "" ? body.apiKey.trim() : undefined;
+  const bodyModel =
+    typeof body.model === "string" && body.model.trim() !== "" ? body.model.trim() : undefined;
+  const apiKey = bodyKey ?? process.env.META_API_KEY;
+  const model = bodyModel ?? process.env.META_MODEL ?? "muse-ember";
+  const webSearch = body.webSearch !== false;
   const lastUserText = messages[messages.length - 1].content;
 
   // Demo mode: no key configured yet.
-  if (!process.env.META_API_KEY) {
+  if (!apiKey) {
     const reply = generateLocalDemo(agentId, lastUserText);
     return NextResponse.json({
       mode: "demo",
       model,
       agentId,
       reply,
+      sources: [],
       note: "Demo mode — set META_API_KEY to talk to the live model.",
     });
   }
@@ -54,8 +65,17 @@ export async function POST(req: NextRequest) {
     const reply: AgentReply = await chatWithMeta({
       systemPrompt: agent.systemPrompt,
       messages,
+      apiKey,
+      model,
+      webSearch,
     });
-    return NextResponse.json({ mode: "live", model, agentId, reply });
+    return NextResponse.json({
+      mode: "live",
+      model,
+      agentId,
+      reply,
+      sources: reply.sources ?? [],
+    });
   } catch {
     const reply = generateLocalDemo(agentId, lastUserText);
     return NextResponse.json({
@@ -63,6 +83,7 @@ export async function POST(req: NextRequest) {
       model,
       agentId,
       reply,
+      sources: [],
       note: "Meta API was unreachable — fell back to the local demo generator.",
     });
   }

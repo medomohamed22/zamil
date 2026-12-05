@@ -14,7 +14,10 @@ export type IconName =
   | "chevron-right"
   | "info"
   | "trash"
-  | "bot";
+  | "bot"
+  | "eye"
+  | "eye-off"
+  | "refresh";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   agents: (
@@ -83,6 +86,26 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <circle cx="9.2" cy="13" r="0.5" fill="currentColor" />
       <circle cx="14.8" cy="13" r="0.5" fill="currentColor" />
       <path d="M9.5 16.5h5" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "eye-off": (
+    <>
+      <path d="M4 4l16 16" />
+      <path d="M9.9 5.7A9.4 9.4 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 0 1-2.7 3.6" />
+      <path d="M6.2 6.9A16.6 16.6 0 0 0 2.5 12S6 18.5 12 18.5c1.1 0 2.2-.2 3.2-.6" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
     </>
   ),
 };

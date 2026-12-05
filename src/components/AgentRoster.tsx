@@ -32,7 +32,7 @@ export function AgentRoster({ activeId, onSelect }: AgentRosterProps) {
                 <span className="min-w-0">
                   <span className="flex items-center gap-2">
                     <Icon name="bot" className="h-4.5 w-4.5 shrink-0" />
-                    <span className="truncate text-[15px] font-bold">{agent.name}</span>
+                    <span className="text-[15px] font-bold leading-tight">{agent.name}</span>
                   </span>
                   <span className="mt-1 flex items-center gap-1.5 text-xs text-neutral-500">
                     <span className="h-2 w-2 rounded-full bg-black" aria-hidden="true" />

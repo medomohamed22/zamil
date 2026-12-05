@@ -64,6 +64,7 @@ export default function ZamilApp() {
   const [activity, setActivity] = useState<ActivityItem[]>(() => readStored()?.activity ?? seedActivity());
   const [view, setView] = useState<MainView>("chat");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(true);
   const [sending, setSending] = useState(false);
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
 
@@ -292,7 +293,7 @@ export default function ZamilApp() {
       <main className="min-h-0 flex-1 bg-neutral-100 lg:bg-white">
         {view === "chat" ? (
           <div className="mx-auto flex h-full max-w-[1600px] gap-4 px-3 pb-20 pt-3 sm:px-4 lg:gap-5 lg:px-6 lg:pb-5 lg:pt-4">
-            <aside className="hidden w-[260px] shrink-0 lg:block xl:w-[280px]">
+            <aside className="hidden w-[220px] shrink-0 lg:block xl:w-[240px]">
               <AgentRoster activeId={activeAgentId} onSelect={selectAgent} />
             </aside>
             <div className="min-w-0 flex-1">
@@ -301,15 +302,19 @@ export default function ZamilApp() {
                 messages={messages}
                 tasks={tasks}
                 sending={sending}
+                activityOpen={activityOpen}
+                onToggleActivity={() => setActivityOpen((v) => !v)}
                 onSend={sendMessage}
                 onApproveDraft={approveDraft}
                 onSaveDraft={saveDraft}
                 onNewTask={newTask}
               />
             </div>
-            <aside className="hidden w-[300px] shrink-0 lg:block xl:w-[320px]">
-              <ActivityPanel activity={activity} tasks={tasks} />
-            </aside>
+            {activityOpen && (
+              <aside className="hidden w-[250px] shrink-0 lg:block xl:w-[270px]">
+                <ActivityPanel activity={activity} />
+              </aside>
+            )}
           </div>
         ) : view === "tasks" ? (
           <div className="h-full overflow-y-auto bg-white pt-4">

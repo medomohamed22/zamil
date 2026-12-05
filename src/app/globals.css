@@ -75,6 +75,22 @@ body {
   animation: zamil-rise 0.25s ease-out both;
 }
 
+@keyframes zamil-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+.animate-zamil-typing-dot {
+  animation: zamil-typing 1.2s ease-in-out infinite;
+}
+
 @keyframes zamil-sheet-up {
   from {
     transform: translateY(100%);
@@ -90,7 +106,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-zamil-spin,
   .animate-zamil-rise,
-  .animate-zamil-sheet-up {
+  .animate-zamil-sheet-up,
+  .animate-zamil-typing-dot {
     animation: none;
   }
 }

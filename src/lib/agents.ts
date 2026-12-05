@@ -7,6 +7,7 @@ export interface AgentDef {
   description: string;
   systemPrompt: string;
   tasks: number;
+  suggestions: string[];
 }
 
 export const AGENTS: AgentDef[] = [
@@ -22,6 +23,11 @@ export const AGENTS: AgentDef[] = [
       "You work in clear steps, show a progress checklist for every task, and always end with the next action. " +
       "Reply in English, be concise and factual, and never invent numbers — say when data is missing.",
     tasks: 3,
+    suggestions: [
+      "Prepare the weekly sales report",
+      "Summarize top customers",
+      "Draft a follow-up email",
+    ],
   },
   {
     id: "support",
@@ -35,6 +41,11 @@ export const AGENTS: AgentDef[] = [
       "You work in clear steps, show a progress checklist for every task, and always end with the next action. " +
       "Reply in English, be concise and empathetic, and never promise what the team cannot deliver.",
     tasks: 5,
+    suggestions: [
+      "Resolve ticket #2841",
+      "Draft a reply to the customer",
+      "Summarize today's tickets",
+    ],
   },
   {
     id: "research",
@@ -48,6 +59,11 @@ export const AGENTS: AgentDef[] = [
       "You work in clear steps, show a progress checklist for every task, and always end with the next action. " +
       "Reply in English, be concise and evidence-based, and never invent sources or figures.",
     tasks: 2,
+    suggestions: [
+      "Summarize Q4 market trends",
+      "Draft a client update",
+      "Find competitor pricing",
+    ],
   },
   {
     id: "coder",
@@ -61,6 +77,11 @@ export const AGENTS: AgentDef[] = [
       "You work in clear steps, show a progress checklist for every task, and always end with the next action. " +
       "Reply in English, be concise and technical, and never claim a deploy succeeded without a check.",
     tasks: 4,
+    suggestions: [
+      "Run the full test suite",
+      "Deploy the latest patch to staging",
+      "Review the latest pull request",
+    ],
   },
 ];
 

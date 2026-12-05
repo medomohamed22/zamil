@@ -1,13 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { getAgent, type AgentTask } from "@/lib/agents";
 import { timeAgo } from "./ActivityPanel";
+import { StepIcon } from "./ChatPanel";
+import { Icon } from "./icons";
 
 interface TasksViewProps {
   tasks: AgentTask[];
 }
 
 export function TasksView({ tasks }: TasksViewProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const sorted = [...tasks].sort((a, b) => {
     if (a.status !== b.status) return a.status === "in-progress" ? -1 : 1;
     return b.createdAt - a.createdAt;
@@ -69,6 +73,39 @@ export function TasksView({ tasks }: TasksViewProps) {
                   {task.estimate && !done ? ` · ${task.estimate}` : ""}
                 </p>
                 <p className="mt-1 text-xs text-neutral-500">Started {timeAgo(task.createdAt)}</p>
+                {task.steps.length > 0 && (
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(openId === task.id ? null : task.id)}
+                      aria-expanded={openId === task.id}
+                      className="flex items-center gap-1.5 text-xs font-semibold transition hover:underline"
+                    >
+                      <Icon
+                        name="chevron-right"
+                        className={`h-3.5 w-3.5 transition-transform ${
+                          openId === task.id ? "rotate-90" : ""
+                        }`}
+                      />
+                      {openId === task.id ? "Hide steps" : "Show steps"}
+                    </button>
+                    {openId === task.id && (
+                      <ul className="mt-2.5 space-y-2.5 border-t border-black/10 pt-3">
+                        {task.steps.map((step) => (
+                          <li key={step.id} className="flex items-start gap-3">
+                            <StepIcon status={step.status} />
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium leading-snug">{step.label}</p>
+                              {step.detail && (
+                                <p className="mt-0.5 text-xs text-neutral-500">{step.detail}</p>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

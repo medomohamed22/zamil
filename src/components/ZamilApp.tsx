@@ -1,10 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { AgentTask, ChatConversation, ChatMessage, ChecklistStep } from "@/lib/agents";
+import type {
+  AgentTask,
+  ChatConversation,
+  ChatMessage,
+  ChecklistStep,
+  ThinkingLevel,
+} from "@/lib/agents";
+import {
+  DEFAULT_THINKING_LEVEL,
+  normalizeThinkingLevel,
+} from "@/lib/agents";
 import { ChatPanel } from "@/components/ChatPanel";
 import { Drawer } from "@/components/Drawer";
-import { TasksView } from "@/components/TasksView";
 import { SettingsView } from "@/components/SettingsView";
 import { Icon } from "@/components/icons";
 import {
@@ -18,11 +27,12 @@ const CHATS_KEY = "zamil-chats";
 const TASKS_KEY = "zamil-tasks";
 const AI_KEY_STORAGE = "zamil-ai-key";
 const AI_MODEL_STORAGE = "zamil-ai-model";
+const AI_THINKING_STORAGE = "zamil-ai-thinking";
 const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
 const DEFAULT_AI_MODEL = "muse-ember";
 const MODEL = process.env.NEXT_PUBLIC_META_MODEL ?? "muse-ember";
 
-type View = "chat" | "tasks" | "settings";
+type View = "chat" | "settings";
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -53,6 +63,16 @@ function readWebSearch(): boolean {
     return localStorage.getItem(AI_WEBSEARCH_STORAGE) !== "0";
   } catch {
     return true;
+  }
+}
+
+/** Thinking level is "medium" unless the user picked another one. */
+function readThinking(): ThinkingLevel {
+  if (typeof window === "undefined") return DEFAULT_THINKING_LEVEL;
+  try {
+    return normalizeThinkingLevel(localStorage.getItem(AI_THINKING_STORAGE));
+  } catch {
+    return DEFAULT_THINKING_LEVEL;
   }
 }
 
@@ -106,6 +126,7 @@ export default function ZamilApp() {
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
   // The user's own Meta API key + model, stored only in this browser.
   const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
+  const [thinking, setThinking] = useState<ThinkingLevel>(() => readThinking());
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
 
   // UI language: document dir/lang + persistence.
@@ -170,6 +191,15 @@ export default function ZamilApp() {
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
   const messages: ChatMessage[] = activeChat?.messages ?? [];
+
+  function setThinkingAndPersist(level: ThinkingLevel) {
+    setThinking(level);
+    try {
+      localStorage.setItem(AI_THINKING_STORAGE, level);
+    } catch {
+      // Storage unavailable — the setting still applies in memory.
+    }
+  }
 
   function toggleWebSearch() {
     setWebSearch((prev) => {
@@ -283,6 +313,7 @@ export default function ZamilApp() {
           messages: historyForApi,
           ...(aiOverride?.apiKey ? { apiKey: aiOverride.apiKey } : {}),
           ...(aiOverride?.model ? { model: aiOverride.model } : {}),
+          thinking,
           webSearch,
         }),
       });
@@ -388,11 +419,8 @@ export default function ZamilApp() {
   return (
     <div className="flex h-dvh flex-col bg-white">
       <header className="flex shrink-0 items-center justify-between border-b border-black/10 bg-white px-3 py-2.5 sm:px-4">
-        {/* Wordmark + hamburger (inline-start: right in RTL, left in LTR). */}
+        {/* Hamburger first in DOM so it sits at the outer edge: far right in RTL, far left in LTR, with the wordmark beside it. */}
         <div className="flex items-center gap-1">
-          <span className="font-display text-[26px] font-semibold leading-none tracking-tight">
-            Zamil
-          </span>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -401,6 +429,9 @@ export default function ZamilApp() {
           >
             <Icon name="menu" className="h-5 w-5" />
           </button>
+          <span className="font-display text-[26px] font-semibold leading-none tracking-tight">
+            Zamil
+          </span>
         </div>
         {/* EN/AR toggle (inline-end). Shows the language you switch to. */}
         <button
@@ -432,12 +463,7 @@ export default function ZamilApp() {
             onSend={sendMessage}
             onApproveDraft={approveDraft}
             onSaveDraft={saveDraft}
-            onNewChat={newChat}
           />
-        ) : view === "tasks" ? (
-          <div className="h-full overflow-y-auto bg-white pt-4">
-            <TasksView lang={lang} tasks={tasks} />
-          </div>
         ) : (
           <div className="h-full overflow-y-auto bg-white pt-4">
             <SettingsView
@@ -446,6 +472,8 @@ export default function ZamilApp() {
               model={ai.model}
               aiKey={ai.key}
               aiModel={ai.model}
+              thinking={thinking}
+              onSetThinking={setThinkingAndPersist}
               webSearch={webSearch}
               onToggleWebSearch={toggleWebSearch}
               onSaveAi={saveAi}
@@ -466,10 +494,6 @@ export default function ZamilApp() {
         onNewChat={newChat}
         onSelectChat={selectChat}
         onDeleteChat={deleteChat}
-        onGoTasks={() => {
-          setView("tasks");
-          setDrawerOpen(false);
-        }}
         onGoSettings={() => {
           setView("settings");
           setDrawerOpen(false);

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AgentTask, ChatMessage, ChecklistStep } from "@/lib/agents";
-import { greeting, progressText, suggestions, t, type UILang } from "@/lib/i18n";
+import { greeting, progressText, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 export function StepIcon({ status }: { status: ChecklistStep["status"] }) {
@@ -170,6 +170,116 @@ function DraftInline({
   );
 }
 
+/**
+ * Lightweight dependency-free Markdown renderer for agent replies.
+ * Supports: ## / ### headings, **bold**, `inline code`, bullet lists (- or •),
+ * numbered lists (1. ), and paragraphs. Builds React elements only — no
+ * dangerouslySetInnerHTML. Each block gets dir="auto" so Arabic and English
+ * text both read in their own direction.
+ */
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  // Split on **bold** and `code`, keeping the delimiters.
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  parts.forEach((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      out.push(<strong key={`${keyPrefix}-b${i}`}>{part.slice(2, -2)}</strong>);
+    } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      out.push(
+        <code
+          key={`${keyPrefix}-c${i}`}
+          className="rounded bg-black/10 px-1 py-0.5 text-[13px]"
+        >
+          {part.slice(1, -1)}
+        </code>,
+      );
+    } else if (part) {
+      out.push(<React.Fragment key={`${keyPrefix}-t${i}`}>{part}</React.Fragment>);
+    }
+  });
+  return out;
+}
+
+function MarkdownText({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+  let key = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === "") {
+      i += 1;
+      continue;
+    }
+    const heading = /^(#{1,3})\s+(.*)$/.exec(trimmed);
+    if (heading) {
+      const level = heading[1].length;
+      const content = renderInline(heading[2], `h${key}`);
+      blocks.push(
+        level <= 2 ? (
+          <p key={key} dir="auto" className="mt-2.5 text-sm font-bold leading-snug first:mt-0">
+            {content}
+          </p>
+        ) : (
+          <p key={key} dir="auto" className="mt-2 text-sm font-semibold leading-snug first:mt-0">
+            {content}
+          </p>
+        ),
+      );
+      i += 1;
+      key += 1;
+      continue;
+    }
+    if (/^[-•]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-•]\s+/, ""));
+        i += 1;
+      }
+      blocks.push(
+        <ul key={key} className="mt-1.5 list-disc space-y-1 ps-5">
+          {items.map((item, j) => (
+            <li key={j} dir="auto" className="text-sm leading-relaxed">
+              {renderInline(item, `u${key}-${j}`)}
+            </li>
+          ))}
+        </ul>,
+      );
+      key += 1;
+      continue;
+    }
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
+        i += 1;
+      }
+      blocks.push(
+        <ol key={key} className="mt-1.5 list-decimal space-y-1 ps-5">
+          {items.map((item, j) => (
+            <li key={j} dir="auto" className="text-sm leading-relaxed">
+              {renderInline(item, `o${key}-${j}`)}
+            </li>
+          ))}
+        </ol>,
+      );
+      key += 1;
+      continue;
+    }
+    blocks.push(
+      <p key={key} dir="auto" className="mt-1.5 text-sm leading-relaxed first:mt-0">
+        {renderInline(trimmed, `p${key}`)}
+      </p>,
+    );
+    i += 1;
+    key += 1;
+  }
+
+  return <div>{blocks}</div>;
+}
+
 function TypingDots() {
   return (
     <span className="flex items-end gap-1" aria-hidden="true">
@@ -194,7 +304,6 @@ interface ChatPanelProps {
   onSend: (text: string, ai?: { apiKey?: string; model?: string }) => void;
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
-  onNewChat: () => void;
 }
 
 export function ChatPanel({
@@ -207,7 +316,6 @@ export function ChatPanel({
   onSend,
   onApproveDraft,
   onSaveDraft,
-  onNewChat,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -243,45 +351,13 @@ export function ChatPanel({
     onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined });
   }
 
-  function sendChip(text: string) {
-    if (sending) return;
-    onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined });
-  }
-
-  const chips = suggestions(lang);
-
   return (
     <section aria-label="Chat with Zamil" className="flex h-full min-h-0 flex-col bg-white">
-      {/* Compact New chat button, right under the top bar. */}
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3">
-        <button
-          type="button"
-          onClick={onNewChat}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-black/15 bg-white px-3 text-xs font-semibold transition hover:bg-neutral-100"
-        >
-          <Icon name="plus" className="h-3.5 w-3.5" />
-          {t(lang, "newChat")}
-        </button>
-      </div>
-
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center justify-center px-2 text-center">
             <p className="text-[26px] font-bold leading-tight sm:text-3xl">{greeting(lang)}</p>
             <p className="mt-2 text-base text-neutral-500">{t(lang, "greetingSub")}</p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              {chips.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => sendChip(chip)}
-                  disabled={sending}
-                  className="rounded-full border border-black/15 bg-white px-3.5 py-2 text-sm font-medium transition hover:bg-neutral-100 disabled:cursor-default disabled:opacity-50"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
           </div>
         ) : (
           <ul className="mx-auto w-full max-w-3xl space-y-4">
@@ -312,16 +388,18 @@ export function ChatPanel({
                     )
                   : 0);
               return (
-                <li key={msg.id} className="animate-zamil-rise flex items-start gap-2.5">
+                /* dir="ltr" pins the agent row to the LEFT in both RTL and LTR modes:
+                   avatar on the left, bubble anchored left — user bubbles stay right. */
+                <li key={msg.id} dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/15 bg-white">
                     <Icon name="bot" className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 max-w-[85%] rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3 sm:max-w-[80%]">
                     <p className="text-xs font-semibold text-neutral-500">Zamil</p>
                     {msg.text && (
-                      <p className="mt-1 text-sm leading-relaxed" dir="auto">
-                        {msg.text}
-                      </p>
+                      <div className="mt-1">
+                        <MarkdownText text={msg.text} />
+                      </div>
                     )}
                     {running && steps && steps.length > 0 && (
                       <ProgressToggle steps={steps} progress={progress} taskTitle={task?.title} lang={lang} />
@@ -365,12 +443,12 @@ export function ChatPanel({
               );
             })}
             {sending && (
-              <li className="animate-zamil-rise flex items-start gap-2.5">
+              <li dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/15 bg-white">
                   <Icon name="bot" className="h-4 w-4" />
                 </span>
                 <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3">
-                  <p className="text-sm text-neutral-500">{t(lang, "typing")}</p>
+                  <p className="text-sm text-neutral-500" dir="auto">{t(lang, "typing")}</p>
                   <TypingDots />
                 </div>
               </li>
@@ -381,21 +459,6 @@ export function ChatPanel({
 
       <footer className="shrink-0 border-t border-black/10 bg-white px-4 pb-3 pt-2.5">
         <div className="mx-auto w-full max-w-3xl">
-          {messages.length > 0 && chips.length > 0 && (
-            <div className="mb-2.5 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick suggestions">
-              {chips.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => sendChip(chip)}
-                  disabled={sending}
-                  className="shrink-0 rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-medium transition hover:bg-neutral-100 disabled:cursor-default disabled:opacity-50"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-          )}
           <div className="flex items-center gap-2">
             <label htmlFor="chat-input" className="sr-only">
               {t(lang, "composerPlaceholder")}

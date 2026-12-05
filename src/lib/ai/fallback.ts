@@ -31,23 +31,23 @@ export function generateLocalDemo(userText: string): AgentReply {
 function identityReply(ar: boolean): AgentReply {
   return {
     text: ar
-      ? "أنا زميل، مساعدك الذكي وزميلك في الشغل. أقدر أساعدك في الكتابة والتخطيط والتحليل والبحث وكتابة المسودات والرسائل، وتقسيم أي مهمة إلى خطوات واضحة. قولي محتاج إيه؟"
-      : "I'm Zamil, your AI teammate. I can help with writing, planning, analysis, research, drafting emails and replies, and breaking any task into clear steps. What do you need?",
+      ? "أنا زميل، مساعدك الشخصي وزميلك في الشغل.\n\n**أقدر أساعدك في:**\n- كتابة وتنظيم الإيميلات والرسائل\n- البحث والتلخيص\n- الكتابة والتخطيط وتنظيم يومك\n- شرح أي موضوع ببساطة\n- الترجمة والمساعدة في الكود\n\nقولي محتاج إيه؟"
+      : "I'm Zamil, your personal AI assistant and teammate.\n\n**I can help you with:**\n- Writing and organizing emails and messages\n- Research and summarizing\n- Writing, planning and organizing your day\n- Explaining any topic simply\n- Translating and helping with code\n\nWhat do you need?",
   };
 }
 
 function greetingReply(ar: boolean): AgentReply {
   return {
     text: ar
-      ? "أهلًا بيك! أنا زميل، جاهز أساعدك. ممكن أشرح لك موضوع، أكتب لك مسودة أو بريد، ألخّص أخبار، أو أخطط معك ليومك. تحب نبدأ بإيه؟"
-      : "Hi! I'm Zamil, ready to help. I can explain a topic, draft an email, summarize the news, or plan your day with you. What should we start with?",
+      ? "أهلًا بيك! أنا زميل، جاهز أساعدك.\n\n**ممكن أعمل لك:**\n- أشرح لك أي موضوع ببساطة\n- أكتب لك مسودة أو بريد\n- ألخّص لك أخبار أو مقال\n- أخطط معك ليومك\n\nتحب نبدأ بإيه؟"
+      : "Hi! I'm Zamil, ready to help.\n\n**I can:**\n- Explain any topic simply\n- Draft an email or message for you\n- Summarize news or an article\n- Plan your day with you\n\nWhat should we start with?",
   };
 }
 
 function checklistFor(ar: boolean): AgentReply {
   return ar
     ? {
-        text: "تمام، شغال عليها — دي خطة التنفيذ:",
+        text: "تمام، شغال عليها.\n\n**خطة التنفيذ:**\n- جمع المعلومات المطلوبة\n- تحليل النتائج\n- تجهيز ملخص منظم\n- مراجعة النتيجة النهائية",
         checklist: [
           { label: "جمع المعلومات المطلوبة", status: "completed" },
           { label: "تحليل النتائج", status: "in-progress" },
@@ -56,7 +56,7 @@ function checklistFor(ar: boolean): AgentReply {
         ],
       }
     : {
-        text: "Got it — I'm on it. Here's the plan:",
+        text: "Got it — I'm on it.\n\n**The plan:**\n- Collect the information needed\n- Analyze the results\n- Prepare an organized summary\n- Review the final result",
         checklist: [
           { label: "Collect the information needed", status: "completed" },
           { label: "Analyze the results", status: "in-progress" },

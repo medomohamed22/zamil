@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -12,6 +13,8 @@ interface SettingsViewProps {
   model: string;
   aiKey: string;
   aiModel: string;
+  thinking: ThinkingLevel;
+  onSetThinking: (level: ThinkingLevel) => void;
   webSearch: boolean;
   onToggleWebSearch: () => void;
   onSaveAi: (key: string, model: string) => void;
@@ -19,6 +22,20 @@ interface SettingsViewProps {
   onClearHistory: () => void;
   onSetLang: (lang: UILang) => void;
 }
+
+const THINKING_LABEL_KEY: Record<ThinkingLevel, "thinkingMinimal" | "thinkingLow" | "thinkingMedium" | "thinkingHigh"> = {
+  minimal: "thinkingMinimal",
+  low: "thinkingLow",
+  medium: "thinkingMedium",
+  high: "thinkingHigh",
+};
+
+const THINKING_DESC_KEY: Record<ThinkingLevel, "thinkingMinimalDesc" | "thinkingLowDesc" | "thinkingMediumDesc" | "thinkingHighDesc"> = {
+  minimal: "thinkingMinimalDesc",
+  low: "thinkingLowDesc",
+  medium: "thinkingMediumDesc",
+  high: "thinkingHighDesc",
+};
 
 function uniqueModels(list: string[]): string[] {
   return [...new Set(list.map((m) => m.trim()).filter((m) => m !== ""))];
@@ -30,6 +47,8 @@ export function SettingsView({
   model,
   aiKey,
   aiModel,
+  thinking,
+  onSetThinking,
   webSearch,
   onToggleWebSearch,
   onSaveAi,
@@ -247,6 +266,31 @@ export function SettingsView({
           {t(lang, "modelId")} <code className="font-semibold text-black">{selectedModel}</code>
         </p>
 
+        <p className="mt-4 text-sm font-semibold">{t(lang, "thinkingLevel")}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">{t(lang, "thinkingSub")}</p>
+        <div
+          className="mt-2 grid grid-cols-4 gap-1.5"
+          role="group"
+          aria-label={t(lang, "thinkingLevel")}
+        >
+          {THINKING_LEVELS.map((level) => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => onSetThinking(level)}
+              aria-pressed={thinking === level}
+              className={`min-h-11 rounded-lg px-1 text-xs font-semibold transition sm:text-sm ${
+                thinking === level
+                  ? "bg-black text-white"
+                  : "border border-black/20 bg-white hover:bg-neutral-100"
+              }`}
+            >
+              {t(lang, THINKING_LABEL_KEY[level])}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-neutral-500">{t(lang, THINKING_DESC_KEY[thinking])}</p>
+
         <div className="mt-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold">{t(lang, "webSearch")}</p>
@@ -298,7 +342,11 @@ export function SettingsView({
 
         <p className="mt-4 text-sm text-neutral-500">
           {t(lang, "activeModel")}{" "}
-          <span className="font-semibold text-black">{model}</span> · {t(lang, "lastReply")}{" "}
+          <span className="font-semibold text-black">{model}</span> · {t(lang, "thinkingLabel")}{" "}
+          <span className="font-semibold text-black">
+            {t(lang, THINKING_LABEL_KEY[thinking])}
+          </span>{" "}
+          · {t(lang, "lastReply")}{" "}
           <span className="font-semibold text-black">
             {mode === "live"
               ? t(lang, "liveReply")

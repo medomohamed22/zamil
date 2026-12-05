@@ -1,3 +1,5 @@
+import { DEFAULT_THINKING_LEVEL, type ThinkingLevel } from "../agents";
+
 /**
  * Meta Model API client (OpenAI-compatible).
  * Base URL from META_API_BASE_URL (default https://api.meta.ai/v1),
@@ -27,15 +29,18 @@ export interface AgentReply {
 const RESPONSE_CONTRACT = `Respond with ONLY a valid JSON object, no prose, no markdown fences.
 Schema:
 {
-  "text": string (one short intro line for the user),
+  "text": string (the full answer to the user),
   "checklist": [{"label": string, "status": "completed" | "in-progress" | "pending"}] (optional, 3-5 steps for task-like requests),
   "draft": {"subject": string, "body": string} (only when the user asked for a draft, email or reply)
 }
 Rules:
 - Always reply in the same language as the user's most recent message: Arabic in → Arabic out, English in → English out, any other language in → that language out.
+- Structure "text" clearly: a short intro line, then short headings (## Heading) and bullet points (- item) or a numbered list (1. item) wherever they make the answer easier to follow. Use **bold** for key terms. Concise but complete — no filler, no repetition.
 - If the user asked for a draft/email/reply, include "draft" and skip "checklist".
 - Otherwise include a "checklist" with 3-5 steps when the request is a task; plain "text" only for simple questions.
-- Keep text short and factual. Never invent numbers, names or dates.`;
+- If the request is ambiguous, ask one short clarifying question in "text" instead of guessing.
+- If something is beyond your abilities, say so plainly in "text" and offer what you CAN do instead.
+- Keep text factual. Never invent numbers, names, dates, links or sources.`;
 
 function stripFences(text: string): string {
   const t = text.trim();
@@ -119,6 +124,7 @@ interface LiveCallInput {
   baseURL: string;
   model: string;
   systemPrompt: string;
+  thinking: ThinkingLevel;
   messages: { role: "user" | "assistant"; content: string }[];
 }
 
@@ -141,6 +147,7 @@ async function chatWithResponsesSearch(
         instructions: `${input.systemPrompt}\n\n${RESPONSE_CONTRACT}`,
         input: input.messages,
         tools: [{ type: "web_search" }],
+        reasoning: { effort: input.thinking },
         temperature: 0.6,
         ...(input.withFormat ? { text: { format: { type: "json_object" } } } : {}),
       }),
@@ -175,6 +182,7 @@ async function chatWithChatCompletions(input: LiveCallInput): Promise<AgentReply
           ...input.messages,
         ],
         response_format: { type: "json_object" },
+        reasoning: { effort: input.thinking },
         temperature: 0.6,
       }),
       signal: controller.signal,
@@ -197,6 +205,8 @@ export async function chatWithMeta(input: {
   messages: { role: "user" | "assistant"; content: string }[];
   apiKey?: string;
   model?: string;
+  /** Reasoning effort for the live model. Default "medium". */
+  thinking?: ThinkingLevel;
   /** Default true. When false, live calls skip web search entirely. */
   webSearch?: boolean;
 }): Promise<AgentReply> {
@@ -210,6 +220,7 @@ export async function chatWithMeta(input: {
     baseURL,
     model,
     systemPrompt: input.systemPrompt,
+    thinking: input.thinking ?? DEFAULT_THINKING_LEVEL,
     messages: input.messages,
   };
 

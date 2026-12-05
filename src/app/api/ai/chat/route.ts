@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ZAMIL_SYSTEM_PROMPT } from "@/lib/agents";
+import { normalizeThinkingLevel, ZAMIL_SYSTEM_PROMPT } from "@/lib/agents";
 import { generateLocalDemo } from "@/lib/ai/fallback";
 import { chatWithMeta, type AgentReply } from "@/lib/ai/meta";
 
@@ -7,6 +7,7 @@ interface ChatBody {
   messages?: { role?: string; content?: string }[];
   apiKey?: string;
   model?: string;
+  thinking?: string;
   webSearch?: boolean;
 }
 
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
     typeof body.model === "string" && body.model.trim() !== "" ? body.model.trim() : undefined;
   const apiKey = bodyKey ?? process.env.META_API_KEY;
   const model = bodyModel ?? process.env.META_MODEL ?? "muse-ember";
+  const thinking = normalizeThinkingLevel(body.thinking);
   const webSearch = body.webSearch !== false;
   const lastUserText = messages[messages.length - 1].content;
 
@@ -57,6 +59,7 @@ export async function POST(req: NextRequest) {
       messages,
       apiKey,
       model,
+      thinking,
       webSearch,
     });
     return NextResponse.json({

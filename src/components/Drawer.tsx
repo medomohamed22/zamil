@@ -13,7 +13,6 @@ interface DrawerProps {
   onNewChat: () => void;
   onSelectChat: (id: string) => void;
   onDeleteChat: (id: string) => void;
-  onGoTasks: () => void;
   onGoSettings: () => void;
 }
 
@@ -26,7 +25,6 @@ export function Drawer({
   onNewChat,
   onSelectChat,
   onDeleteChat,
-  onGoTasks,
   onGoSettings,
 }: DrawerProps) {
   const visibleChats = chats.filter((c) => c.messages.length > 0);
@@ -114,16 +112,6 @@ export function Drawer({
             {t(lang, "menu")}
           </p>
           <ul className="mt-1.5 space-y-0.5">
-            <li>
-              <button
-                type="button"
-                onClick={onGoTasks}
-                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition hover:bg-neutral-100"
-              >
-                <Icon name="tasks" className="h-4 w-4 shrink-0" />
-                {t(lang, "tasks")}
-              </button>
-            </li>
             <li>
               <button
                 type="button"

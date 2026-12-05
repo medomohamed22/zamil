@@ -95,6 +95,17 @@ const EN: Dict = {
   modelId: "Model id:",
   webSearch: "Web search",
   webSearchSub: "Let the live model search the web and cite its sources.",
+  thinkingLevel: "Thinking level",
+  thinkingSub: "How deeply Zamil thinks before answering.",
+  thinkingMinimal: "Minimal",
+  thinkingLow: "Low",
+  thinkingMedium: "Medium",
+  thinkingHigh: "High",
+  thinkingMinimalDesc: "Fastest, shortest answers.",
+  thinkingLowDesc: "Quick answers for simple questions.",
+  thinkingMediumDesc: "Balanced depth and speed.",
+  thinkingHighDesc: "Deepest thinking, slowest replies.",
+  thinkingLabel: "Thinking:",
   save: "Save",
   removeKey: "Remove key",
   savedWithKey: "Saved — chats will now use your key.",
@@ -180,6 +191,17 @@ const AR: Dict = {
   modelId: "معرّف النموذج:",
   webSearch: "بحث الويب",
   webSearchSub: "اسمح للنموذج المباشر بالبحث في الويب وذكر مصادره.",
+  thinkingLevel: "مستوى التفكير",
+  thinkingSub: "إلى أي عمق يفكّر زميل قبل الإجابة.",
+  thinkingMinimal: "أدنى",
+  thinkingLow: "منخفض",
+  thinkingMedium: "متوسط",
+  thinkingHigh: "عالٍ",
+  thinkingMinimalDesc: "الأسرع، إجابات أقصر.",
+  thinkingLowDesc: "إجابات سريعة للأسئلة البسيطة.",
+  thinkingMediumDesc: "توازن بين العمق والسرعة.",
+  thinkingHighDesc: "أعمق تفكير، ردود أبطأ.",
+  thinkingLabel: "التفكير:",
   save: "حفظ",
   removeKey: "إزالة المفتاح",
   savedWithKey: "تم الحفظ — ستستخدم المحادثات مفتاحك الآن.",
@@ -217,12 +239,6 @@ export function greeting(lang: UILang, now = new Date()): string {
   if (hour < 12) return t(lang, "greetingMorning");
   if (hour < 18) return t(lang, "greetingAfternoon");
   return t(lang, "greetingEvening");
-}
-
-export function suggestions(lang: UILang): string[] {
-  return lang === "ar"
-    ? ["اكتب بريدًا إلكترونيًا احترافيًا", "اشرح لي موضوعًا ببساطة", "خطط لي يومي"]
-    : ["Write a professional email", "Explain a topic simply", "Plan my day"];
 }
 
 /** Localized relative time, e.g. "5 minutes ago" / "منذ 5 دقائق". */

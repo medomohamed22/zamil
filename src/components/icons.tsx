@@ -17,6 +17,7 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "refresh"
+  | "file"
   | "menu";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -97,6 +98,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M21 12a9 9 0 1 1-2.64-6.36" />
       <path d="M21 3v6h-6" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5L13.5 3Z" />
+      <path d="M13.5 3v5.5H19" />
+      <path d="M9 13.5h6M9 17h4" />
     </>
   ),
   menu: (

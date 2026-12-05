@@ -8,6 +8,27 @@ const IDENTITY_RE =
   /who are you|what are you|your name|من انت|من أنت|مين انت|ما اسمك|عرف نفسك|عرف بنفسك/i;
 const GREETING_RE = /^(hi|hello|hey|good morning|good evening|good afternoon|سلام|مرحبا|مرحباً|أهلا|اهلا|صباح|مساء)\b/i;
 
+const DOC_RE =
+  /\b(pdf|pptx?|docx?|xlsx?|powerpoint|spreadsheet|excel|word)\b|ملف|بي دي اف|باوربوينت|عرض تقديمي|وورد|إكسل|اكسل|جدول بيانات|مستند وورد/i;
+
+/** True when the user is asking for a file to be created (PDF/Word/Excel/PowerPoint). */
+export function isDocumentRequest(text: string): boolean {
+  return DOC_RE.test(text);
+}
+
+/**
+ * Demo-mode reply for document requests: creating real files needs the live
+ * model (function calling), so it explains — in the message language — that
+ * a Meta key is needed in Settings. It never pretends a file was created.
+ */
+export function documentDemoReply(ar: boolean): AgentReply {
+  return {
+    text: ar
+      ? "أقدر أعمل لك الملف ده — بس إنشاء ملفات PDF و Word و Excel و PowerPoint بيحتاج النموذج المباشر.\n\n**عشان تشغّلها:**\n- افتح الإعدادات ← اتصال الذكاء الاصطناعي\n- الصق مفتاح Meta API بتاعك واحفظه\n- بعدها اطلب الملف تاني وهينزل لك زر تنزيل في الشات"
+      : "I can create that file for you — but making real PDF, Word, Excel and PowerPoint files needs the live model.\n\n**To enable it:**\n- Open Settings → AI Connection\n- Paste your Meta API key and save it\n- Then ask for the file again and a download button will appear in the chat",
+  };
+}
+
 /**
  * Deterministic local demo generator.
  * Used when no Meta API key is configured, or when the live call fails.
@@ -19,6 +40,7 @@ export function generateLocalDemo(userText: string): AgentReply {
   const ar = isArabicText(userText);
   const lower = userText.toLowerCase();
 
+  if (isDocumentRequest(userText)) return documentDemoReply(ar);
   if (IDENTITY_RE.test(userText)) return identityReply(ar);
   if (GREETING_RE.test(userText.trim())) return greetingReply(ar);
 

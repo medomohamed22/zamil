@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   AgentTask,
   ChatConversation,
+  ChatFile,
   ChatMessage,
   ChecklistStep,
   ThinkingLevel,
@@ -113,6 +114,7 @@ interface ApiReply {
   checklist?: { label: string; status: "completed" | "in-progress" | "pending" }[];
   draft?: { subject: string; body: string };
   sources?: { title: string; url: string }[];
+  files?: ChatFile[];
 }
 
 export default function ZamilApp() {
@@ -140,10 +142,20 @@ export default function ZamilApp() {
     }
   }, [lang]);
 
-  // Persist chats + tasks (client only).
+  // Persist chats + tasks (client only). Files produced by skills are kept
+  // in memory only — base64 in localStorage would bloat it and go stale, so
+  // they are stripped here (downloads are gone after a reload, by design).
   useEffect(() => {
     try {
-      localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+      const stripped = chats.map((c) => ({
+        ...c,
+        messages: c.messages.map((m) => {
+          const { files: _files, ...rest } = m;
+          void _files;
+          return rest;
+        }),
+      }));
+      localStorage.setItem(CHATS_KEY, JSON.stringify(stripped));
     } catch {
       // Storage full or unavailable — the app keeps working in memory.
     }
@@ -364,6 +376,10 @@ export default function ZamilApp() {
 
       if (reply.sources && reply.sources.length > 0) {
         agentMsg.sources = reply.sources;
+      }
+
+      if (reply.files && reply.files.length > 0) {
+        agentMsg.files = reply.files;
       }
 
       updateChatMessages(targetId, (msgs) => [...msgs, agentMsg]);

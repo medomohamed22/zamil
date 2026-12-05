@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { normalizeThinkingLevel, ZAMIL_SYSTEM_PROMPT } from "@/lib/agents";
 import { generateLocalDemo } from "@/lib/ai/fallback";
-import { chatWithMeta, type AgentReply } from "@/lib/ai/meta";
+import { chatWithMeta, chatWithMetaTools, type AgentReply } from "@/lib/ai/meta";
+import { SKILLS, skillCatalogPrompt } from "@/lib/skills";
 
 interface ChatBody {
   messages?: { role?: string; content?: string }[];
@@ -54,19 +55,37 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const reply: AgentReply = await chatWithMeta({
-      systemPrompt: ZAMIL_SYSTEM_PROMPT,
-      messages,
-      apiKey,
-      model,
-      thinking,
-      webSearch,
-    });
+    // Live mode: the function-calling loop lets the model use skills
+    // (web search, document creation). If the tool loop fails (model does
+    // not support tools, transport error, …) fall back to the plain live
+    // path (Responses web search → chat completions), then to demo.
+    const systemPrompt = `${ZAMIL_SYSTEM_PROMPT}\n\n${skillCatalogPrompt()}`;
+    let reply: AgentReply;
+    try {
+      reply = await chatWithMetaTools({
+        systemPrompt,
+        messages,
+        apiKey,
+        model,
+        thinking,
+        skills: SKILLS,
+      });
+    } catch {
+      reply = await chatWithMeta({
+        systemPrompt: ZAMIL_SYSTEM_PROMPT,
+        messages,
+        apiKey,
+        model,
+        thinking,
+        webSearch,
+      });
+    }
     return NextResponse.json({
       mode: "live",
       model,
       reply,
       sources: reply.sources ?? [],
+      files: reply.files ?? [],
     });
   } catch {
     const reply = generateLocalDemo(lastUserText);

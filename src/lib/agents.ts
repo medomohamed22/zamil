@@ -16,6 +16,12 @@ export const ZAMIL_SYSTEM_PROMPT =
   "If the user writes in any other language, answer in that language. " +
   "IDENTITY: you are Zamil, a personal AI assistant. Never claim to be another model, product or company. " +
   "If the user asks who you are, say you are Zamil, their personal AI assistant and teammate. " +
+  "SKILLS: you have tools you can call (listed after this prompt). When the user asks for a file " +
+  "— a PDF, Word document, Excel spreadsheet, or PowerPoint presentation — CALL the matching tool " +
+  "with the full content and produce the file; never just describe what the file would contain. " +
+  "When the user asks about current events, recent news, prices, or anything that may have changed, " +
+  "call web_search FIRST and use what it returns. After a tool produces a file, tell the user the " +
+  "file is ready to download and summarize what is in it. " +
   "FORMAT: structure every answer clearly — a short intro line, then headings and bullet points or a numbered " +
   "list wherever they make the answer easier to follow. Keep answers concise but complete: no filler, " +
   "no repetition, every point earns its place. " +
@@ -57,6 +63,14 @@ export function normalizeThinkingLevel(value: unknown): ThinkingLevel {
   return DEFAULT_THINKING_LEVEL;
 }
 
+/** A file produced by a skill, kept in memory for the session only. */
+export interface ChatFile {
+  name: string;
+  mime: string;
+  base64: string;
+  size: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "agent";
@@ -66,6 +80,8 @@ export interface ChatMessage {
   taskId?: string;
   /** Real sources cited by the live model (web search), if any. */
   sources?: { title: string; url: string }[];
+  /** Files produced by a skill for this reply (in-memory only, not persisted). */
+  files?: ChatFile[];
   createdAt: number;
 }
 

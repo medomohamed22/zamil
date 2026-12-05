@@ -1,4 +1,5 @@
 import { DEFAULT_THINKING_LEVEL, type ThinkingLevel } from "../agents";
+import type { ProducedFile, SkillDef } from "../skills/types";
 
 /**
  * Meta Model API client (OpenAI-compatible).
@@ -24,6 +25,8 @@ export interface AgentReply {
   checklist?: { label: string; status: "completed" | "in-progress" | "pending" }[];
   draft?: { subject: string; body: string };
   sources?: Source[];
+  /** Files produced by a skill call (returned to the client, never to the model). */
+  files?: ProducedFile[];
 }
 
 const RESPONSE_CONTRACT = `Respond with ONLY a valid JSON object, no prose, no markdown fences.
@@ -240,6 +243,210 @@ export async function chatWithMeta(input: {
     }
   }
   return chatWithChatCompletions(liveInput);
+}
+
+/**
+ * Grounded web search for the web_search skill: one Responses API call with
+ * the web_search tool, returning plain text + cited sources. Unlike
+ * chatWithResponsesSearch this does not impose the JSON reply contract —
+ * the skill feeds the result back to the model as a tool result.
+ */
+export async function runWebSearch(input: {
+  query: string;
+  apiKey: string;
+  model?: string;
+  thinking?: ThinkingLevel;
+  baseURL?: string;
+}): Promise<{ text: string; sources: Source[] }> {
+  const key = input.apiKey;
+  const baseURL = (input.baseURL ?? process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(
+    /\/$/,
+    "",
+  );
+  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const res = await fetch(`${baseURL}/responses`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        instructions:
+          "You are a research assistant. Search the web for the user's query and answer concisely with the key facts, in the same language as the query. Cite nothing you did not find.",
+        input: [{ role: "user", content: input.query }],
+        tools: [{ type: "web_search" }],
+        reasoning: { effort: input.thinking ?? DEFAULT_THINKING_LEVEL },
+        temperature: 0.3,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Meta Responses API returned ${res.status}`);
+    const data = (await res.json()) as { output?: ResponsesOutputItem[] };
+    const { text, sources } = parseResponses(data);
+    if (!text.trim()) throw new Error("Web search returned an empty response");
+    return { text, sources };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface ToolCall {
+  id: string;
+  type: string;
+  function: { name: string; arguments: string };
+}
+
+type ToolLoopMessage =
+  | { role: "user" | "assistant"; content: string }
+  | { role: "assistant"; content: string; tool_calls: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+/**
+ * OpenAI-style function-calling loop on the Chat Completions wire.
+ * The model may call any skill in `skills` (web search, document creation,
+ * …); handlers run server-side, their summaries (never file bytes) are fed
+ * back as tool results, and the loop continues until the model answers in
+ * plain text (max 5 tool iterations, ~50s overall deadline so a Vercel
+ * serverless call does not run away). Files produced along the way are
+ * collected and returned with the final reply.
+ *
+ * Throws on transport/model failure so the caller can fall back to the
+ * plain chatWithMeta path (Responses search → chat completions).
+ */
+export async function chatWithMetaTools(input: {
+  systemPrompt: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  apiKey?: string;
+  model?: string;
+  thinking?: ThinkingLevel;
+  skills: SkillDef[];
+}): Promise<AgentReply> {
+  const key = input.apiKey ?? process.env.META_API_KEY;
+  const baseURL = (process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "");
+  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const thinking = input.thinking ?? DEFAULT_THINKING_LEVEL;
+  if (!key) throw new Error("META_API_KEY is not configured");
+  if (input.skills.length === 0) throw new Error("No skills registered");
+
+  const tools = input.skills.map((s) => ({
+    type: "function",
+    function: { name: s.id, description: s.description, parameters: s.parameters },
+  }));
+
+  const deadline = Date.now() + 50000;
+  const history: ToolLoopMessage[] = [...input.messages];
+  const files: ProducedFile[] = [];
+  const sources: Source[] = [];
+
+  for (let iteration = 0; iteration < 5; iteration++) {
+    if (Date.now() > deadline) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    let data: { choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[] };
+    try {
+      const res = await fetch(`${baseURL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "system", content: input.systemPrompt }, ...history],
+          tools,
+          tool_choice: "auto",
+          reasoning: { effort: thinking },
+          temperature: 0.6,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`Meta API returned ${res.status}`);
+      data = (await res.json()) as typeof data;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const message = data.choices?.[0]?.message;
+    if (!message) throw new Error("Meta API returned an empty response");
+    const toolCalls = message.tool_calls ?? [];
+    if (toolCalls.length === 0) {
+      const reply = replyFromModelText(message.content ?? "", sources);
+      return { ...reply, ...(files.length > 0 ? { files } : {}) };
+    }
+
+    history.push({
+      role: "assistant",
+      content: message.content ?? "",
+      tool_calls: toolCalls,
+    });
+
+    for (const call of toolCalls) {
+      const skill = input.skills.find((s) => s.id === call.function?.name);
+      if (!skill) {
+        history.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({ ok: false, error: `Unknown skill: ${call.function?.name}` }),
+        });
+        continue;
+      }
+      let args: Record<string, unknown>;
+      try {
+        args = JSON.parse(call.function.arguments ?? "{}") as Record<string, unknown>;
+      } catch {
+        history.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({ ok: false, error: "Skill arguments were not valid JSON." }),
+        });
+        continue;
+      }
+      try {
+        const result = await skill.handler(args, { apiKey: key, model, thinking, baseURL });
+        if (result.files) files.push(...result.files);
+        if (result.sources) {
+          for (const s of result.sources) {
+            if (!sources.some((x) => x.url === s.url)) sources.push(s);
+          }
+        }
+        history.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            ok: true,
+            summary: result.text,
+            files: (result.files ?? []).map((f) => ({ name: f.name, mime: f.mime, size: f.size })),
+          }),
+        });
+      } catch (err) {
+        history.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : "Skill failed.",
+          }),
+        });
+      }
+    }
+  }
+
+  // The model kept calling tools without a final answer: close with a plain
+  // summary of what was produced instead of failing the whole turn.
+  const produced = files.map((f) => f.name).join(", ");
+  return {
+    text:
+      files.length > 0
+        ? `Done — created: ${produced}.`
+        : "I worked on your request but could not finish a final answer. Please try again.",
+    sources,
+    ...(files.length > 0 ? { files } : {}),
+  };
 }
 
 /**

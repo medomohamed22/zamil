@@ -1,9 +1,61 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import type { AgentTask, ChatMessage, ChecklistStep } from "@/lib/agents";
+import type { AgentTask, ChatFile, ChatMessage, ChecklistStep } from "@/lib/agents";
 import { greeting, progressText, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
+
+/** Files produced by a skill: name, size and a Download button. The bytes
+ * live in memory for the session only (base64 → Blob URL on click). */
+function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILang }) {
+  function download(file: ChatFile) {
+    const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: file.mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  const sizeText = (size: number) =>
+    size >= 1024 * 1024
+      ? `${(size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(size / 1024))} KB`;
+
+  return (
+    <div className="mt-2.5 space-y-2 border-t border-black/10 pt-2.5">
+      {files.map((file) => (
+        <div
+          key={file.name}
+          className="flex items-center gap-3 rounded-xl border border-black/10 bg-white px-3 py-2.5"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black text-white">
+            <Icon name="file" className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold" dir="auto">
+              {file.name}
+            </p>
+            <p className="text-xs text-neutral-500">
+              {t(lang, "fileSize")} · {sizeText(file.size)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => download(file)}
+            className="min-h-9 shrink-0 rounded-lg bg-black px-3.5 text-xs font-semibold text-white transition hover:bg-neutral-800"
+          >
+            {t(lang, "download")}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function StepIcon({ status }: { status: ChecklistStep["status"] }) {
   if (status === "completed") {
@@ -419,6 +471,9 @@ export function ChatPanel({
                         onApprove={() => onApproveDraft(msg.id)}
                         onSave={(body) => onSaveDraft(msg.id, body)}
                       />
+                    )}
+                    {msg.files && msg.files.length > 0 && (
+                      <FileAttachments files={msg.files} lang={lang} />
                     )}
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="mt-2.5 border-t border-black/10 pt-2.5">

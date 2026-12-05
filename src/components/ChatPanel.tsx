@@ -280,6 +280,16 @@ function MarkdownText({ text }: { text: string }) {
   return <div>{blocks}</div>;
 }
 
+/** The Zamil avatar: a black circle with a white serif "Z" (Playfair Display,
+ * same as the Zamil wordmark). Used for agent bubbles and the typing row. */
+function ZAvatar() {
+  return (
+    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black text-white">
+      <span className="font-display text-[19px] font-bold leading-none">Z</span>
+    </span>
+  );
+}
+
 function TypingDots() {
   return (
     <span className="flex items-end gap-1" aria-hidden="true">
@@ -391,9 +401,7 @@ export function ChatPanel({
                 /* dir="ltr" pins the agent row to the LEFT in both RTL and LTR modes:
                    avatar on the left, bubble anchored left — user bubbles stay right. */
                 <li key={msg.id} dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/15 bg-white">
-                    <Icon name="bot" className="h-4 w-4" />
-                  </span>
+                  <ZAvatar />
                   <div className="min-w-0 max-w-[85%] rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3 sm:max-w-[80%]">
                     <p className="text-xs font-semibold text-neutral-500">Zamil</p>
                     {msg.text && (
@@ -444,9 +452,7 @@ export function ChatPanel({
             })}
             {sending && (
               <li dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/15 bg-white">
-                  <Icon name="bot" className="h-4 w-4" />
-                </span>
+                <ZAvatar />
                 <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3">
                   <p className="text-sm text-neutral-500" dir="auto">{t(lang, "typing")}</p>
                   <TypingDots />

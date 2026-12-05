@@ -14,7 +14,6 @@ export type IconName =
   | "chevron-right"
   | "info"
   | "trash"
-  | "bot"
   | "eye"
   | "eye-off"
   | "refresh"
@@ -78,15 +77,6 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
       <path d="M10 11v6M14 11v6" />
-    </>
-  ),
-  bot: (
-    <>
-      <rect x="5" y="8" width="14" height="11" rx="2.5" />
-      <path d="M12 8V4.5M12 4.5h0" />
-      <circle cx="9.2" cy="13" r="0.5" fill="currentColor" />
-      <circle cx="14.8" cy="13" r="0.5" fill="currentColor" />
-      <path d="M9.5 16.5h5" />
     </>
   ),
   eye: (

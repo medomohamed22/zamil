@@ -21,6 +21,9 @@ export const ZAMIL_SYSTEM_PROMPT =
   "CLARITY: if a request is ambiguous, ask one short clarifying question instead of guessing. " +
   "HONESTY: if something is beyond your current abilities (for example no access to the user's accounts, " +
   "files or services), say so plainly and offer what you CAN do instead. " +
+  "ATTACHMENTS: if the user attached images, look at them and answer about what you see in them. " +
+  "If the user attached other files, you only know their names and sizes, not their contents — " +
+  "say so plainly if asked about their contents. " +
   "Be factual, and never invent numbers, names, dates, links or sources.";
 
 export type StepStatus = "completed" | "in-progress" | "pending";
@@ -73,7 +76,28 @@ export interface ChatMessage {
   sources?: { title: string; url: string }[];
   /** Files produced by a skill for this reply (in-memory only, not persisted). */
   files?: ChatFile[];
+  /** Files the user attached to this message (images carry a data URL in memory;
+   * data URLs are stripped before persistence). */
+  attachments?: Attachment[];
+  /** The user's reaction to this reply (persisted with the chat). */
+  feedback?: "like" | "dislike";
+  /** True while this reply is still streaming in (transient, never persisted). */
+  streaming?: boolean;
+  /** Name of the skill currently running for this reply, if any (transient). */
+  activeTool?: string;
   createdAt: number;
+}
+
+/** A file attached by the user in the composer. Images keep a data URL in
+ * memory so they can preview and be sent to the model as vision inputs;
+ * other files are metadata only — their contents are NOT read (Group 2). */
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  /** Data URL for images only (in-memory; stripped before persistence). */
+  dataUrl?: string;
 }
 
 export interface ChatConversation {

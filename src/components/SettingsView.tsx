@@ -21,6 +21,8 @@ interface SettingsViewProps {
   onClearAi: () => void;
   onClearHistory: () => void;
   onSetLang: (lang: UILang) => void;
+  theme: "light" | "dark";
+  onSetTheme: (theme: "light" | "dark") => void;
 }
 
 const THINKING_LABEL_KEY: Record<ThinkingLevel, "thinkingMinimal" | "thinkingLow" | "thinkingMedium" | "thinkingHigh"> = {
@@ -55,6 +57,8 @@ export function SettingsView({
   onClearAi,
   onClearHistory,
   onSetLang,
+  theme,
+  onSetTheme,
 }: SettingsViewProps) {
   const [keyInput, setKeyInput] = useState(aiKey);
   const [showKey, setShowKey] = useState(false);
@@ -114,14 +118,14 @@ export function SettingsView({
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
       <h2 className="text-2xl font-bold">{t(lang, "settings")}</h2>
-      <p className="mt-1 text-sm text-neutral-500">{t(lang, "settingsSub")}</p>
+      <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{t(lang, "settingsSub")}</p>
 
       <section
         aria-label={t(lang, "language")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
       >
         <h3 className="text-base font-bold">{t(lang, "language")}</h3>
-        <p className="mt-1 text-sm leading-relaxed text-neutral-500">{t(lang, "languageSub")}</p>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "languageSub")}</p>
         <div className="mt-3 flex gap-2" role="group" aria-label={t(lang, "language")}>
           {(["en", "ar"] as const).map((code) => (
             <button
@@ -131,8 +135,8 @@ export function SettingsView({
               aria-pressed={lang === code}
               className={`min-h-11 rounded-lg px-5 text-sm font-semibold transition ${
                 lang === code
-                  ? "bg-black text-white"
-                  : "border border-black/20 bg-white hover:bg-neutral-100"
+                  ? "bg-black text-white dark:bg-white dark:text-black"
+                  : "border border-black/20 bg-white dark:border-white/20 dark:bg-black hover:bg-neutral-100 dark:hover:bg-neutral-900"
               }`}
             >
               {code === "en" ? t(lang, "english") : t(lang, "arabic")}
@@ -142,25 +146,50 @@ export function SettingsView({
       </section>
 
       <section
+        aria-label={t(lang, "theme")}
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
+      >
+        <h3 className="text-base font-bold">{t(lang, "theme")}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "themeSub")}</p>
+        <div className="mt-3 flex gap-2" role="group" aria-label={t(lang, "theme")}>
+          {(["light", "dark"] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => onSetTheme(code)}
+              aria-pressed={theme === code}
+              className={`min-h-11 rounded-lg px-5 text-sm font-semibold transition ${
+                theme === code
+                  ? "bg-black text-white dark:bg-white dark:text-black"
+                  : "border border-black/20 bg-white dark:border-white/20 dark:bg-black hover:bg-neutral-100 dark:hover:bg-neutral-900"
+              }`}
+            >
+              {code === "light" ? t(lang, "themeLight") : t(lang, "themeDark")}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section
         aria-label={t(lang, "modelSection")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
       >
         <h3 className="text-base font-bold">{t(lang, "modelSection")}</h3>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">{t(lang, "provider")}</dt>
+            <dt className="text-neutral-500 dark:text-neutral-400">{t(lang, "provider")}</dt>
             <dd className="font-semibold">Meta Model API</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">{t(lang, "modelLabel")}</dt>
+            <dt className="text-neutral-500 dark:text-neutral-400">{t(lang, "modelLabel")}</dt>
             <dd className="font-semibold">{model}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-neutral-500">{t(lang, "modeLabel")}</dt>
+            <dt className="text-neutral-500 dark:text-neutral-400">{t(lang, "modeLabel")}</dt>
             <dd>
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  mode === "live" ? "bg-black text-white" : "bg-neutral-100 text-black"
+                  mode === "live" ? "bg-black text-white dark:bg-white dark:text-black" : "bg-neutral-100 text-black dark:bg-neutral-800 dark:text-white"
                 }`}
               >
                 {mode === "live"
@@ -173,11 +202,11 @@ export function SettingsView({
           </div>
         </dl>
         {mode !== "live" && (
-          <p className="mt-4 flex items-start gap-2 rounded-xl bg-neutral-100 p-3 text-sm leading-relaxed">
+          <p className="mt-4 flex items-start gap-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 p-3 text-sm leading-relaxed">
             <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               {t(lang, "demoNote").split("META_API_KEY")[0]}
-              <code className="rounded bg-white px-1.5 py-0.5 text-[13px] font-semibold">
+              <code className="rounded bg-white px-1.5 dark:bg-neutral-800 py-0.5 text-[13px] font-semibold">
                 META_API_KEY
               </code>
               {t(lang, "demoNote").split("META_API_KEY")[1]}
@@ -188,10 +217,10 @@ export function SettingsView({
 
       <section
         aria-label={t(lang, "aiConnection")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
       >
         <h3 className="text-base font-bold">{t(lang, "aiConnection")}</h3>
-        <p className="mt-1 text-sm leading-relaxed text-neutral-500">
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">
           {t(lang, "aiConnectionSub")}
         </p>
 
@@ -210,14 +239,14 @@ export function SettingsView({
             placeholder={t(lang, "apiKeyPlaceholder")}
             autoComplete="off"
             spellCheck={false}
-            className="min-h-12 w-full rounded-xl border border-black/20 bg-white py-3 ps-4 pe-12 text-sm outline-none transition placeholder:text-neutral-500 focus:ring-2 focus:ring-black"
+            className="min-h-12 w-full rounded-xl border border-black/20 bg-white dark:border-white/20 dark:bg-black py-3 ps-4 pe-12 text-sm outline-none transition placeholder:text-neutral-500 dark:text-neutral-400 dark:placeholder:text-neutral-400 focus:ring-2 focus:ring-black dark:focus:ring-white"
           />
           <button
             type="button"
             onClick={() => setShowKey((v) => !v)}
             aria-label={showKey ? t(lang, "hideKey") : t(lang, "showKey")}
             aria-pressed={showKey}
-            className="absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100"
+            className="absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-600 dark:text-neutral-400 transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
           >
             <Icon name={showKey ? "eye-off" : "eye"} className="h-5 w-5" />
           </button>
@@ -228,7 +257,7 @@ export function SettingsView({
             type="button"
             onClick={refreshModels}
             disabled={refreshing}
-            className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100 disabled:cursor-default disabled:opacity-50"
+            className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white dark:border-white/20 dark:bg-black px-4 text-sm font-semibold transition hover:bg-neutral-100 dark:hover:bg-neutral-900 disabled:cursor-default disabled:opacity-50"
           >
             <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-zamil-spin" : ""}`} />
             {refreshing ? t(lang, "loading") : t(lang, "refreshModels")}
@@ -236,7 +265,7 @@ export function SettingsView({
           {refreshError && (
             <p
               role="alert"
-              className="mt-2 flex items-start gap-2 rounded-xl bg-neutral-100 p-3 text-sm leading-relaxed"
+              className="mt-2 flex items-start gap-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 p-3 text-sm leading-relaxed"
             >
               <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{refreshError}</span>
@@ -254,7 +283,7 @@ export function SettingsView({
             setSelectedModel(e.target.value);
             setSavedMsg(null);
           }}
-          className="mt-1.5 min-h-12 w-full rounded-xl border border-black/20 bg-white px-3 text-sm outline-none transition focus:ring-2 focus:ring-black"
+          className="mt-1.5 min-h-12 w-full rounded-xl border border-black/20 bg-white dark:border-white/20 dark:bg-black px-3 text-sm outline-none transition focus:ring-2 focus:ring-black dark:focus:ring-white"
         >
           {options.map((m) => (
             <option key={m} value={m}>
@@ -262,12 +291,12 @@ export function SettingsView({
             </option>
           ))}
         </select>
-        <p className="mt-1.5 text-xs text-neutral-500">
-          {t(lang, "modelId")} <code className="font-semibold text-black">{selectedModel}</code>
+        <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+          {t(lang, "modelId")} <code className="font-semibold text-black dark:text-white">{selectedModel}</code>
         </p>
 
         <p className="mt-4 text-sm font-semibold">{t(lang, "thinkingLevel")}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">{t(lang, "thinkingSub")}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "thinkingSub")}</p>
         <div
           className="mt-2 grid grid-cols-4 gap-1.5"
           role="group"
@@ -281,20 +310,20 @@ export function SettingsView({
               aria-pressed={thinking === level}
               className={`min-h-11 rounded-lg px-1 text-xs font-semibold transition sm:text-sm ${
                 thinking === level
-                  ? "bg-black text-white"
-                  : "border border-black/20 bg-white hover:bg-neutral-100"
+                  ? "bg-black text-white dark:bg-white dark:text-black"
+                  : "border border-black/20 bg-white dark:border-white/20 dark:bg-black hover:bg-neutral-100 dark:hover:bg-neutral-900"
               }`}
             >
               {t(lang, THINKING_LABEL_KEY[level])}
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-neutral-500">{t(lang, THINKING_DESC_KEY[thinking])}</p>
+        <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">{t(lang, THINKING_DESC_KEY[thinking])}</p>
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold">{t(lang, "webSearch")}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
+            <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
               {t(lang, "webSearchSub")}
             </p>
           </div>
@@ -305,7 +334,7 @@ export function SettingsView({
             aria-label={t(lang, "webSearch")}
             onClick={onToggleWebSearch}
             className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-              webSearch ? "bg-black" : "bg-neutral-300"
+              webSearch ? "bg-black" : "bg-neutral-300 dark:bg-neutral-700"
             }`}
           >
             <span
@@ -320,14 +349,14 @@ export function SettingsView({
           <button
             type="button"
             onClick={save}
-            className="min-h-11 rounded-lg bg-black px-5 text-sm font-semibold text-white transition hover:bg-neutral-800"
+            className="min-h-11 rounded-lg bg-black px-5 text-sm font-semibold text-white dark:bg-white dark:text-black transition hover:bg-neutral-800 dark:hover:bg-neutral-200"
           >
             {t(lang, "save")}
           </button>
           <button
             type="button"
             onClick={clear}
-            className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
+            className="flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white dark:border-white/20 dark:bg-black px-4 text-sm font-semibold transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
           >
             <Icon name="trash" className="h-4 w-4" />
             {t(lang, "removeKey")}
@@ -340,14 +369,14 @@ export function SettingsView({
           </p>
         )}
 
-        <p className="mt-4 text-sm text-neutral-500">
+        <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">
           {t(lang, "activeModel")}{" "}
-          <span className="font-semibold text-black">{model}</span> · {t(lang, "thinkingLabel")}{" "}
-          <span className="font-semibold text-black">
+          <span className="font-semibold text-black dark:text-white">{model}</span> · {t(lang, "thinkingLabel")}{" "}
+          <span className="font-semibold text-black dark:text-white">
             {t(lang, THINKING_LABEL_KEY[thinking])}
           </span>{" "}
           · {t(lang, "lastReply")}{" "}
-          <span className="font-semibold text-black">
+          <span className="font-semibold text-black dark:text-white">
             {mode === "live"
               ? t(lang, "liveReply")
               : mode === "demo"
@@ -356,7 +385,7 @@ export function SettingsView({
           </span>
         </p>
 
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-neutral-100 p-3 text-sm leading-relaxed">
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 p-3 text-sm leading-relaxed">
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{t(lang, "keyNote")}</span>
         </p>
@@ -364,14 +393,14 @@ export function SettingsView({
 
       <section
         aria-label={t(lang, "historySection")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 sm:p-5"
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
       >
         <h3 className="text-base font-bold">{t(lang, "historySection")}</h3>
-        <p className="mt-1 text-sm leading-relaxed text-neutral-500">{t(lang, "historyNote")}</p>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "historyNote")}</p>
         <button
           type="button"
           onClick={onClearHistory}
-          className="mt-3 flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white px-4 text-sm font-semibold transition hover:bg-neutral-100"
+          className="mt-3 flex min-h-11 items-center gap-2 rounded-lg border border-black/20 bg-white dark:border-white/20 dark:bg-black px-4 text-sm font-semibold transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
         >
           <Icon name="trash" className="h-4 w-4" />
           {t(lang, "clearHistory")}

@@ -37,7 +37,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${arabic.variable} ${playfair.variable} h-full`}>
-      <body className="min-h-full bg-white text-black antialiased">{children}</body>
+      <body className="min-h-full bg-white text-black antialiased dark:bg-black dark:text-white">{children}</body>
     </html>
   );
 }

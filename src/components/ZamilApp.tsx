@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
+  Attachment,
   ChatConversation,
   ChatFile,
   ChatMessage,
@@ -11,7 +12,7 @@ import {
   DEFAULT_THINKING_LEVEL,
   normalizeThinkingLevel,
 } from "@/lib/agents";
-import { ChatPanel } from "@/components/ChatPanel";
+import { ChatPanel, sizeText } from "@/components/ChatPanel";
 import { Drawer } from "@/components/Drawer";
 import { SettingsView } from "@/components/SettingsView";
 import { Icon } from "@/components/icons";
@@ -21,16 +22,19 @@ import {
   t,
   type UILang,
 } from "@/lib/i18n";
+import type { MessageContentPart, StreamEvent } from "@/lib/ai/meta";
 
 const CHATS_KEY = "zamil-chats";
 const AI_KEY_STORAGE = "zamil-ai-key";
 const AI_MODEL_STORAGE = "zamil-ai-model";
 const AI_THINKING_STORAGE = "zamil-ai-thinking";
 const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
+const THEME_STORAGE = "zamil-theme";
 const DEFAULT_AI_MODEL = "muse-ember";
 const MODEL = process.env.NEXT_PUBLIC_META_MODEL ?? "muse-ember";
 
 type View = "chat" | "settings";
+type Theme = "light" | "dark";
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -74,6 +78,24 @@ function readThinking(): ThinkingLevel {
   }
 }
 
+/** Saved theme wins; otherwise the OS preference decides the first visit. */
+function readTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // Ignore storage errors.
+  }
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
 function readChats(): ChatConversation[] {
   if (typeof window === "undefined") return [];
   try {
@@ -101,8 +123,54 @@ interface ApiReply {
   files?: ChatFile[];
 }
 
+type ApiOutMessage = {
+  role: "user" | "assistant";
+  content: string | MessageContentPart[];
+};
+
+/**
+ * Build the API history from stored messages. Attached images become vision
+ * parts on the user's message; other files are noted by name/size only —
+ * their contents are NOT read yet (planned Group 2 file reading).
+ */
+function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
+  return msgs
+    .slice(-12)
+    .map((m): ApiOutMessage | null => {
+      if (m.role === "agent") {
+        const content =
+          m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
+        return content.trim() === "" ? null : { role: "assistant", content };
+      }
+      const text = m.text ?? "";
+      const images = (m.attachments ?? []).filter(
+        (a) => a.dataUrl && a.mime.startsWith("image/"),
+      );
+      const others = (m.attachments ?? []).filter(
+        (a) => !a.dataUrl || !a.mime.startsWith("image/"),
+      );
+      let fullText = text;
+      if (others.length > 0) {
+        const note = others.map((a) => `${a.name} (${sizeText(a.size)})`).join(", ");
+        fullText =
+          `${fullText}\n\n[Attached files: ${note}] — the contents of these files are not readable yet, only their names and sizes.`;
+      }
+      if (images.length === 0) {
+        return fullText.trim() === "" ? null : { role: "user", content: fullText };
+      }
+      const parts: MessageContentPart[] = [];
+      if (fullText.trim() !== "") parts.push({ type: "text", text: fullText });
+      for (const img of images) {
+        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string } });
+      }
+      return { role: "user", content: parts };
+    })
+    .filter((m): m is ApiOutMessage => m !== null);
+}
+
 export default function ZamilApp() {
   const [lang, setLang] = useState<UILang>(() => detectInitialLang());
+  const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [chats, setChats] = useState<ChatConversation[]>(() => readChats());
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [view, setView] = useState<View>("chat");
@@ -113,6 +181,8 @@ export default function ZamilApp() {
   const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
   const [thinking, setThinking] = useState<ThinkingLevel>(() => readThinking());
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
+  const abortRef = useRef<AbortController | null>(null);
+  const demoStopRef = useRef<(() => void) | null>(null);
 
   // UI language: document dir/lang + persistence.
   useEffect(() => {
@@ -125,17 +195,37 @@ export default function ZamilApp() {
     }
   }, [lang]);
 
+  // Theme: toggle the .dark class on <html> + persistence.
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem(THEME_STORAGE, theme);
+    } catch {
+      // Storage unavailable — the setting still applies in memory.
+    }
+  }, [theme]);
+
   // Persist chats (client only). Files produced by skills are kept
   // in memory only — base64 in localStorage would bloat it and go stale, so
   // they are stripped here (downloads are gone after a reload, by design).
+  // Streaming flags and image data URLs are stripped the same way.
   useEffect(() => {
     try {
       const stripped = chats.map((c) => ({
         ...c,
         messages: c.messages.map((m) => {
-          const { files: _files, ...rest } = m;
+          const { files: _files, streaming: _streaming, activeTool: _tool, ...rest } = m;
           void _files;
-          return rest;
+          void _streaming;
+          void _tool;
+          if (!rest.attachments) return rest;
+          return {
+            ...rest,
+            attachments: rest.attachments.map(({ dataUrl: _dataUrl, ...att }) => {
+              void _dataUrl;
+              return att;
+            }),
+          };
         }),
       }));
       localStorage.setItem(CHATS_KEY, JSON.stringify(stripped));
@@ -225,7 +315,227 @@ export default function ZamilApp() {
     );
   }
 
-  async function sendMessage(text: string, aiOverride?: { apiKey?: string; model?: string }) {
+  function updateAgentMessage(
+    chatId: string,
+    agentId: string,
+    patch: Partial<ChatMessage> | ((m: ChatMessage) => Partial<ChatMessage>),
+  ) {
+    updateChatMessages(chatId, (msgs) =>
+      msgs.map((m) =>
+        m.id === agentId ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m,
+      ),
+    );
+  }
+
+  /** Demo mode has no server stream — reveal the local reply word by word
+   * so it feels the same as live streaming. Resolves when finished or
+   * when the user stops it (keeps the partial text). */
+  function simulateDemoReveal(chatId: string, agentId: string, reply: ApiReply): Promise<void> {
+    return new Promise((resolve) => {
+      const words = reply.text.split(/(?<=\s)/);
+      let i = 0;
+      let finished = false;
+      const finish = (done: boolean) => {
+        if (finished) return;
+        finished = true;
+        window.clearInterval(timer);
+        demoStopRef.current = null;
+        updateAgentMessage(chatId, agentId, {
+          text: done ? reply.text : words.slice(0, i).join(""),
+          draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
+          sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
+          files: reply.files && reply.files.length > 0 ? reply.files : undefined,
+          streaming: false,
+          activeTool: undefined,
+        });
+        resolve();
+      };
+      const timer = window.setInterval(() => {
+        i = Math.min(words.length, i + 3);
+        updateAgentMessage(chatId, agentId, { text: words.slice(0, i).join("") });
+        if (i >= words.length) finish(true);
+      }, 40);
+      demoStopRef.current = () => finish(false);
+    });
+  }
+
+  /** Consume an SSE stream into the agent message. Throws when the stream
+   * ends without a "done" event and no text arrived (caller retries JSON). */
+  async function consumeStream(
+    body: ReadableStream<Uint8Array>,
+    chatId: string,
+    agentId: string,
+  ): Promise<void> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let text = "";
+    let done = false;
+    try {
+      for (;;) {
+        const { done: readerDone, value } = await reader.read();
+        if (readerDone) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const rawEvent = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          for (const line of rawEvent.split("\n")) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            let event: StreamEvent;
+            try {
+              event = JSON.parse(trimmed.slice(5).trim()) as StreamEvent;
+            } catch {
+              continue;
+            }
+            if (event.type === "delta") {
+              text += event.text;
+              const snapshot = text;
+              updateAgentMessage(chatId, agentId, { text: snapshot });
+            } else if (event.type === "tool") {
+              updateAgentMessage(chatId, agentId, {
+                activeTool: event.phase === "start" ? event.name : undefined,
+              });
+            } else if (event.type === "done") {
+              const reply = event.reply;
+              setMode("live");
+              updateAgentMessage(chatId, agentId, {
+                text: reply.text,
+                draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
+                sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
+                files: reply.files && reply.files.length > 0 ? reply.files : undefined,
+                streaming: false,
+                activeTool: undefined,
+              });
+              done = true;
+            } else if (event.type === "error") {
+              throw new Error(event.message);
+            }
+          }
+        }
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore.
+      }
+    }
+    if (!done && text.trim() === "") {
+      throw new Error("Stream ended without a reply");
+    }
+    // A stream that ends mid-sentence keeps its partial text — no error.
+  }
+
+  /** Apply a plain JSON reply (live or demo) to the agent message. */
+  async function applyJsonReply(
+    chatId: string,
+    agentId: string,
+    data: { mode?: string; reply?: ApiReply },
+  ): Promise<void> {
+    setMode(data.mode === "live" ? "live" : "demo");
+    const reply = data.reply ?? { text: t(lang, "noReply") };
+    if (data.mode === "demo") {
+      await simulateDemoReveal(chatId, agentId, reply);
+    } else {
+      updateAgentMessage(chatId, agentId, {
+        text: reply.text,
+        draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
+        sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
+        files: reply.files && reply.files.length > 0 ? reply.files : undefined,
+        streaming: false,
+        activeTool: undefined,
+      });
+    }
+  }
+
+  /** One full turn: stream the reply into a fresh agent message. On a
+   * streaming failure with no text yet, retry once over plain JSON (which
+   * itself falls back to demo mode). Stopping keeps the partial text.
+   * The key/model default to the ones saved in Settings, so regenerate
+   * and edit (which pass no override) still reach the live model. */
+  async function executeTurn(
+    chatId: string,
+    historyForApi: ApiOutMessage[],
+    aiOverride?: { apiKey?: string; model?: string },
+  ) {
+    const agentId = uid();
+    const apiKey = aiOverride?.apiKey ?? ai.key;
+    const model = aiOverride?.model ?? ai.model;
+    updateChatMessages(chatId, (msgs) => [
+      ...msgs,
+      { id: agentId, role: "agent", text: "", streaming: true, createdAt: Date.now() },
+    ]);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSending(true);
+    try {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: historyForApi,
+          ...(apiKey ? { apiKey } : {}),
+          ...(model ? { model } : {}),
+          thinking,
+          webSearch,
+          stream: true,
+        }),
+        signal: controller.signal,
+      });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("text/event-stream") && res.body) {
+        await consumeStream(res.body, chatId, agentId);
+      } else {
+        const data = (await res.json()) as { mode?: string; reply?: ApiReply };
+        await applyJsonReply(chatId, agentId, data);
+      }
+    } catch {
+      if (controller.signal.aborted) {
+        // Stopped by the user — keep whatever text arrived so far.
+        return;
+      }
+      // One plain-JSON retry (the JSON path falls back to demo on failure).
+      try {
+        const res = await fetch("/api/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: historyForApi,
+            ...(apiKey ? { apiKey } : {}),
+            ...(model ? { model } : {}),
+            thinking,
+            webSearch,
+            stream: false,
+          }),
+          signal: controller.signal,
+        });
+        const data = (await res.json()) as { mode?: string; reply?: ApiReply };
+        await applyJsonReply(chatId, agentId, data);
+      } catch {
+        updateChatMessages(chatId, (msgs) =>
+          msgs.map((m) =>
+            m.id === agentId
+              ? { ...m, text: m.text && m.text.trim() !== "" ? m.text : t(lang, "cantReach") }
+              : m,
+          ),
+        );
+      }
+    } finally {
+      abortRef.current = null;
+      demoStopRef.current = null;
+      setSending(false);
+      updateAgentMessage(chatId, agentId, { streaming: false, activeTool: undefined });
+    }
+  }
+
+  async function sendMessage(
+    text: string,
+    aiOverride?: { apiKey?: string; model?: string },
+    attachments?: Attachment[],
+  ) {
+    if (sending) return;
     // Ensure there is a conversation to send in.
     let chatId = activeChatId;
     if (!chatId) {
@@ -237,16 +547,16 @@ export default function ZamilApp() {
     const targetId = chatId;
     const current = chats.find((c) => c.id === targetId);
     const baseMessages = current?.messages ?? [];
-    const userMsg: ChatMessage = { id: uid(), role: "user", text, createdAt: Date.now() };
-    const historyForApi = [...baseMessages, userMsg]
-      .slice(-12)
-      .map((m) => ({
-        role: m.role === "agent" ? ("assistant" as const) : ("user" as const),
-        content: m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : ""),
-      }))
-      .filter((m) => m.content.trim() !== "");
+    const userMsg: ChatMessage = {
+      id: uid(),
+      role: "user",
+      text,
+      createdAt: Date.now(),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
+    };
+    const historyForApi = messagesForApi([...baseMessages, userMsg]);
 
-    const title = titleFrom(text);
+    const title = titleFrom(text || attachments?.[0]?.name || "");
     setChats((prev) =>
       prev.map((c) =>
         c.id === targetId
@@ -259,56 +569,70 @@ export default function ZamilApp() {
           : c,
       ),
     );
-    setSending(true);
-    try {
-      const res = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: historyForApi,
-          ...(aiOverride?.apiKey ? { apiKey: aiOverride.apiKey } : {}),
-          ...(aiOverride?.model ? { model: aiOverride.model } : {}),
-          thinking,
-          webSearch,
-        }),
-      });
-      const data = (await res.json()) as { mode?: string; reply?: ApiReply };
-      setMode(data.mode === "live" ? "live" : "demo");
-      const reply = data.reply ?? { text: t(lang, "noReply") };
+    await executeTurn(targetId, historyForApi, aiOverride);
+  }
 
-      const agentMsg: ChatMessage = {
-        id: uid(),
-        role: "agent",
-        text: reply.text,
-        createdAt: Date.now(),
-      };
+  /** Stop the current reply: aborts the stream (or the demo reveal) and
+   * keeps the partial text already shown. */
+  function stopSending() {
+    if (demoStopRef.current) demoStopRef.current();
+    abortRef.current?.abort();
+  }
 
-      if (reply.draft) {
-        agentMsg.draft = { ...reply.draft, status: "pending" };
-      }
+  /** Regenerate an agent reply: drop it and re-run the same user turn. */
+  async function regenerateMessage(agentId: string) {
+    if (sending || !activeChatId) return;
+    const chat = chats.find((c) => c.id === activeChatId);
+    if (!chat) return;
+    const idx = chat.messages.findIndex((m) => m.id === agentId);
+    if (idx <= 0) return;
+    let userIdx = idx - 1;
+    while (userIdx >= 0 && chat.messages[userIdx].role !== "user") userIdx -= 1;
+    if (userIdx < 0) return;
+    const kept = chat.messages.slice(0, userIdx + 1);
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === activeChatId ? { ...c, messages: kept, updatedAt: Date.now() } : c,
+      ),
+    );
+    await executeTurn(activeChatId, messagesForApi(kept));
+  }
 
-      if (reply.sources && reply.sources.length > 0) {
-        agentMsg.sources = reply.sources;
-      }
+  /** Edit one of the user's messages: truncate the conversation after it
+   * and resend the edited version as a new turn. */
+  async function editMessage(messageId: string, text: string) {
+    if (sending || !activeChatId) return;
+    const chat = chats.find((c) => c.id === activeChatId);
+    if (!chat) return;
+    const idx = chat.messages.findIndex((m) => m.id === messageId);
+    if (idx < 0) return;
+    const kept = chat.messages.slice(0, idx);
+    const userMsg: ChatMessage = { id: uid(), role: "user", text, createdAt: Date.now() };
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === activeChatId
+          ? {
+              ...c,
+              title: c.title || titleFrom(text),
+              messages: [...kept, userMsg],
+              updatedAt: Date.now(),
+            }
+          : c,
+      ),
+    );
+    await executeTurn(activeChatId, messagesForApi([...kept, userMsg]));
+  }
 
-      if (reply.files && reply.files.length > 0) {
-        agentMsg.files = reply.files;
-      }
-
-      updateChatMessages(targetId, (msgs) => [...msgs, agentMsg]);
-    } catch {
-      updateChatMessages(targetId, (msgs) => [
-        ...msgs,
-        {
-          id: uid(),
-          role: "agent",
-          text: t(lang, "cantReach"),
-          createdAt: Date.now(),
-        },
-      ]);
-    } finally {
-      setSending(false);
-    }
+  /** Like / dislike a reply (tap again to clear). Stored with the chat. */
+  function setFeedback(messageId: string, value: "like" | "dislike") {
+    if (!activeChatId) return;
+    updateChatMessages(activeChatId, (msgs) =>
+      msgs.map((m) =>
+        m.id === messageId
+          ? { ...m, feedback: m.feedback === value ? undefined : value }
+          : m,
+      ),
+    );
   }
 
   function approveDraft(messageId: string) {
@@ -344,15 +668,15 @@ export default function ZamilApp() {
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-white">
-      <header className="flex shrink-0 items-center justify-between border-b border-black/10 bg-white px-3 py-2.5 sm:px-4">
+    <div className="flex h-dvh flex-col bg-white dark:bg-black">
+      <header className="flex shrink-0 items-center justify-between border-b border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-black sm:px-4">
         {/* Hamburger first in DOM so it sits at the outer edge: far right in RTL, far left in LTR, with the wordmark beside it. */}
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label={t(lang, "menu")}
-            className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100"
+            className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
           >
             <Icon name="menu" className="h-5 w-5" />
           </button>
@@ -365,20 +689,20 @@ export default function ZamilApp() {
           type="button"
           onClick={() => setLang(lang === "ar" ? "en" : "ar")}
           aria-label={lang === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/20 bg-white text-xs font-bold transition hover:bg-neutral-100"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/20 bg-white text-xs font-bold transition hover:bg-neutral-100 dark:border-white/20 dark:bg-black dark:hover:bg-neutral-900"
         >
           {lang === "ar" ? "EN" : "AR"}
         </button>
       </header>
 
       {mode === "demo" && (
-        <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug">
+        <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug dark:border-white/10 dark:bg-neutral-900">
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
           <p>{t(lang, "demoBanner")}</p>
         </div>
       )}
 
-      <main className="min-h-0 flex-1 bg-white">
+      <main className="min-h-0 flex-1 bg-white dark:bg-black">
         {view === "chat" ? (
           <ChatPanel
             lang={lang}
@@ -387,11 +711,15 @@ export default function ZamilApp() {
             aiKey={ai.key}
             aiModel={ai.model}
             onSend={sendMessage}
+            onStop={stopSending}
             onApproveDraft={approveDraft}
             onSaveDraft={saveDraft}
+            onRegenerate={regenerateMessage}
+            onEditMessage={editMessage}
+            onFeedback={setFeedback}
           />
         ) : (
-          <div className="h-full overflow-y-auto bg-white pt-4">
+          <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
             <SettingsView
               lang={lang}
               mode={mode}
@@ -406,6 +734,8 @@ export default function ZamilApp() {
               onClearAi={clearAi}
               onClearHistory={clearHistory}
               onSetLang={setLangAndClose}
+              theme={theme}
+              onSetTheme={setTheme}
             />
           </div>
         )}

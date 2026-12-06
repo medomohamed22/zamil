@@ -18,7 +18,13 @@ export type IconName =
   | "eye-off"
   | "refresh"
   | "file"
-  | "menu";
+  | "menu"
+  | "stop"
+  | "paperclip"
+  | "copy"
+  | "thumb-up"
+  | "thumb-down"
+  | "arrow-down";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   agents: (
@@ -112,6 +118,36 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M4 7h16" />
       <path d="M4 12h16" />
       <path d="M4 17h9" />
+    </>
+  ),
+  stop: <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" />,
+  paperclip: (
+    <>
+      <path d="M20.5 11.5 12.7 19.3a5 5 0 0 1-7.1-7.1l8.5-8.4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.4a1.7 1.7 0 0 1-2.4-2.4l7.8-7.7" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="12" height="12" rx="2" />
+      <path d="M15.5 5.5v-1a2 2 0 0 0-2-2h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" />
+    </>
+  ),
+  "thumb-up": (
+    <>
+      <path d="M7 21v-8a2 2 0 0 1 2-2h1.5l1.2-4.2a1.5 1.5 0 0 1 2.9.8L14 11h5.5a2 2 0 0 1 2 2.4l-1.3 6.1a2 2 0 0 1-2 1.5H9a2 2 0 0 1-2-2Z" />
+      <path d="M7 11v10" />
+    </>
+  ),
+  "thumb-down": (
+    <>
+      <path d="M17 3v8a2 2 0 0 1-2 2h-1.5l-1.2 4.2a1.5 1.5 0 0 1-2.9-.8L10 13H4.5a2 2 0 0 1-2-2.4l1.3-6.1a2 2 0 0 1 2-1.5H15a2 2 0 0 1 2 2Z" />
+      <path d="M17 13V3" />
+    </>
+  ),
+  "arrow-down": (
+    <>
+      <path d="M12 4v16" />
+      <path d="M6 14.5l6 6 6-6" />
     </>
   ),
 };

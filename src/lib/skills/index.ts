@@ -147,10 +147,21 @@ export const SKILLS: SkillDef[] = [
   },
 ];
 
-/** The skill catalog text appended to the system prompt (model-visible). */
+/** The skill catalog text appended to the system prompt (model-visible).
+ * This is the ONLY place that tells the model about tools — it is appended
+ * only on paths that actually offer function calling, so a tool-less
+ * fallback never promises the model tools it does not have. */
 export function skillCatalogPrompt(): string {
   const lines = SKILLS.map(
     (s) => `- ${s.id} — ${s.name}: ${s.description}`,
   );
-  return `TOOLS YOU CAN CALL (function calling):\n${lines.join("\n")}`;
+  return (
+    `TOOLS YOU CAN CALL (function calling):\n${lines.join("\n")}` +
+    "\n\nWhen the user asks for a file — a PDF, Word document, Excel spreadsheet, " +
+    "or PowerPoint presentation — CALL the matching tool with the full content and " +
+    "produce the file; never just describe what the file would contain. When the " +
+    "user asks about current events, recent news, prices, or anything that may have " +
+    "changed, call web_search FIRST and use what it returns. After a tool produces " +
+    "a file, tell the user the file is ready to download and summarize what is in it."
+  );
 }

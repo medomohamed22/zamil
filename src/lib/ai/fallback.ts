@@ -47,7 +47,7 @@ export function generateLocalDemo(userText: string): AgentReply {
   const wantsDraft =
     DRAFT_WORDS_EN.some((w) => lower.includes(w)) || DRAFT_WORDS_AR.some((w) => userText.includes(w));
   if (wantsDraft) return draftFor(ar, userText);
-  return checklistFor(ar);
+  return generalReply(ar);
 }
 
 function identityReply(ar: boolean): AgentReply {
@@ -66,25 +66,13 @@ function greetingReply(ar: boolean): AgentReply {
   };
 }
 
-function checklistFor(ar: boolean): AgentReply {
+function generalReply(ar: boolean): AgentReply {
   return ar
     ? {
         text: "تمام، شغال عليها.\n\n**خطة التنفيذ:**\n- جمع المعلومات المطلوبة\n- تحليل النتائج\n- تجهيز ملخص منظم\n- مراجعة النتيجة النهائية",
-        checklist: [
-          { label: "جمع المعلومات المطلوبة", status: "completed" },
-          { label: "تحليل النتائج", status: "in-progress" },
-          { label: "تجهيز الملخص", status: "pending" },
-          { label: "مراجعة النتيجة النهائية", status: "pending" },
-        ],
       }
     : {
         text: "Got it — I'm on it.\n\n**The plan:**\n- Collect the information needed\n- Analyze the results\n- Prepare an organized summary\n- Review the final result",
-        checklist: [
-          { label: "Collect the information needed", status: "completed" },
-          { label: "Analyze the results", status: "in-progress" },
-          { label: "Prepare the summary", status: "pending" },
-          { label: "Review the final result", status: "pending" },
-        ],
       };
 }
 

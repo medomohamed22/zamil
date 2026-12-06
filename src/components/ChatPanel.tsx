@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import type { AgentTask, ChatFile, ChatMessage, ChecklistStep } from "@/lib/agents";
-import { greeting, progressText, t, type UILang } from "@/lib/i18n";
+import type { ChatFile, ChatMessage, ChecklistStep } from "@/lib/agents";
+import { greeting, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 /** Files produced by a skill: name, size and a Download button. The bytes
@@ -75,56 +75,6 @@ export function StepIcon({ status }: { status: ChecklistStep["status"] }) {
     );
   }
   return <span className="h-5 w-5 shrink-0 rounded-[4px] border-2 border-black/25 bg-white" />;
-}
-
-/** Progress checklist, shown only while its task is actually running. Collapsed by default. */
-function ProgressToggle({
-  steps,
-  progress,
-  taskTitle,
-  lang,
-}: {
-  steps: ChecklistStep[];
-  progress: number;
-  taskTitle?: string;
-  lang: UILang;
-}) {
-  const [open, setOpen] = useState(false);
-  const done = steps.filter((s) => s.status === "completed").length;
-  return (
-    <div className="mt-2.5">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex items-center gap-2 rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-neutral-100"
-      >
-        <Icon
-          name="chevron-right"
-          className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-90" : ""}`}
-        />
-        {progressText(lang, progress, done, steps.length)}
-      </button>
-      {open && (
-        <div className="mt-2 rounded-xl border border-black/10 bg-white p-3">
-          {taskTitle && <p className="mb-2 text-xs font-semibold text-neutral-500">{taskTitle}</p>}
-          <ul className="space-y-2.5">
-            {steps.map((step) => (
-              <li key={step.id} className="flex items-start gap-3">
-                <StepIcon status={step.status} />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium leading-snug" dir="auto">
-                    {step.label}
-                  </p>
-                  {step.detail && <p className="mt-0.5 text-xs text-neutral-500">{step.detail}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function DraftInline({
@@ -356,10 +306,65 @@ function TypingDots() {
   );
 }
 
+type FileKind = "pdf" | "docx" | "xlsx" | "pptx";
+
+const FILE_TYPE_RE =
+  /\b(pdf|docx?|xlsx?|pptx?|powerpoint|spreadsheet|excel|word)\b|بي دي اف|باوربوينت|عرض تقديمي|وورد|إكسل|اكسل|جدول بيانات|مستند وورد/i;
+const FILE_CREATE_RE =
+  /create|make|generate|build|اعمل|أنشئ|انشئ|أعمل|اعملي|اعمل لي|أنشئ لي|سوّي|سوي|حضّر|حضر|جهز|جهّز|إنشاء|انشاء|ملف/i;
+
+/** True when the message asks Zamil to create a file (creation verb + file type). */
+function detectFileRequest(text: string): FileKind | null {
+  if (!FILE_TYPE_RE.test(text) || !FILE_CREATE_RE.test(text)) return null;
+  if (/\bpdf\b|بي دي اف/i.test(text)) return "pdf";
+  if (/\bpptx?\b|powerpoint|باوربوينت|عرض تقديمي/i.test(text)) return "pptx";
+  if (/\bxlsx?\b|spreadsheet|excel|إكسل|اكسل|جدول بيانات/i.test(text)) return "xlsx";
+  if (/\bdocx?\b|word|وورد|مستند وورد/i.test(text)) return "docx";
+  return "pdf";
+}
+
+function fileCreatingKey(kind: FileKind | null): "creatingFile" | "creatingFilePdf" | "creatingFileDocx" | "creatingFileXlsx" | "creatingFilePptx" {
+  if (kind === "pdf") return "creatingFilePdf";
+  if (kind === "docx") return "creatingFileDocx";
+  if (kind === "xlsx") return "creatingFileXlsx";
+  if (kind === "pptx") return "creatingFilePptx";
+  return "creatingFile";
+}
+
+/**
+ * File-creation animation — deliberately different from the 3-dot typing
+ * indicator: an animated document card with a folded-corner document icon
+ * and a sweeping progress bar, shown only while a file request is pending.
+ */
+function FileCreatingCard({ fileKind, lang }: { fileKind: FileKind | null; lang: UILang }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3">
+      <span className="animate-zamil-doc-bob flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.6">
+          <path d="M6 2.5h8L19 7.5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1Z" fill="#fff" />
+          <path d="M14 2.5V7.5h5" />
+          <path d="M8.5 12h7M8.5 15.5h7" strokeLinecap="round" />
+        </svg>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold" dir="auto">
+          {t(lang, fileCreatingKey(fileKind))}
+        </p>
+        <div
+          className="relative mt-2 h-1.5 overflow-hidden rounded-full bg-black/10"
+          role="progressbar"
+          aria-label={t(lang, fileCreatingKey(fileKind))}
+        >
+          <span className="animate-zamil-file-sweep absolute inset-y-0 w-1/3 rounded-full bg-black" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface ChatPanelProps {
   lang: UILang;
   messages: ChatMessage[];
-  tasks: AgentTask[];
   sending: boolean;
   aiKey: string;
   aiModel: string;
@@ -371,7 +376,6 @@ interface ChatPanelProps {
 export function ChatPanel({
   lang,
   messages,
-  tasks,
   sending,
   aiKey,
   aiModel,
@@ -404,7 +408,11 @@ export function ChatPanel({
     nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   }
 
-  const taskById = new Map(tasks.map((t) => [t.id, t]));
+  // The file-creation animation shows only while a file request is pending:
+  // it keys off the last user message, so ordinary messages keep the plain
+  // typing indicator.
+  const lastUserText = [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
+  const creatingFileKind = sending ? detectFileRequest(lastUserText) : null;
 
   function submit() {
     const text = input.trim();
@@ -436,19 +444,6 @@ export function ChatPanel({
                   </li>
                 );
               }
-              const task = msg.taskId ? taskById.get(msg.taskId) : undefined;
-              const steps = task?.steps ?? msg.checklist;
-              const running =
-                task !== undefined
-                  ? task.status === "in-progress"
-                  : (steps ?? []).some((s) => s.status === "in-progress");
-              const progress =
-                task?.progress ??
-                (steps && steps.length > 0
-                  ? Math.round(
-                      (steps.filter((s) => s.status === "completed").length / steps.length) * 100,
-                    )
-                  : 0);
               return (
                 /* dir="ltr" pins the agent row to the LEFT in both RTL and LTR modes:
                    avatar on the left, bubble anchored left — user bubbles stay right. */
@@ -460,9 +455,6 @@ export function ChatPanel({
                       <div className="mt-1">
                         <MarkdownText text={msg.text} />
                       </div>
-                    )}
-                    {running && steps && steps.length > 0 && (
-                      <ProgressToggle steps={steps} progress={progress} taskTitle={task?.title} lang={lang} />
                     )}
                     {msg.draft && (
                       <DraftInline
@@ -496,11 +488,6 @@ export function ChatPanel({
                         </ul>
                       </div>
                     )}
-                    {task && task.status === "completed" && (
-                      <p className="mt-2.5 text-xs italic text-neutral-500">
-                        {t(lang, "taskComplete")}
-                      </p>
-                    )}
                   </div>
                 </li>
               );
@@ -508,10 +495,16 @@ export function ChatPanel({
             {sending && (
               <li dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
                 <ZAvatar />
-                <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3">
-                  <p className="text-sm text-neutral-500" dir="auto">{t(lang, "typing")}</p>
-                  <TypingDots />
-                </div>
+                {creatingFileKind !== null ? (
+                  <div className="min-w-0 max-w-[85%] sm:max-w-[80%]">
+                    <FileCreatingCard fileKind={creatingFileKind} lang={lang} />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3">
+                    <p className="text-sm text-neutral-500" dir="auto">{t(lang, "typing")}</p>
+                    <TypingDots />
+                  </div>
+                )}
               </li>
             )}
           </ul>

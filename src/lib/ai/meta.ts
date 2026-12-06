@@ -22,7 +22,6 @@ export interface Source {
 
 export interface AgentReply {
   text: string;
-  checklist?: { label: string; status: "completed" | "in-progress" | "pending" }[];
   draft?: { subject: string; body: string };
   sources?: Source[];
   /** Files produced by a skill call (returned to the client, never to the model). */
@@ -33,14 +32,12 @@ const RESPONSE_CONTRACT = `Respond with ONLY a valid JSON object, no prose, no m
 Schema:
 {
   "text": string (the full answer to the user),
-  "checklist": [{"label": string, "status": "completed" | "in-progress" | "pending"}] (optional, 3-5 steps for task-like requests),
   "draft": {"subject": string, "body": string} (only when the user asked for a draft, email or reply)
 }
 Rules:
 - Always reply in the same language as the user's most recent message: Arabic in → Arabic out, English in → English out, any other language in → that language out.
 - Structure "text" clearly: a short intro line, then short headings (## Heading) and bullet points (- item) or a numbered list (1. item) wherever they make the answer easier to follow. Use **bold** for key terms. Concise but complete — no filler, no repetition.
-- If the user asked for a draft/email/reply, include "draft" and skip "checklist".
-- Otherwise include a "checklist" with 3-5 steps when the request is a task; plain "text" only for simple questions.
+- If the user asked for a draft/email/reply, include "draft".
 - If the request is ambiguous, ask one short clarifying question in "text" instead of guessing.
 - If something is beyond your abilities, say so plainly in "text" and offer what you CAN do instead.
 - Keep text factual. Never invent numbers, names, dates, links or sources.`;
@@ -80,18 +77,27 @@ interface ResponsesOutputItem {
   results?: { url?: string; title?: string }[];
 }
 
+interface ResponsesFunctionCall {
+  call_id: string;
+  name: string;
+  arguments: string;
+}
+
 /**
- * Pull the answer text and the cited sources out of a Responses API payload.
- * Sources come from url_citation annotations on output_text blocks, plus any
- * raw hits a web_search_call item carries. Only URLs Meta actually returned
- * are kept — nothing is invented. De-duplicated by URL, capped at 10.
+ * Pull the answer text, cited sources and any function calls out of a
+ * Responses API payload. Sources come from url_citation annotations on
+ * output_text blocks, plus any raw hits a web_search_call item carries.
+ * Only URLs Meta actually returned are kept — nothing is invented.
+ * De-duplicated by URL, capped at 10.
  */
-function parseResponses(data: { output?: ResponsesOutputItem[] }): {
+function parseResponsesOutput(data: { output?: ResponsesOutputItem[] }): {
   text: string;
   sources: Source[];
+  functionCalls: ResponsesFunctionCall[];
 } {
   let text = "";
   const sources: Source[] = [];
+  const functionCalls: ResponsesFunctionCall[] = [];
   const seen = new Set<string>();
 
   function addSource(url: string | undefined, title: string | undefined) {
@@ -117,9 +123,36 @@ function parseResponses(data: { output?: ResponsesOutputItem[] }): {
       }
     } else if (item.type === "web_search_call" && Array.isArray(item.results)) {
       for (const r of item.results) addSource(r.url, r.title);
+    } else if (
+      item.type === "function_call" &&
+      typeof (item as { call_id?: unknown }).call_id === "string" &&
+      typeof (item as { name?: unknown }).name === "string"
+    ) {
+      functionCalls.push({
+        call_id: (item as { call_id: string }).call_id,
+        name: (item as { name: string }).name,
+        arguments:
+          typeof (item as { arguments?: unknown }).arguments === "string"
+            ? (item as { arguments: string }).arguments
+            : "{}",
+      });
     }
   }
-  return { text, sources: sources.slice(0, 10) };
+  return { text, sources: sources.slice(0, 10), functionCalls };
+}
+
+/**
+ * Pull the answer text and the cited sources out of a Responses API payload.
+ * Sources come from url_citation annotations on output_text blocks, plus any
+ * raw hits a web_search_call item carries. Only URLs Meta actually returned
+ * are kept — nothing is invented. De-duplicated by URL, capped at 10.
+ */
+function parseResponses(data: { output?: ResponsesOutputItem[] }): {
+  text: string;
+  sources: Source[];
+} {
+  const { text, sources } = parseResponsesOutput(data);
+  return { text, sources };
 }
 
 interface LiveCallInput {
@@ -438,6 +471,166 @@ export async function chatWithMetaTools(input: {
 
   // The model kept calling tools without a final answer: close with a plain
   // summary of what was produced instead of failing the whole turn.
+  const produced = files.map((f) => f.name).join(", ");
+  return {
+    text:
+      files.length > 0
+        ? `Done — created: ${produced}.`
+        : "I worked on your request but could not finish a final answer. Please try again.",
+    sources,
+    ...(files.length > 0 ? { files } : {}),
+  };
+}
+
+type ResponsesInputItem =
+  | { role: "user" | "assistant"; content: string }
+  | { type: "function_call"; call_id: string; name: string; arguments: string }
+  | { type: "function_call_output"; call_id: string; output: string }
+  | { type: "message"; role: "assistant"; content: { type: "output_text"; text: string }[] }
+  | Record<string, unknown>;
+
+/**
+ * Function-calling loop on the Responses API — the wire live requests
+ * actually use when web search is on. This is the fallback when the Chat
+ * Completions tool loop fails (e.g. the endpoint rejects `tools`): the
+ * model gets the same skills here, plus the hosted web_search tool, so a
+ * file-creation request still produces a file instead of silently degrading
+ * to a tool-less answer with manual instructions.
+ *
+ * The web_search *function* skill is intentionally left out of this wire's
+ * function tools: the hosted web_search tool covers search here, and two
+ * search tools would only confuse the model.
+ *
+ * Throws on transport/model failure so the caller can fall back to the
+ * plain chatWithMeta path.
+ */
+export async function chatWithResponsesTools(input: {
+  systemPrompt: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  apiKey?: string;
+  model?: string;
+  thinking?: ThinkingLevel;
+  skills: SkillDef[];
+  /** Default true — include the hosted web_search tool. */
+  webSearch?: boolean;
+}): Promise<AgentReply> {
+  const key = input.apiKey ?? process.env.META_API_KEY;
+  const baseURL = (process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "");
+  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const thinking = input.thinking ?? DEFAULT_THINKING_LEVEL;
+  if (!key) throw new Error("META_API_KEY is not configured");
+  const functionSkills = input.skills.filter((s) => s.id !== "web_search");
+  if (functionSkills.length === 0) throw new Error("No skills registered");
+
+  const tools: Record<string, unknown>[] = [
+    ...(input.webSearch !== false ? [{ type: "web_search" }] : []),
+    ...functionSkills.map((s) => ({
+      type: "function",
+      name: s.id,
+      description: s.description,
+      parameters: s.parameters,
+    })),
+  ];
+
+  const deadline = Date.now() + 50000;
+  const history: ResponsesInputItem[] = [...input.messages];
+  const files: ProducedFile[] = [];
+  const sources: Source[] = [];
+
+  for (let iteration = 0; iteration < 5; iteration++) {
+    if (Date.now() > deadline) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    let data: { output?: ResponsesOutputItem[] };
+    try {
+      const res = await fetch(`${baseURL}/responses`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model,
+          instructions: input.systemPrompt,
+          input: history,
+          tools,
+          reasoning: { effort: thinking },
+          temperature: 0.6,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`Meta Responses API returned ${res.status}`);
+      data = (await res.json()) as typeof data;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const { text, sources: found, functionCalls } = parseResponsesOutput(data);
+    for (const s of found) {
+      if (!sources.some((x) => x.url === s.url)) sources.push(s);
+    }
+    if (functionCalls.length === 0) {
+      if (!text.trim()) throw new Error("Meta Responses API returned an empty response");
+      const reply = replyFromModelText(text, sources);
+      return { ...reply, ...(files.length > 0 ? { files } : {}) };
+    }
+
+    // Echo the model's output items back so the next turn sees its own calls.
+    for (const item of data.output ?? []) {
+      history.push(item as unknown as ResponsesInputItem);
+    }
+
+    for (const call of functionCalls) {
+      const skill = functionSkills.find((s) => s.id === call.name);
+      if (!skill) {
+        history.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: JSON.stringify({ ok: false, error: `Unknown skill: ${call.name}` }),
+        });
+        continue;
+      }
+      let args: Record<string, unknown>;
+      try {
+        args = JSON.parse(call.arguments ?? "{}") as Record<string, unknown>;
+      } catch {
+        history.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: JSON.stringify({ ok: false, error: "Skill arguments were not valid JSON." }),
+        });
+        continue;
+      }
+      try {
+        const result = await skill.handler(args, { apiKey: key, model, thinking, baseURL });
+        if (result.files) files.push(...result.files);
+        if (result.sources) {
+          for (const s of result.sources) {
+            if (!sources.some((x) => x.url === s.url)) sources.push(s);
+          }
+        }
+        history.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: JSON.stringify({
+            ok: true,
+            summary: result.text,
+            files: (result.files ?? []).map((f) => ({ name: f.name, mime: f.mime, size: f.size })),
+          }),
+        });
+      } catch (err) {
+        history.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : "Skill failed.",
+          }),
+        });
+      }
+    }
+  }
+
   const produced = files.map((f) => f.name).join(", ");
   return {
     text:

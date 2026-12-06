@@ -52,6 +52,11 @@ const EN: Dict = {
   composerPlaceholder: "Ask Zamil…",
   sendMessage: "Send message",
   typing: "Zamil is typing",
+  creatingFile: "Preparing your file…",
+  creatingFilePdf: "Preparing your PDF…",
+  creatingFileDocx: "Preparing your Word document…",
+  creatingFileXlsx: "Preparing your Excel spreadsheet…",
+  creatingFilePptx: "Preparing your PowerPoint…",
   demoBanner:
     "Demo mode — replies are generated locally. Add your key in Settings → AI Connection to connect the live model.",
   tasksSubtitle: "Everything Zamil is working on for you.",
@@ -62,7 +67,6 @@ const EN: Dict = {
   progressLabel: "Progress",
   showSteps: "Show steps",
   hideSteps: "Hide steps",
-  taskComplete: "Task complete — ready for your review.",
   sources: "Sources",
   download: "Download",
   fileSize: "Size",
@@ -150,6 +154,11 @@ const AR: Dict = {
   composerPlaceholder: "اسأل زميل…",
   sendMessage: "إرسال الرسالة",
   typing: "زميل يكتب",
+  creatingFile: "جارٍ إنشاء الملف…",
+  creatingFilePdf: "جارٍ إنشاء ملف PDF…",
+  creatingFileDocx: "جارٍ إنشاء مستند Word…",
+  creatingFileXlsx: "جارٍ إنشاء جدول Excel…",
+  creatingFilePptx: "جارٍ إنشاء عرض PowerPoint…",
   demoBanner:
     "الوضع التجريبي — الردود تُنشأ محليًا. أضف مفتاحك في الإعدادات ← اتصال الذكاء الاصطناعي للاتصال بالنموذج المباشر.",
   tasksSubtitle: "كل ما يعمل عليه زميل من أجلك.",
@@ -160,7 +169,6 @@ const AR: Dict = {
   progressLabel: "التقدم",
   showSteps: "عرض الخطوات",
   hideSteps: "إخفاء الخطوات",
-  taskComplete: "اكتملت المهمة — جاهزة للمراجعة.",
   sources: "المصادر",
   download: "تنزيل",
   fileSize: "الحجم",
@@ -263,12 +271,6 @@ export function timeAgo(ts: number, lang: UILang): string {
   if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
-}
-
-export function progressText(lang: UILang, progress: number, done: number, total: number): string {
-  return lang === "ar"
-    ? `${t(lang, "progressLabel")} — ${progress}% · ${done} من ${total} خطوات`
-    : `${t(lang, "progressLabel")} — ${progress}% · ${done} of ${total} steps`;
 }
 
 export function taskProgressLine(

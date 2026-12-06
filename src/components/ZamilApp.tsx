@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
-  AgentTask,
   ChatConversation,
   ChatFile,
   ChatMessage,
-  ChecklistStep,
   ThinkingLevel,
 } from "@/lib/agents";
 import {
@@ -25,7 +23,6 @@ import {
 } from "@/lib/i18n";
 
 const CHATS_KEY = "zamil-chats";
-const TASKS_KEY = "zamil-tasks";
 const AI_KEY_STORAGE = "zamil-ai-key";
 const AI_MODEL_STORAGE = "zamil-ai-model";
 const AI_THINKING_STORAGE = "zamil-ai-thinking";
@@ -92,18 +89,6 @@ function readChats(): ChatConversation[] {
   }
 }
 
-function readTasks(): AgentTask[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(TASKS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as AgentTask[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 function newConversation(): ChatConversation {
   const now = Date.now();
   return { id: uid(), title: "", messages: [], createdAt: now, updatedAt: now };
@@ -111,7 +96,6 @@ function newConversation(): ChatConversation {
 
 interface ApiReply {
   text: string;
-  checklist?: { label: string; status: "completed" | "in-progress" | "pending" }[];
   draft?: { subject: string; body: string };
   sources?: { title: string; url: string }[];
   files?: ChatFile[];
@@ -121,7 +105,6 @@ export default function ZamilApp() {
   const [lang, setLang] = useState<UILang>(() => detectInitialLang());
   const [chats, setChats] = useState<ChatConversation[]>(() => readChats());
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [tasks, setTasks] = useState<AgentTask[]>(() => readTasks());
   const [view, setView] = useState<View>("chat");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sending, setSending] = useState(false);
@@ -142,7 +125,7 @@ export default function ZamilApp() {
     }
   }, [lang]);
 
-  // Persist chats + tasks (client only). Files produced by skills are kept
+  // Persist chats (client only). Files produced by skills are kept
   // in memory only — base64 in localStorage would bloat it and go stale, so
   // they are stripped here (downloads are gone after a reload, by design).
   useEffect(() => {
@@ -160,46 +143,6 @@ export default function ZamilApp() {
       // Storage full or unavailable — the app keeps working in memory.
     }
   }, [chats]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
-    } catch {
-      // Storage full or unavailable — the app keeps working in memory.
-    }
-  }, [tasks]);
-
-  const tasksRef = useRef(tasks);
-  useEffect(() => {
-    tasksRef.current = tasks;
-  }, [tasks]);
-
-  // Simulated work: every few seconds the oldest in-progress task advances one step.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const current = tasksRef.current;
-      const idx = current.findIndex((t) => t.status === "in-progress" && !t.hold);
-      if (idx === -1) return;
-      const task = current[idx];
-      const steps: ChecklistStep[] = task.steps.map((s) => ({ ...s }));
-      const cur = steps.findIndex((s) => s.status === "in-progress");
-      if (cur === -1) return;
-      const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-      steps[cur] = { ...steps[cur], status: "completed", detail: `Completed · ${time}` };
-      const next = steps.findIndex((s) => s.status === "pending");
-      if (next !== -1) steps[next] = { ...steps[next], status: "in-progress", detail: "In progress" };
-      const done = steps.filter((s) => s.status === "completed").length;
-      const progress = Math.round((done / steps.length) * 100);
-      const status = done === steps.length ? "completed" : "in-progress";
-      const updated: AgentTask = { ...task, steps, stepsDone: done, progress, status };
-      setTasks((prev) => {
-        const nextTasks = [...prev];
-        nextTasks[idx] = updated;
-        return nextTasks;
-      });
-    }, 3500);
-    return () => clearInterval(timer);
-  }, []);
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
   const messages: ChatMessage[] = activeChat?.messages ?? [];
@@ -340,36 +283,6 @@ export default function ZamilApp() {
         createdAt: Date.now(),
       };
 
-      if (reply.checklist && reply.checklist.length > 0) {
-        const taskId = `task-${uid()}`;
-        const steps: ChecklistStep[] = reply.checklist.map((s, i) => ({
-          id: `${taskId}-s${i}`,
-          label: s.label,
-          status: s.status,
-          detail:
-            s.status === "completed"
-              ? `Completed · ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
-              : s.status === "in-progress"
-                ? "In progress"
-                : "Pending",
-        }));
-        const done = steps.filter((s) => s.status === "completed").length;
-        const task: AgentTask = {
-          id: taskId,
-          title,
-          status: done === steps.length ? "completed" : "in-progress",
-          progress: Math.round((done / steps.length) * 100),
-          stepsDone: done,
-          stepsTotal: steps.length,
-          steps,
-          estimate: "~5 minutes",
-          createdAt: Date.now(),
-        };
-        agentMsg.checklist = steps;
-        agentMsg.taskId = taskId;
-        setTasks((prev) => [task, ...prev]);
-      }
-
       if (reply.draft) {
         agentMsg.draft = { ...reply.draft, status: "pending" };
       }
@@ -418,11 +331,9 @@ export default function ZamilApp() {
 
   function clearHistory() {
     setChats([]);
-    setTasks([]);
     setActiveChatId(null);
     try {
       localStorage.removeItem(CHATS_KEY);
-      localStorage.removeItem(TASKS_KEY);
     } catch {
       // Ignore storage errors.
     }
@@ -472,7 +383,6 @@ export default function ZamilApp() {
           <ChatPanel
             lang={lang}
             messages={messages}
-            tasks={tasks}
             sending={sending}
             aiKey={ai.key}
             aiModel={ai.model}

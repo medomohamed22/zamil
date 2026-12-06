@@ -91,6 +91,31 @@ body {
   animation: zamil-typing 1.2s ease-in-out infinite;
 }
 
+@keyframes zamil-file-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+.animate-zamil-file-sweep {
+  animation: zamil-file-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes zamil-doc-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.animate-zamil-doc-bob {
+  animation: zamil-doc-bob 1.6s ease-in-out infinite;
+}
+
 @keyframes zamil-sheet-up {
   from {
     transform: translateY(100%);
@@ -107,7 +132,9 @@ body {
   .animate-zamil-spin,
   .animate-zamil-rise,
   .animate-zamil-sheet-up,
-  .animate-zamil-typing-dot {
+  .animate-zamil-typing-dot,
+  .animate-zamil-file-sweep,
+  .animate-zamil-doc-bob {
     animation: none;
   }
 }

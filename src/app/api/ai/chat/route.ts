@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { normalizeThinkingLevel, ZAMIL_SYSTEM_PROMPT } from "@/lib/agents";
 import { generateLocalDemo } from "@/lib/ai/fallback";
-import { chatWithMeta, chatWithMetaTools, type AgentReply } from "@/lib/ai/meta";
+import { chatWithMeta, chatWithMetaTools, chatWithResponsesTools, type AgentReply } from "@/lib/ai/meta";
 import { SKILLS, skillCatalogPrompt } from "@/lib/skills";
 
 interface ChatBody {
@@ -56,9 +56,13 @@ export async function POST(req: NextRequest) {
 
   try {
     // Live mode: the function-calling loop lets the model use skills
-    // (web search, document creation). If the tool loop fails (model does
-    // not support tools, transport error, …) fall back to the plain live
-    // path (Responses web search → chat completions), then to demo.
+    // (web search, document creation). The tool loop runs FIRST on the Chat
+    // Completions wire; if that wire rejects tools, the SAME loop runs on
+    // the Responses wire (which live requests use when web search is on), so
+    // a file request still produces a file. Only if both tool wires fail do
+    // we fall back to the plain tool-less path — and that path's prompt
+    // promises no tools, so the model answers honestly instead of handing
+    // the user manual "copy this into Word" instructions.
     const systemPrompt = `${ZAMIL_SYSTEM_PROMPT}\n\n${skillCatalogPrompt()}`;
     let reply: AgentReply;
     try {
@@ -71,14 +75,26 @@ export async function POST(req: NextRequest) {
         skills: SKILLS,
       });
     } catch {
-      reply = await chatWithMeta({
-        systemPrompt: ZAMIL_SYSTEM_PROMPT,
-        messages,
-        apiKey,
-        model,
-        thinking,
-        webSearch,
-      });
+      try {
+        reply = await chatWithResponsesTools({
+          systemPrompt,
+          messages,
+          apiKey,
+          model,
+          thinking,
+          skills: SKILLS,
+          webSearch,
+        });
+      } catch {
+        reply = await chatWithMeta({
+          systemPrompt: ZAMIL_SYSTEM_PROMPT,
+          messages,
+          apiKey,
+          model,
+          thinking,
+          webSearch,
+        });
+      }
     }
     return NextResponse.json({
       mode: "live",

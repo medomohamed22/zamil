@@ -216,6 +216,8 @@ export interface ChatStreamRequest {
   reasoningEffort?: string;
   temperature?: number;
   maxTokens?: number;
+  /** Routes requests that share a prompt prefix to the same cache. */
+  promptCacheKey?: string;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 }
@@ -245,6 +247,7 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
         ...(req.reasoningEffort ? { reasoning_effort: req.reasoningEffort } : {}),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
         ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+        ...(req.promptCacheKey ? { prompt_cache_key: req.promptCacheKey } : {}),
         stream: true,
         stream_options: { include_usage: true },
       },

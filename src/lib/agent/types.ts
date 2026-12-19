@@ -17,6 +17,8 @@ export interface ProducedFile {
   /** Base64-encoded file bytes. */
   base64: string;
   size: number;
+  /** Headings / slide titles / sheets, shown on the file card. */
+  outline?: string[];
 }
 
 /** An image produced by a tool (generated or edited). */

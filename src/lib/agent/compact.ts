@@ -19,6 +19,7 @@ export async function summarizeTurns(
     model,
     reasoningEffort: "minimal",
     maxTokens: 700,
+    promptCacheKey: "zamil-summary-v1",
     signal,
     messages: [
       {

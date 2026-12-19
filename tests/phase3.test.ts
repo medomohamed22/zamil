@@ -3,7 +3,8 @@ import { calculateTool, evaluate } from "@/lib/tools/calculate";
 import { loadSkills, parseSkill } from "@/lib/skills/loader";
 import { isPrivateAddress, assertPublicUrl } from "@/lib/server/safeUrl";
 import { extractFile, extractHtml, kindOf } from "@/lib/extract";
-import { createDocx, createPdf, createXlsx } from "@/lib/tools/documents/documents";
+import { readFileSync } from "node:fs";
+import { createDocx, createPdf, createPptx, createXlsx, docOptions } from "@/lib/tools/documents/documents";
 import { todoTool } from "@/lib/tools/todo";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
 import { buildTools } from "@/lib/tools";
@@ -140,5 +141,43 @@ describe("zip bomb guard", () => {
     for (let i = 0; i < forged.length - 46; i++) if (v.getUint32(i, true) === 0x02014b50) v.setUint32(i + 24, 1 << 30, true);
     await expect(extractFile(forged, "a.docx", "")).rejects.toThrow(/too much data/);
     await expect(extractFile(new Uint8Array([1, 2, 3]), "a.xlsx", "")).rejects.toThrow(/damaged/);
+  });
+});
+
+describe("richer documents", () => {
+  const img = async () => readFileSync("tests/fixtures/apple.webp");
+  it("PDF with cover, accent, picture and page numbers", async () => {
+    const opts = { ...docOptions({ accent_color: "#C0392B", cover: { subtitle: "Q3 2026", author: "Zamil" } }), loadImage: img };
+    const r = await createPdf({ title: "Sales Report", sections: [{ heading: "Summary", paragraphs: ["Revenue grew."], image_id: "img_x" }] }, opts);
+    const f = r.files![0];
+    expect(f.outline).toEqual(["Sales Report", "Summary"]);
+    const text = (await extractFile(new Uint8Array(Buffer.from(f.base64, "base64")), f.name, f.mime)).text;
+    expect(text).toContain("Q3 2026");
+    expect(text).toMatch(/1 \/ 1/);
+    expect(r.text).toMatch(/2 page\(s\), with cover/);
+  });
+  it("Word with cover and verification", async () => {
+    const r = await createDocx({ title: "تقرير", cover: { subtitle: "ملخص" }, sections: [{ heading: "المقدمة", paragraphs: ["نص"] }] });
+    expect(r.text).toMatch(/Verified: all 2 headings/);
+  });
+  it("Excel: sheets, real numbers, percent and totals", async () => {
+    const r = await createXlsx({ title: "Budget", sheets: [{ name: "Q1", headers: ["Item", "Cost", "Share"], rows: [["Rent", "1,250", "50%"], ["Food", "750.5", "30%"]], totals: true }, { name: "Q2", headers: ["Item"], rows: [["x"]] }] });
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(r.files![0].base64, "base64") as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("Q1")!;
+    expect(ws.getCell("B4").value).toBe(1250);
+    expect(ws.getCell("C4").value).toBe(0.5);
+    expect((ws.getCell("B6").value as { formula: string }).formula).toBe("SUM(B4:B5)");
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Q1", "Q2"]);
+    expect(r.text).toMatch(/Verified/);
+  });
+  it("PowerPoint with chart, picture and notes", async () => {
+    const opts = { ...docOptions({}), loadImage: img };
+    const r = await createPptx({ title: "Deck", slides: [
+      { title: "Growth", bullets: ["Up 18%"], chart: { type: "bar", labels: ["Q1", "Q2"], series: [{ name: "Sales", values: [10, 12] }] }, notes: "Say hi" },
+      { title: "Product", image_id: "img_x" },
+    ] }, opts);
+    expect(r.text).toMatch(/3 slides, 1 chart\(s\), 1 picture\(s\)/);
   });
 });

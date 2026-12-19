@@ -162,6 +162,8 @@ export async function POST(req: NextRequest) {
       toolGroups,
       preloadGroups: routeGroups(lastText, imageRefs.size > 0),
       fallbackModel: FALLBACK_MODEL,
+      // One cache bucket per tool set + memory on/off: same prefix, same key.
+      promptCacheKey: `zamil-v2-${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`,
     });
     // Metadata only — never the key or the user's content.
     console.info(

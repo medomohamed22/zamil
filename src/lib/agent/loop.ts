@@ -50,6 +50,8 @@ export interface RunAgentInput {
   toolGroups?: ToolGroup[];
   /** Groups to switch on from the start (cheap keyword router). */
   preloadGroups?: string[];
+  /** Same key for requests that share the system prompt + tools prefix. */
+  promptCacheKey?: string;
   /** Model to retry with when the main model fails twice in a row. */
   fallbackModel?: string;
   /** Test seam: replaces the streaming call. */
@@ -244,6 +246,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           messages,
           tools: withTools ? toWireTools(active) : undefined,
           reasoningEffort: input.thinking,
+          promptCacheKey: input.promptCacheKey,
           signal: input.signal,
           onDelta: (d) => {
             streamed = true;
@@ -278,6 +281,14 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const maskOldResults = (keepFrom: number) => {
     for (let i = 1; i < keepFrom; i++) {
       const m = messages[i];
+      // Images shown for view_image in older steps: keep a note, drop the pixels.
+      if (m.role === "user" && Array.isArray(m.content) && i > input.turns.length) {
+        const first = m.content[0];
+        if (first?.type === "text" && first.text.startsWith("[Images you asked to view")) {
+          m.content = "[You viewed image(s) here in an earlier step.]";
+        }
+        continue;
+      }
       if (m.role === "tool" && m.content.length > MASK_AFTER_CHARS && !m.content.endsWith("[older result trimmed]\"}")) {
         m.content = JSON.stringify({ ok: true, result: `${m.content.slice(0, MASK_AFTER_CHARS)}… [older result trimmed]` });
       }

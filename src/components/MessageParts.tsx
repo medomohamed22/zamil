@@ -40,6 +40,16 @@ export function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILa
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
               {t(lang, "fileSize")} · {sizeText(file.size)}
             </p>
+            {file.outline && file.outline.length > 1 && (
+              <ol className="mt-1 space-y-0.5 text-[11px] text-neutral-500 dark:text-neutral-400" dir="auto">
+                {file.outline.slice(1, 7).map((h, i) => (
+                  <li key={i} className="truncate">
+                    {i + 1}. {h}
+                  </li>
+                ))}
+                {file.outline.length > 7 && <li>…</li>}
+              </ol>
+            )}
           </div>
           {/* Animated checkmark: the file has arrived. */}
           <span

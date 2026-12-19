@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIp } from "@/lib/server/rateLimit";
 import { callerOf, dailyLimits, quotaStatus } from "@/lib/server/quota";
+import { billingConfigured } from "@/lib/server/billing";
 
 /**
  * POST /api/ai/usage — today's usage on the shared key for the caller
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   const status = shared ? await quotaStatus(caller, req.signal) : null;
   const tier = status?.tier ?? (caller.token ? "user" : "guest");
   return NextResponse.json(
-    { shared, tier, used: status?.used ?? {}, limits: status?.limits ?? dailyLimits()[tier] },
+    { shared, tier, used: status?.used ?? {}, limits: status?.limits ?? dailyLimits()[tier], billing: billingConfigured(), proLimits: dailyLimits().pro },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -81,6 +81,8 @@ interface ChatPanelProps {
   onOpenSettings: () => void;
   /** Offered when a guest hits the daily limit. */
   onSignIn?: () => void;
+  /** Offered when a free account hits the daily limit (opens checkout). */
+  onUpgrade?: () => void;
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
@@ -127,6 +129,7 @@ export function ChatPanel({
   userName,
   onOpenSettings,
   onSignIn,
+  onUpgrade,
   startExtra,
 }: ChatPanelProps) {
   // Show the selected version of each reply.
@@ -503,6 +506,16 @@ export function ChatPanel({
                           }
                         />
                       </div>
+                    )}
+                    {!msg.streaming && msg.quota === "user" && onUpgrade && (
+                      <button
+                        type="button"
+                        onClick={onUpgrade}
+                        className="mt-3 flex min-h-10 items-center gap-2 rounded-full bg-black px-5 text-sm font-bold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black"
+                      >
+                        <Icon name="sparkle" className="h-4 w-4" />
+                        {t(lang, "upgradePro")}
+                      </button>
                     )}
                     {!msg.streaming && msg.error && !msg.quota && (
                       <button

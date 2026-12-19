@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { rateLimit } from "./rateLimit";
 
 export type QuotaKind = "message" | "image" | "video" | "code";
-export type Tier = "user" | "guest";
+export type Tier = "pro" | "user" | "guest";
 
 const num = (v: string | undefined, d: number) => {
   const n = Number(v);
@@ -19,6 +19,12 @@ const num = (v: string | undefined, d: number) => {
 export function dailyLimits(): Record<Tier, Record<QuotaKind, number>> {
   const e = process.env;
   return {
+    pro: {
+      message: num(e.ZAMIL_LIMIT_PRO_MESSAGE, 300),
+      image: num(e.ZAMIL_LIMIT_PRO_IMAGE, 40),
+      video: num(e.ZAMIL_LIMIT_PRO_VIDEO, 5),
+      code: num(e.ZAMIL_LIMIT_PRO_CODE, 50),
+    },
     user: {
       message: num(e.ZAMIL_LIMIT_USER_MESSAGE, 50),
       image: num(e.ZAMIL_LIMIT_USER_IMAGE, 8),
@@ -84,7 +90,7 @@ export async function consumeQuota(caller: Caller, kind: QuotaKind, amount = 1, 
   if (res?.ok) {
     const d = (await res.json()) as Partial<QuotaResult>;
     if (typeof d.ok === "boolean") {
-      return { ok: d.ok, used: d.used ?? 0, limit: d.limit ?? 0, tier: d.tier === "user" ? "user" : "guest" };
+      return { ok: d.ok, used: d.used ?? 0, limit: d.limit ?? 0, tier: d.tier === "pro" || d.tier === "user" ? d.tier : "guest" };
     }
   }
   // Store unreachable: fall back to a per-instance cap at guest level.
@@ -94,11 +100,13 @@ export async function consumeQuota(caller: Caller, kind: QuotaKind, amount = 1, 
   return { ok: r.ok && limit > 0, used: 0, limit, tier: verified ? "user" : "guest" };
 }
 
+export { callFn as callMediaFunction };
+
 export async function quotaStatus(caller: Caller, signal?: AbortSignal): Promise<{ tier: Tier; used: Partial<Record<QuotaKind, number>>; limits: Record<QuotaKind, number> } | null> {
   const res = await callFn("quota_status", { token: caller.token, ip: caller.ipHash }, signal);
   if (!res?.ok) return null;
   const d = (await res.json()) as { tier?: string; used?: Record<string, number> };
-  const tier: Tier = d.tier === "user" ? "user" : "guest";
+  const tier: Tier = d.tier === "pro" || d.tier === "user" ? d.tier : "guest";
   return { tier, used: d.used ?? {}, limits: dailyLimits()[tier] };
 }
 
@@ -108,6 +116,21 @@ export function quotaToolError(kind: QuotaKind, r: QuotaResult): string {
   return r.tier === "guest"
     ? `Daily limit for ${what} reached for guests (${r.limit}/day). Tell the user to sign in with Google (bottom of the menu) to get more, or add their own Meta key in Settings.`
     : `Daily limit for ${what} reached (${r.limit}/day). It resets tomorrow. Tell the user plainly; they can also add their own Meta key in Settings for unlimited use.`;
+}
+
+/** The signed-in user for an access token (checked with Supabase Auth), or null. */
+export async function userFromToken(token: string, signal?: AbortSignal): Promise<{ id: string; email: string } | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` }, signal, cache: "no-store" });
+    if (!res.ok) return null;
+    const u = (await res.json()) as { id?: string; email?: string; is_anonymous?: boolean };
+    return u.id && !u.is_anonymous ? { id: u.id, email: u.email ?? "" } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Fallback check of a Supabase access token directly against Supabase Auth. */

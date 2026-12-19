@@ -10,6 +10,7 @@
 //   share_get - read one snapshot (?id=...)
 //   quota_use - verify the user's access token (or use the hashed IP for guests) and count usage atomically
 //   quota_status - today's usage for the same subject
+//   billing_upsert - store a user's plan from a verified Polar webhook (JSON)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -156,7 +157,39 @@ async function shareGet(id: string) {
   return json(data);
 }
 
-type Tier = "user" | "guest";
+type Tier = "pro" | "user" | "guest";
+
+async function hasActivePlan(userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("zamil_subscriptions")
+    .select("status,current_period_end")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return false;
+  const live = data.status === "active" || data.status === "trialing";
+  const end = data.current_period_end ? Date.parse(data.current_period_end as string) : 0;
+  // Canceled plans stay paid until the end of the period they paid for.
+  return live || (data.status === "canceled" && end > Date.now());
+}
+
+async function billingUpsert(b: Record<string, unknown>) {
+  const userId = typeof b.user_id === "string" && /^[0-9a-f-]{36}$/.test(b.user_id) ? b.user_id : null;
+  const status = typeof b.status === "string" ? b.status.slice(0, 30) : null;
+  if (!userId || !status) return json({ error: "bad_request" }, 400);
+  const row = {
+    user_id: userId,
+    status,
+    subscription_id: typeof b.subscription_id === "string" ? b.subscription_id.slice(0, 80) : null,
+    product_id: typeof b.product_id === "string" ? b.product_id.slice(0, 80) : null,
+    current_period_end: typeof b.current_period_end === "string" ? b.current_period_end : null,
+    cancel_at_period_end: b.cancel_at_period_end === true,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from("zamil_subscriptions").upsert(row, { onConflict: "user_id" });
+  if (error) return json({ error: error.message }, 502);
+  return json({ ok: true });
+}
+
 const KINDS = new Set(["message", "image", "video", "code"]);
 
 /** Signed-in (non-anonymous) user → "u:<id>"; otherwise the caller's hashed IP → "ip:<hash>". */
@@ -164,7 +197,9 @@ async function subjectOf(b: { token?: unknown; ip?: unknown }): Promise<{ subjec
   if (typeof b.token === "string" && b.token.length > 20) {
     const { data } = await supabase.auth.getUser(b.token);
     const user = data?.user;
-    if (user && !(user as { is_anonymous?: boolean }).is_anonymous) return { subject: `u:${user.id}`, tier: "user" };
+    if (user && !(user as { is_anonymous?: boolean }).is_anonymous) {
+      return { subject: `u:${user.id}`, tier: (await hasActivePlan(user.id)) ? "pro" : "user" };
+    }
   }
   if (typeof b.ip === "string" && /^[a-f0-9]{16,64}$/.test(b.ip)) return { subject: `ip:${b.ip}`, tier: "guest" };
   return null;
@@ -206,6 +241,7 @@ Deno.serve(async (req) => {
     if (action === "share_create") return await shareCreate(await req.json());
     if (action === "quota_use") return await quotaUse(await req.json());
     if (action === "quota_status") return await quotaStatus(await req.json());
+    if (action === "billing_upsert") return await billingUpsert(await req.json());
     if (action === "share_get") return await shareGet(new URL(req.url).searchParams.get("id") ?? "");
     if (action !== "upload") return json({ error: "unknown_action" }, 400);
 

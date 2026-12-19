@@ -31,6 +31,14 @@ export default function TermsPage() {
             "تُحفظ الوسائط المولدة 30 يومًا فقط، فاحفظ نسخة عندك مما تحتاجه.",
           ],
         },
+        {
+          title: "الاشتراك المدفوع (Pro)",
+          body: [
+            "يُدفع اشتراك Pro شهريًا بالدولار عبر Polar (Polar.sh)، وهي البائع المسجّل للمعاملة وتتولى الضرائب والفواتير.",
+            "يتجدد الاشتراك تلقائيًا كل شهر، ويمكنك إلغاؤه في أي وقت من الإعدادات ← إدارة الاشتراك، ويستمر حتى نهاية الفترة المدفوعة.",
+            "لطلب استرداد المبلغ تواصل معنا خلال 14 يومًا من الدفع.",
+          ],
+        },
         { title: "توفر الخدمة", body: ["نسعى لأن تعمل الخدمة دائمًا، لكن قد تتوقف أحيانًا للصيانة أو لأسباب خارجة عن إرادتنا، والخدمة مقدمة «كما هي»."] },
         { title: "التغييرات", body: ["قد نعدّل هذه الشروط، واستمرارك في الاستخدام بعد التعديل يعني موافقتك عليها."] },
       ]}
@@ -51,6 +59,13 @@ export default function TermsPage() {
           ],
         },
         { title: "Content", body: ["Your inputs and the outputs Zamil makes for you are yours; you are responsible for how you use them. Generated media is kept for 30 days only."] },
+        {
+          title: "Paid plan (Pro)",
+          body: [
+            "Pro is billed monthly in USD through Polar (polar.sh), the merchant of record, which handles taxes and invoices.",
+            "It renews automatically; cancel any time in Settings → Manage subscription and keep Pro until the end of the paid period. For a refund, contact us within 14 days of payment.",
+          ],
+        },
         { title: "Availability", body: ["The service is provided as is and may be unavailable at times."] },
       ]}
     />

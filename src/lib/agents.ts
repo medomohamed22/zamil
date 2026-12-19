@@ -80,7 +80,7 @@ export interface ChatMessage {
   /** Which version is shown (index into versions); undefined = the latest. */
   versionView?: number;
   /** Set when the shared key's daily limit stopped this turn (guest → offer sign-in). */
-  quota?: "guest" | "user";
+  quota?: "guest" | "user" | "pro";
   /** Set when the turn failed, so the UI can offer a retry. */
   error?: boolean;
   createdAt: number;

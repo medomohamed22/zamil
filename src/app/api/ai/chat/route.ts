@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
   }
   if (!userKey) {
     const q = await consumeQuota(caller, "message", 1, req.signal);
-    if (q.tier !== "user") {
+    if (q.tier === "guest") {
       return NextResponse.json({ error: "auth_required" }, { status: 401 });
     }
     if (!q.ok) {

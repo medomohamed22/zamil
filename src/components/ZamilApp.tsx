@@ -18,6 +18,7 @@ import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { UsageCard } from "@/components/UsageCard";
 import { SignInGate } from "@/components/SignInGate";
+import { openBilling } from "@/lib/client/billing";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
   accessToken,
@@ -728,11 +729,11 @@ export default function ZamilApp() {
           return;
         }
         if (data.error === "quota_exceeded") {
-          const key = data.tier === "user" ? "quotaUser" : "quotaGuest";
+          const key = data.tier === "pro" ? "quotaPro" : data.tier === "user" ? "quotaUser" : "quotaGuest";
           updateAgentMessage(chatId, agentId, {
             text: t(lang, key).replace("{n}", String(data.limit ?? "")),
             error: true,
-            quota: data.tier === "user" ? "user" : "guest",
+            quota: data.tier === "pro" ? "pro" : data.tier === "user" ? "user" : "guest",
           });
           return;
         }
@@ -1129,6 +1130,14 @@ export default function ZamilApp() {
               userName={userName}
               onOpenSettings={() => go("settings")}
               onSignIn={authAvailable && !account ? () => void signInWithGoogle() : undefined}
+              onUpgrade={
+                account
+                  ? () =>
+                      void openBilling("checkout", authHeader).then((e) => {
+                        if (e) window.alert(t(lang, "billingError"));
+                      })
+                  : undefined
+              }
             />
           ) : view === "projects" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">

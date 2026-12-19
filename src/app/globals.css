@@ -470,3 +470,25 @@ a[role="button"]:active {
     transition: none;
   }
 }
+
+/* Word preview (docx-preview): pages reflow to the screen width on phones. */
+.zamil-docx .docx-wrapper {
+  background: transparent !important;
+  padding: 12px !important;
+}
+.zamil-docx .docx-wrapper > section.docx {
+  max-width: 100%;
+  margin: 0 auto 12px !important;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+@media (max-width: 860px) {
+  .zamil-docx .docx-wrapper > section.docx {
+    width: auto !important;
+    min-height: 0 !important;
+    padding: 24px 18px !important;
+  }
+}
+.zamil-docx section.docx * {
+  overflow-wrap: anywhere;
+}

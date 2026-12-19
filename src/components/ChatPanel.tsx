@@ -25,7 +25,6 @@ import { useSpeech } from "./useSpeech";
 import { StartScreen } from "./StartScreen";
 import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
-import { TodayCard } from "./TodayCard";
 import { PiSignInButton } from "./PiSignInButton";
 import { VoiceMode } from "./VoiceMode";
 import type { ImageAction } from "./ImageGallery";
@@ -305,9 +304,6 @@ export function ChatPanel({
             }}
           >
             {startExtra}
-            {!needsKey && (
-              <TodayCard lang={lang} onAsk={(text) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined })} />
-            )}
           </StartScreen>
         ) : (
           <ul className="mx-auto w-full max-w-3xl space-y-4">

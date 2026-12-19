@@ -466,6 +466,11 @@ export function SettingsView({
           {t(lang, "clearHistory")}
         </button>
       </section>
+
+      <p className="mt-6 flex justify-center gap-4 pb-6 text-xs font-semibold text-neutral-500">
+        <a href="/privacy" className="hover:text-black dark:hover:text-white">{t(lang, "privacyPolicy")}</a>
+        <a href="/terms" className="hover:text-black dark:hover:text-white">{t(lang, "termsOfService")}</a>
+      </p>
     </div>
   );
 }

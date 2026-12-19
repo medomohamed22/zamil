@@ -138,6 +138,8 @@ const EN: Dict = {
   errRateLimit:
     "Too many requests right now. Wait a moment, or add your own Meta API key in Settings.",
   working: "Working…",
+  privacyPolicy: "Privacy policy",
+  termsOfService: "Terms of service",
   voiceMode: "Voice conversation",
   voiceListening: "Listening…",
   voiceThinking: "Thinking…",
@@ -383,6 +385,8 @@ const AR: Dict = {
   cantReach: "تعذّر الوصول إلى خدمة المساعد. تحقق من اتصالك وحاول مجددًا.",
   errRateLimit: "طلبات كثيرة الآن. انتظر قليلًا، أو أضف مفتاح Meta API الخاص بك من الإعدادات.",
   working: "جارٍ العمل…",
+  privacyPolicy: "سياسة الخصوصية",
+  termsOfService: "شروط الاستخدام",
   voiceMode: "محادثة صوتية",
   voiceListening: "أستمع إليك…",
   voiceThinking: "أفكر…",

@@ -208,7 +208,7 @@
 ### متغيرات Vercel
 | المتغير | من أين | ملاحظات |
 |---|---|---|
-| `PI_API_KEY` | Pi Developer Portal | Sensitive |
+| `PI_API_KEY` | Pi Developer Portal | ✅ أُضيف (Sensitive) |
 | `PI_VALIDATION_KEY` | Pi Developer Portal | ✅ أُضيف (19 ديسمبر) |
 | `NEXT_PUBLIC_PI_CLIENT_ID` | Pi Sign-in | عام (ليس سرًا) |
 | `ZAMIL_SESSION_SECRET` | ✅ أنشأه Claude | Sensitive |

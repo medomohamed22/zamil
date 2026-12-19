@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { t, type UILang } from "@/lib/i18n";
+import { t, textDir, type UILang } from "@/lib/i18n";
 import { copyText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { INLINE_MATH, inlineMathTex, MathTex } from "./MathTex";
@@ -13,8 +13,9 @@ type Source = { title: string; url: string };
  * Supports: ## / ### headings, **bold**, `inline code`, bullet lists (- or •),
  * numbered lists (1. ), fenced code blocks (```) with a copy button, tables,
  * paragraphs, and inline source citations [1] [2] linked to `sources`.
- * Builds React elements only — no dangerouslySetInnerHTML. Each block gets
- * dir="auto" so Arabic and English text both read in their own direction.
+ * Builds React elements only — no dangerouslySetInnerHTML. The whole reply
+ * takes one direction (textDir): an Arabic reply reads right to left even
+ * when a line starts with an English word, and lists and tables follow it.
  */
 function renderInline(
   text: string,
@@ -195,7 +196,7 @@ export function MarkdownText({
                 {headerCells.map((cell, j) => (
                   <th
                     key={j}
-                    dir="auto"
+                   
                     className="border-b border-black/15 bg-neutral-100 px-3 py-2 text-start font-bold dark:border-white/20 dark:bg-neutral-900"
                   >
                     {renderInline(cell, `th${key}-${j}`, sources)}
@@ -209,7 +210,7 @@ export function MarkdownText({
                   {row.map((cell, j) => (
                     <td
                       key={j}
-                      dir="auto"
+                     
                       className="border-b border-black/10 px-3 py-2 align-top leading-relaxed last:border-b-0 dark:border-white/10"
                     >
                       {renderInline(cell, `td${key}-${r}-${j}`, sources)}
@@ -230,11 +231,11 @@ export function MarkdownText({
       const content = renderInline(heading[2], `h${key}`, sources);
       blocks.push(
         level <= 2 ? (
-          <p key={key} dir="auto" className="mt-2.5 text-sm font-bold leading-snug first:mt-0">
+          <p key={key} className="mt-2.5 text-sm font-bold leading-snug first:mt-0">
             {content}
           </p>
         ) : (
-          <p key={key} dir="auto" className="mt-2 text-sm font-semibold leading-snug first:mt-0">
+          <p key={key} className="mt-2 text-sm font-semibold leading-snug first:mt-0">
             {content}
           </p>
         ),
@@ -252,7 +253,7 @@ export function MarkdownText({
       blocks.push(
         <ul key={key} className="mt-1.5 list-disc space-y-1 ps-5">
           {items.map((item, j) => (
-            <li key={j} dir="auto" className="text-sm leading-relaxed">
+            <li key={j} className="text-sm leading-relaxed">
               {renderInline(item, `u${key}-${j}`, sources)}
             </li>
           ))}
@@ -270,7 +271,7 @@ export function MarkdownText({
       blocks.push(
         <ol key={key} className="mt-1.5 list-decimal space-y-1 ps-5">
           {items.map((item, j) => (
-            <li key={j} dir="auto" className="text-sm leading-relaxed">
+            <li key={j} className="text-sm leading-relaxed">
               {renderInline(item, `o${key}-${j}`, sources)}
             </li>
           ))}
@@ -280,7 +281,7 @@ export function MarkdownText({
       continue;
     }
     blocks.push(
-      <p key={key} dir="auto" className="mt-1.5 text-sm leading-relaxed first:mt-0">
+      <p key={key} className="mt-1.5 text-sm leading-relaxed first:mt-0">
         {renderInline(trimmed, `p${key}`, sources)}
       </p>,
     );
@@ -309,7 +310,11 @@ export function MarkdownText({
     }
   }
 
-  return <div className="zamil-md">{blocks}</div>;
+  return (
+    <div className="zamil-md" dir={textDir(text, lang)}>
+      {blocks}
+    </div>
+  );
 }
 
 /** The Zamil avatar: a black circle with a white serif "Z" (Playfair Display,

@@ -3,7 +3,7 @@
 import { piAuthHeader } from "@/lib/client/pi";
 import { useEffect, useRef, useState, useMemo } from "react";
 import type { Attachment, ChatMessage } from "@/lib/agents";
-import { t } from "@/lib/i18n";
+import { t, textDir } from "@/lib/i18n";
 import type { UILang } from "@/lib/i18n";
 import { copyText, sizeText, uid } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
@@ -376,7 +376,7 @@ export function ChatPanel({
                       msg.text && (
                         <div
                           className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-black px-4 py-3 text-sm leading-relaxed text-white dark:bg-white dark:text-black sm:max-w-[75%]"
-                          dir="auto"
+                          dir={textDir(msg.text, lang)}
                         >
                           {msg.text}
                         </div>
@@ -643,7 +643,7 @@ export function ChatPanel({
               }}
               placeholder={hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
               autoComplete="off"
-              dir="auto"
+              dir={input.trim() ? textDir(input, lang) : lang === "ar" ? "rtl" : "ltr"}
               className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2.5 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-neutral-500"
             />
             <div className="flex items-center gap-1.5">

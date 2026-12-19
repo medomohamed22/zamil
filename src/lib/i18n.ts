@@ -742,3 +742,16 @@ export function taskProgressLine(
 export function startedText(lang: UILang, ts: number): string {
   return lang === "ar" ? `بدأت ${timeAgo(ts, lang)}` : `Started ${timeAgo(ts, lang)}`;
 }
+
+/**
+ * Reading direction for a whole message: right-to-left when Arabic is a real
+ * part of it (so a reply that starts with "Google …" still reads right to
+ * left), left-to-right when it is mostly Latin; the UI language decides when
+ * there are no letters at all.
+ */
+export function textDir(text: string, lang: UILang): "rtl" | "ltr" {
+  const arabic = (text.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) ?? []).length;
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (arabic === 0 && latin === 0) return lang === "ar" ? "rtl" : "ltr";
+  return arabic >= latin * 0.3 ? "rtl" : "ltr";
+}

@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
+import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/ai/models";
 import { Icon } from "./icons";
 
-const DEFAULT_MODELS = ["muse-ember"];
+const DEFAULT_MODELS = [DEFAULT_CHAT_MODEL];
 
 interface SettingsViewProps {
   lang: UILang;
@@ -90,7 +91,9 @@ export function SettingsView({
         throw new Error("load failed");
       }
       setModels(data.models);
-      if (!data.models.includes(selectedModel)) setSelectedModel(data.models[0]);
+      if (!data.models.includes(selectedModel)) {
+        setSelectedModel(data.models.includes(DEFAULT_CHAT_MODEL) ? DEFAULT_CHAT_MODEL : data.models[0]);
+      }
     } catch {
       setRefreshError(t(lang, "loadModelsError"));
     } finally {
@@ -100,7 +103,7 @@ export function SettingsView({
 
   function save() {
     const key = keyInput.trim();
-    const chosen = selectedModel.trim() || "muse-ember";
+    const chosen = resolveChatModel(selectedModel);
     onSaveAi(key, chosen);
     setModels((prev) => uniqueModels([chosen, ...prev]));
     setSavedMsg(key ? t(lang, "savedWithKey") : t(lang, "savedNoKey"));
@@ -109,7 +112,7 @@ export function SettingsView({
   function clear() {
     onClearAi();
     setKeyInput("");
-    setSelectedModel("muse-ember");
+    setSelectedModel(DEFAULT_CHAT_MODEL);
     setModels([...DEFAULT_MODELS]);
     setRefreshError(null);
     setSavedMsg(t(lang, "keyRemoved"));

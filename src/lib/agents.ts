@@ -43,14 +43,14 @@ export interface Draft {
   status: DraftStatus;
 }
 
-/** Reasoning effort sent to the live model. Default is "medium". */
+/** Reasoning effort sent to the live model. Default is "low" (reasoning tokens are billed). */
 export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
 
 export const THINKING_LEVELS: ThinkingLevel[] = ["minimal", "low", "medium", "high"];
 
-export const DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
+export const DEFAULT_THINKING_LEVEL: ThinkingLevel = "low";
 
-/** Only the four known levels pass; anything else falls back to medium. */
+/** Only the four known levels pass; anything else falls back to the default. */
 export function normalizeThinkingLevel(value: unknown): ThinkingLevel {
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();

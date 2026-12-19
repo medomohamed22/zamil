@@ -135,6 +135,8 @@ const EN: Dict = {
   cantReach:
     "I couldn't reach the agent service. Please check your connection and try again.",
   noReply: "I couldn't produce a reply. Please try again.",
+  rateLimited:
+    "The shared key has reached its hourly limit. Add your own Meta API key in Settings to keep chatting.",
   stop: "Stop",
   stopGeneration: "Stop generating",
   copy: "Copy",
@@ -253,6 +255,7 @@ const AR: Dict = {
     "تُحفظ المحادثات في هذا المتصفح فقط (localStorage). لا يمكن التراجع عن مسحها.",
   clearHistory: "مسح كل سجل المحادثات",
   cantReach: "تعذّر الوصول إلى خدمة المساعد. تحقق من اتصالك وحاول مجددًا.",
+  rateLimited: "وصل المفتاح المشترك للحد المسموح في الساعة. أضف مفتاح Meta API الخاص بك من الإعدادات لتكمل المحادثة.",
   noReply: "تعذّر إنشاء رد. حاول مجددًا.",
   stop: "إيقاف",
   stopGeneration: "إيقاف التوليد",

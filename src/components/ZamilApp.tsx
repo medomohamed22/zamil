@@ -23,6 +23,7 @@ import {
   type UILang,
 } from "@/lib/i18n";
 import type { MessageContentPart, StreamEvent } from "@/lib/ai/meta";
+import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/ai/models";
 
 const CHATS_KEY = "zamil-chats";
 const AI_KEY_STORAGE = "zamil-ai-key";
@@ -30,8 +31,8 @@ const AI_MODEL_STORAGE = "zamil-ai-model";
 const AI_THINKING_STORAGE = "zamil-ai-thinking";
 const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
 const THEME_STORAGE = "zamil-theme";
-const DEFAULT_AI_MODEL = "muse-ember";
-const MODEL = process.env.NEXT_PUBLIC_META_MODEL ?? "muse-ember";
+const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
+const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
 type View = "chat" | "settings";
 type Theme = "light" | "dark";
@@ -51,7 +52,8 @@ function readAiSettings(): { key: string; model: string } {
   try {
     return {
       key: localStorage.getItem(AI_KEY_STORAGE) ?? "",
-      model: localStorage.getItem(AI_MODEL_STORAGE) ?? MODEL,
+      // resolveChatModel also repairs ids saved by older versions ("muse-ember").
+      model: resolveChatModel(localStorage.getItem(AI_MODEL_STORAGE), MODEL),
     };
   } catch {
     return { key: "", model: MODEL };
@@ -68,7 +70,7 @@ function readWebSearch(): boolean {
   }
 }
 
-/** Thinking level is "medium" unless the user picked another one. */
+/** Thinking level is the default ("low") unless the user picked another one. */
 function readThinking(): ThinkingLevel {
   if (typeof window === "undefined") return DEFAULT_THINKING_LEVEL;
   try {
@@ -487,6 +489,9 @@ export default function ZamilApp() {
       const contentType = res.headers.get("content-type") ?? "";
       if (res.ok && contentType.includes("text/event-stream") && res.body) {
         await consumeStream(res.body, chatId, agentId);
+      } else if (res.status === 429) {
+        // The shared server key is rate-limited; the user's own key is not.
+        updateAgentMessage(chatId, agentId, { text: t(lang, "rateLimited") });
       } else {
         const data = (await res.json()) as { mode?: string; reply?: ApiReply };
         await applyJsonReply(chatId, agentId, data);

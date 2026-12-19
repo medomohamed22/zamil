@@ -16,6 +16,17 @@ import {
   type StreamEvent,
 } from "@/lib/ai/meta";
 import { SKILLS, skillCatalogPrompt } from "@/lib/skills";
+import { resolveChatModel } from "@/lib/ai/models";
+import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+
+/** Tool loops (search, files, images) can take well over a minute. */
+export const maxDuration = 300;
+
+/** ~6 MB of image bytes per attached photo (base64 is 4/3 of the bytes). */
+const MAX_IMAGE_DATA_URL_CHARS = 8_000_000;
+/** Server-key requests per IP per hour (users with their own key are not limited). */
+const SERVER_KEY_LIMIT = 30;
+const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 
 interface ChatBody {
   messages?: { role?: string; content?: unknown }[];
@@ -48,7 +59,11 @@ function normalizeContent(raw: unknown): MessageContent | null {
         part.image_url !== null
       ) {
         const url = (part.image_url as { url?: unknown }).url;
-        if (typeof url === "string" && url.startsWith("data:image/")) {
+        if (
+          typeof url === "string" &&
+          /^data:image\/(png|jpe?g|webp|gif);base64,/.test(url) &&
+          url.length <= MAX_IMAGE_DATA_URL_CHARS
+        ) {
           parts.push({ type: "image_url", image_url: { url } });
           images += 1;
         }
@@ -157,7 +172,18 @@ export async function POST(req: NextRequest) {
   const bodyModel =
     typeof body.model === "string" && body.model.trim() !== "" ? body.model.trim() : undefined;
   const apiKey = bodyKey ?? process.env.META_API_KEY;
-  const model = bodyModel ?? process.env.META_MODEL ?? "muse-ember";
+
+  // The server's own key is a shared budget: rate-limit it per IP.
+  if (!bodyKey && apiKey) {
+    const limit = rateLimit(`chat:${clientIp(req.headers)}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "rate_limited", message: "Too many requests — add your own API key in Settings or try again later." },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+      );
+    }
+  }
+  const model = resolveChatModel(bodyModel, process.env.META_MODEL);
   const thinking = normalizeThinkingLevel(body.thinking);
   const webSearch = body.webSearch !== false;
   const wantsStream = body.stream === true;

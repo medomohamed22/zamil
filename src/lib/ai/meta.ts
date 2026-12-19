@@ -1,5 +1,6 @@
 import { DEFAULT_THINKING_LEVEL, type ThinkingLevel } from "../agents";
 import type { ProducedFile, SkillDef } from "../skills/types";
+import { isChatModel, resolveChatModel } from "./models";
 
 /**
  * Meta Model API client (OpenAI-compatible).
@@ -231,7 +232,7 @@ async function chatWithChatCompletions(input: LiveCallInput): Promise<AgentReply
           ...input.messages,
         ],
         response_format: { type: "json_object" },
-        reasoning: { effort: input.thinking },
+        reasoning_effort: input.thinking,
         temperature: 0.6,
       }),
       signal: controller.signal,
@@ -261,7 +262,7 @@ export async function chatWithMeta(input: {
 }): Promise<AgentReply> {
   const key = input.apiKey ?? process.env.META_API_KEY;
   const baseURL = process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1";
-  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const model = resolveChatModel(input.model, process.env.META_MODEL);
   if (!key) throw new Error("META_API_KEY is not configured");
 
   const liveInput: LiveCallInput = {
@@ -309,7 +310,7 @@ export async function runWebSearch(input: {
     /\/$/,
     "",
   );
-  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const model = resolveChatModel(input.model, process.env.META_MODEL);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
 
@@ -395,7 +396,7 @@ export async function chatWithMetaTools(input: {
 }): Promise<AgentReply> {
   const key = input.apiKey ?? process.env.META_API_KEY;
   const baseURL = (process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "");
-  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const model = resolveChatModel(input.model, process.env.META_MODEL);
   const thinking = input.thinking ?? DEFAULT_THINKING_LEVEL;
   if (!key) throw new Error("META_API_KEY is not configured");
   if (input.skills.length === 0) throw new Error("No skills registered");
@@ -427,7 +428,7 @@ export async function chatWithMetaTools(input: {
           messages: [{ role: "system", content: input.systemPrompt }, ...history],
           tools,
           tool_choice: "auto",
-          reasoning: { effort: thinking },
+          reasoning_effort: thinking,
           temperature: 0.6,
         }),
         signal: controller.signal,
@@ -547,7 +548,7 @@ export async function chatWithResponsesTools(input: {
 }): Promise<AgentReply> {
   const key = input.apiKey ?? process.env.META_API_KEY;
   const baseURL = (process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "");
-  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const model = resolveChatModel(input.model, process.env.META_MODEL);
   const thinking = input.thinking ?? DEFAULT_THINKING_LEVEL;
   if (!key) throw new Error("META_API_KEY is not configured");
   const functionSkills = input.skills.filter((s) => s.id !== "web_search");
@@ -814,7 +815,7 @@ async function streamChatCompletionOnce(opts: {
         messages: [{ role: "system", content: opts.systemPrompt }, ...opts.messages],
         ...(opts.tools ? { tools: opts.tools, tool_choice: "auto" } : {}),
         response_format: { type: "json_object" },
-        reasoning: { effort: opts.thinking },
+        reasoning_effort: opts.thinking,
         temperature: 0.6,
         stream: true,
       }),
@@ -1041,7 +1042,7 @@ interface StreamLoopInput {
 function streamLoopBase(input: StreamLoopInput) {
   const key = input.apiKey ?? process.env.META_API_KEY;
   const baseURL = (process.env.META_API_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "");
-  const model = input.model ?? process.env.META_MODEL ?? "muse-ember";
+  const model = resolveChatModel(input.model, process.env.META_MODEL);
   const thinking = input.thinking ?? DEFAULT_THINKING_LEVEL;
   if (!key) throw new Error("META_API_KEY is not configured");
   return { key, baseURL, model, thinking };
@@ -1324,7 +1325,8 @@ export async function chatWithMetaStream(
 
 /**
  * List the models available to a key via GET /models.
- * Returns the sorted, de-duplicated model ids.
+ * Returns the sorted, de-duplicated CHAT model ids (image/video/voice
+ * models are used by tools, not picked as the chat model).
  * Throws an Error with a `status` property (the Meta HTTP status) on failure.
  * The key is never logged.
  */
@@ -1349,7 +1351,7 @@ export async function listModels(apiKey: string): Promise<string[]> {
     const data = (await res.json()) as { data?: { id?: string }[] };
     const ids = (data.data ?? [])
       .map((d) => d?.id)
-      .filter((id): id is string => typeof id === "string" && id.trim() !== "");
+      .filter((id): id is string => typeof id === "string" && isChatModel(id));
     return [...new Set(ids)].sort();
   } finally {
     clearTimeout(timer);

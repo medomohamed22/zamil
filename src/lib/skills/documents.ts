@@ -113,14 +113,18 @@ function asSlides(value: unknown): { title: string; bullets: string[]; text: str
   });
 }
 
-/** ASCII-safe filename stem from a title ("تقرير المبيعات" → "document"). */
-function slugify(title: string): string {
+/** Filename stem from a title. Keeps letters in any script ("تقرير المبيعات"
+ * → "تقرير-المبيعات") — the file is downloaded client-side via a.download,
+ * so Unicode names are safe. Falls back to "document" when no letter is left. */
+export function slugify(title: string): string {
   const slug = title
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-  return slug || "document";
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  return /\p{L}/u.test(slug) ? slug : "document";
 }
 
 function toFile(name: string, mime: string, bytes: Uint8Array): ProducedFile {

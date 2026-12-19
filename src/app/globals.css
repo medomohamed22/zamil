@@ -216,7 +216,8 @@ body {
   .animate-zamil-doc-bob,
   .animate-zamil-caret,
   .animate-zamil-check-draw,
-  .animate-zamil-pop {
+  .animate-zamil-pop,
+  .animate-pulse {
     animation: none;
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/lib/client/toast";
 import { fetchMe } from "@/lib/client/me";
 import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
@@ -19,9 +20,11 @@ import type { ToolHint } from "@/components/ToolMenu";
 import type { ReplyVersion } from "@/lib/agents";
 import { ShareButton } from "@/components/ShareButton";
 import type { Rewrite } from "@/lib/agent/request";
-import { SettingsView } from "@/components/SettingsView";
-import { LibraryView } from "@/components/LibraryView";
-import { ProjectsView } from "@/components/ProjectsView";
+import dynamic from "next/dynamic";
+// Screens opened on demand load as separate chunks (smaller first load on phones).
+const SettingsView = dynamic(() => import("@/components/SettingsView").then((m) => m.SettingsView));
+const LibraryView = dynamic(() => import("@/components/LibraryView").then((m) => m.LibraryView));
+const ProjectsView = dynamic(() => import("@/components/ProjectsView").then((m) => m.ProjectsView));
 import { PlansCard } from "@/components/PlansCard";
 import { UsageRing } from "@/components/UsageRing";
 import { SignInGate } from "@/components/SignInGate";
@@ -34,6 +37,8 @@ import {
   pullAll,
   pushChats,
   rememberSynced,
+  loadSyncedMarks,
+  saveSyncedMarks,
   forgetSynced,
   pushState,
   signOut,
@@ -169,7 +174,10 @@ export default function ZamilApp() {
       try {
         const { chats: remote, state } = await pullAll();
         if (cancelled) return;
+        // What earlier sessions already uploaded, then what the cloud just sent.
+        for (const [id, at] of loadSyncedMarks(account.id)) if (!syncedRef.current.has(id)) syncedRef.current.set(id, at);
         for (const c of remote) syncedRef.current.set(c.id, c.updatedAt ?? 0);
+        saveSyncedMarks(account.id, syncedRef.current);
         rememberSynced(remote);
         setChats((prev) => mergeChats(prev, remote));
         if (state) {
@@ -198,7 +206,10 @@ export default function ZamilApp() {
     if (changed.length === 0) return;
     for (const c of changed) syncedRef.current.set(c.id, c.updatedAt ?? 0);
     void pushChats(account.id, changed, { keepalive })
-      .then(() => setSyncError(false))
+      .then(() => {
+        setSyncError(false);
+        saveSyncedMarks(account.id, syncedRef.current);
+      })
       .catch(() => {
         // Try these again on the next change.
         for (const c of changed) syncedRef.current.delete(c.id);
@@ -380,14 +391,22 @@ export default function ZamilApp() {
         }
       });
     }
-    try {
-      // Temporary chats are never written to storage.
-      const stripped = storableChats(chats);
-      localStorage.setItem(CHATS_KEY, JSON.stringify(stripped));
-    } catch {
-      // Storage full or unavailable — the app keeps working in memory.
-    }
+    // While a reply streams, chats change many times a second: save once it ends
+    // (or when the page is hidden), not on every frame.
+    if (chats.some((c) => c.messages.some((m) => m.streaming))) return;
+    saveChatsNow(chats);
   }, [chats]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") saveChatsNow(chatsRef.current);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, []);
 
   // On first load, re-attach image data from IndexedDB.
   useEffect(() => {
@@ -446,7 +465,8 @@ export default function ZamilApp() {
   const pendingApproval = (() => {
     if (view !== "chat" || !activeChat) return null;
     for (const m of activeChat.messages) {
-      const card = m.approvals?.find((a) => a.status === "pending");
+      // An old card (the server has already expired it) no longer blocks the screen.
+      const card = m.approvals?.find((a) => a.status === "pending" && (!a.at || Date.now() - a.at < 30 * 60_000));
       if (card) return { chatId: activeChat.id, msgId: m.id, card };
     }
     return null;
@@ -628,7 +648,7 @@ export default function ZamilApp() {
           }));
         });
       } else if (event.type === "approval") {
-        const card = event.approval;
+        const card = { ...event.approval, at: Date.now() };
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
       } else if (event.type === "memory") {
         const change = event.change;
@@ -676,7 +696,14 @@ export default function ZamilApp() {
     };
     try {
       for (;;) {
-        const { done: readerDone, value } = await reader.read();
+        // Nothing for 2 minutes (even long tools report progress sooner): the connection is gone.
+        let idle = 0;
+        const { done: readerDone, value } = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            idle = window.setTimeout(() => reject(Object.assign(new Error("stalled"), { code: "upstream_error" })), 120_000);
+          }),
+        ]).finally(() => window.clearTimeout(idle));
         if (readerDone) break;
         buf += decoder.decode(value, { stream: true });
         let idx: number;
@@ -696,6 +723,9 @@ export default function ZamilApp() {
           }
         }
       }
+    } catch (err) {
+      void reader.cancel().catch(() => {});
+      throw err;
     } finally {
       // Stream ended (or was cut/stopped): show everything that arrived.
       if (!done) {
@@ -735,6 +765,7 @@ export default function ZamilApp() {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({ op: "approval", id, decision: approve ? "approve" : "deny" }),
+        signal: AbortSignal.timeout(90_000),
       });
       const d = (await res.json().catch(() => ({}))) as { status?: PendingApproval["status"]; result?: string };
       set({ status: d.status ?? "failed", ...(d.result ? { result: d.result } : {}) });
@@ -1335,4 +1366,20 @@ export default function ZamilApp() {
       )}
     </div>
   );
+}
+
+let storageWarned = false;
+
+/** Write chats to this device (temporary chats are never stored). */
+function saveChatsNow(chats: ChatConversation[]) {
+  try {
+    localStorage.setItem(CHATS_KEY, JSON.stringify(storableChats(chats)));
+  } catch {
+    // Storage full or unavailable — the app keeps working in memory. Say so once.
+    if (!storageWarned) {
+      storageWarned = true;
+      const ar = document.documentElement.lang === "ar";
+      toast(ar ? "مساحة الجهاز ممتلئة: المحادثات الجديدة قد لا تُحفظ على هذا الجهاز." : "Device storage is full: new chats may not be saved on this device.", 6000);
+    }
+  }
 }

@@ -169,6 +169,8 @@ export interface PendingApproval {
   status: "pending" | "approved" | "denied" | "failed" | "expired";
   /** Short outcome shown after the decision. */
   result?: string;
+  /** When the card reached this device (ms); cards expire on the server after 30 minutes. */
+  at?: number;
 }
 
 export type AgentErrorCode =

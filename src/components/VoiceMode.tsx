@@ -6,7 +6,6 @@ import { visibleText } from "@/lib/client/chatState";
 import { speak, stopSpeaking } from "@/lib/client/tts";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
-import { micAvailable, onModelProgress, startRecording, transcribe, type Recording } from "@/lib/client/localStt";
 
 type Phase = "listening" | "thinking" | "speaking" | "idle";
 
@@ -65,86 +64,9 @@ export function VoiceMode({
   const waitingFor = useRef<string | null>(null);
   const alive = useRef(true);
 
-  const localRef = useRef<Recording | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
-
-  /** No Web Speech API (e.g. Pi Browser): record, stop on silence, transcribe on the device. */
-  async function listenLocal() {
-    let rec: Recording;
-    try {
-      rec = await startRecording();
-    } catch {
-      if (alive.current) {
-        setPhase("idle");
-        setHeard(t(lang, "micBlocked"));
-      }
-      return;
-    }
-    if (!alive.current) return rec.cancel();
-    localRef.current = rec;
-    setHeard("");
-    setPhase("listening");
-    const started = Date.now();
-    let spoke = false;
-    let quietSince = 0;
-    await new Promise<void>((resolve) => {
-      const tick = setInterval(() => {
-        if (!alive.current || localRef.current !== rec) return (clearInterval(tick), resolve());
-        const lv = rec.level();
-        const now = Date.now();
-        if (lv > 0.08) {
-          spoke = true;
-          quietSince = 0;
-        } else if (spoke) {
-          quietSince ||= now;
-        }
-        const done = (spoke && quietSince && now - quietSince > 1300) || now - started > 30_000 || (!spoke && now - started > 8_000);
-        if (done) {
-          clearInterval(tick);
-          resolve();
-        }
-      }, 100);
-    });
-    if (localRef.current !== rec) return; // stopped by the user (handled there)
-    await finishLocal(rec, spoke);
-  }
-
-  async function finishLocal(rec: Recording, spoke = true) {
-    localRef.current = null;
-    if (!spoke) {
-      rec.cancel();
-      if (alive.current) setPhase("idle");
-      return;
-    }
-    setPhase("thinking");
-    setHeard(t(lang, "transcribing"));
-    try {
-      const text = await transcribe(await rec.stop(), lang);
-      if (!alive.current) return;
-      if (text) {
-        setHeard(text);
-        waitingFor.current = lastReply?.id ?? "none";
-        onSend(text);
-      } else {
-        setHeard("");
-        setPhase("idle");
-      }
-    } catch {
-      if (alive.current) {
-        setHeard(t(lang, "transcribeFailed"));
-        setPhase("idle");
-      }
-    }
-  }
-
   function listen() {
     const C = recCtor();
-    if (!alive.current) return;
-    if (!C) {
-      if (micAvailable()) void listenLocal();
-      else setHeard(t(lang, "micUnavailable"));
-      return;
-    }
+    if (!C || !alive.current) return;
     const rec = new C();
     rec.lang = lang === "ar" ? "ar-EG" : "en-US";
     rec.continuous = false;
@@ -175,6 +97,13 @@ export function VoiceMode({
     rec.start();
   }
 
+  // The message failed or was refused (no new reply): don't stay on "thinking".
+  useEffect(() => {
+    if (phase !== "thinking") return;
+    const wait = window.setTimeout(() => alive.current && setPhase("idle"), sending ? 150_000 : 4_000);
+    return () => window.clearTimeout(wait);
+  }, [phase, sending]);
+
   // A new reply finished → read it aloud, then listen again.
   useEffect(() => {
     if (phase !== "thinking" || sending || !lastReply || lastReply.id === waitingFor.current) return;
@@ -187,15 +116,9 @@ export function VoiceMode({
 
   useEffect(() => {
     alive.current = true;
-    // Start listening as soon as the voice screen opens.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     listen();
-    const off = onModelProgress((p) => setProgress(p));
     return () => {
       alive.current = false;
-      off();
-      localRef.current?.cancel();
-      localRef.current = null;
       recRef.current?.abort?.();
       recRef.current?.stop();
       stopSpeaking();
@@ -217,10 +140,7 @@ export function VoiceMode({
               stopSpeaking();
               listen();
             } else if (phase === "idle") listen();
-            else if (phase === "listening") {
-              if (localRef.current) void finishLocal(localRef.current);
-              else recRef.current?.stop();
-            }
+            else if (phase === "listening") recRef.current?.stop();
           }}
           aria-label={label}
           className={`flex h-40 w-40 items-center justify-center rounded-full transition ${
@@ -237,9 +157,6 @@ export function VoiceMode({
         </button>
         <p className="text-lg font-semibold">{label}</p>
         <p dir="auto" className="min-h-12 max-w-md text-center text-base text-white/70">{heard}</p>
-        {progress !== null && (
-          <p className="text-xs text-white/60">{t(lang, "voiceModelDownload").replace("{n}", String(progress))}</p>
-        )}
       </div>
       <button
         type="button"

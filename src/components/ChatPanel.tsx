@@ -26,7 +26,8 @@ import { StartScreen } from "./StartScreen";
 import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
 import { PiSignInButton } from "./PiSignInButton";
-import { VoiceMode } from "./VoiceMode";
+import dynamic from "next/dynamic";
+const VoiceMode = dynamic(() => import("./VoiceMode").then((m) => m.VoiceMode), { ssr: false });
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
@@ -678,23 +679,13 @@ export function ChatPanel({
                   void handleFiles(e.clipboardData.files);
                 }
               }}
-              placeholder={
-                speech.busy
-                  ? speech.progress !== null
-                    ? t(lang, "voiceModelDownload").replace("{n}", String(speech.progress))
-                    : t(lang, "transcribing")
-                  : hint
-                    ? hintLabel(lang, hint)
-                    : t(lang, "composerPlaceholder")
-              }
+              placeholder={hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
               maxLength={maxChars}
               autoComplete="off"
               dir={input.trim() ? textDir(input, lang) : lang === "ar" ? "rtl" : "ltr"}
               className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2.5 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-neutral-500"
             />
-            {speech.error && (
-              <p className="px-2.5 text-[12px] text-red-600">{t(lang, speech.error === "mic" ? "micBlocked" : "transcribeFailed")}</p>
-            )}
+            {speech.error && <p className="px-2.5 text-[12px] text-red-600">{t(lang, "micBlocked")}</p>}
             {maxChars !== undefined && input.length > maxChars * 0.6 && (
               <p className={`px-2.5 text-end text-[11px] tabular-nums ${input.length >= maxChars ? "font-semibold text-red-600" : "text-neutral-400"}`}>
                 {input.length} / {maxChars}
@@ -749,7 +740,6 @@ export function ChatPanel({
               ) : speech.supported && (speech.listening || (input.trim() === "" && attachments.length === 0)) ? (
                 <button
                   type="button"
-                  disabled={speech.busy}
                   onClick={() => {
                     if (speech.listening) {
                       speech.stop();
@@ -765,13 +755,7 @@ export function ChatPanel({
                     speech.listening ? "animate-pulse bg-red-600 text-white" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
                   }`}
                 >
-                  {speech.busy ? (
-                    <svg viewBox="0 0 24 24" className="animate-zamil-spin h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" strokeDasharray="4 5" strokeLinecap="round" />
-                    </svg>
-                  ) : (
-                    <Icon name={speech.listening ? "stop" : "mic"} className="h-5 w-5" />
-                  )}
+                  <Icon name={speech.listening ? "stop" : "mic"} className="h-5 w-5" />
                 </button>
               ) : (
                 <button

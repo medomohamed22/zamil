@@ -189,3 +189,24 @@ export function unionById<T extends { id: string }>(local: T[], remote: T[]): T[
   const ids = new Set(local.map((x) => x.id));
   return [...local, ...remote.filter((x) => !ids.has(x.id))];
 }
+
+/* Which version of each chat the server already has (chat id → updatedAt), kept
+ * on the device so opening the app doesn't upload every chat again. */
+const marksKey = (uid: string) => `zamil-synced:${uid}`;
+
+export function loadSyncedMarks(uid: string): Map<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(marksKey(uid)) ?? "{}") as Record<string, number>;
+    return new Map(Object.entries(raw).filter(([, v]) => typeof v === "number"));
+  } catch {
+    return new Map();
+  }
+}
+
+export function saveSyncedMarks(uid: string, marks: Map<string, number>) {
+  try {
+    localStorage.setItem(marksKey(uid), JSON.stringify(Object.fromEntries(marks)));
+  } catch {
+    // Storage full or private mode: chats are re-checked next time.
+  }
+}

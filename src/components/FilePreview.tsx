@@ -34,13 +34,18 @@ function PdfView({ blob, onError }: { blob: Blob; onError: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let cancelled = false;
+    let destroy: (() => void) | undefined;
     (async () => {
       try {
         const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         // disableFontFace: draw glyphs from the PDF's own embedded fonts (Arabic
         // shapes stay right) instead of handing them to the browser's font loader.
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), disableFontFace: true, useSystemFonts: false }).promise;
+        const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), disableFontFace: true, useSystemFonts: false });
+        // Free the worker and page memory when the preview closes (phones run out of memory fast).
+        destroy = () => void task.destroy();
+        if (cancelled) return destroy();
+        const doc = await task.promise;
         const box = ref.current;
         if (!box || cancelled) return;
         const width = Math.min(box.clientWidth - 24, 900);
@@ -56,6 +61,7 @@ function PdfView({ blob, onError }: { blob: Blob; onError: () => void }) {
           canvas.className = "zamil-reveal mx-auto mb-3 block rounded-md bg-white shadow-sm";
           box.appendChild(canvas);
           await page.render({ canvas, viewport }).promise;
+          page.cleanup();
         }
       } catch {
         if (!cancelled) onError();
@@ -63,6 +69,7 @@ function PdfView({ blob, onError }: { blob: Blob; onError: () => void }) {
     })();
     return () => {
       cancelled = true;
+      destroy?.();
     };
   }, [blob, onError]);
   return <div ref={ref} className="px-3 py-4" />;
@@ -360,7 +367,7 @@ export function FilePreview({ file, lang, onClose }: { file: ProducedFile; lang:
         )}
         {!failed && text !== null && kind === "csv" && (
           <div className="mx-auto max-w-5xl p-3">
-            <Table rows={text.split(/\r?\n/).filter(Boolean).slice(0, 300).map((l) => l.split(","))} rtl={textDir(text.slice(0, 500), lang) === "rtl"} />
+            <Table rows={parseCsv(text).slice(0, 300)} rtl={textDir(text.slice(0, 500), lang) === "rtl"} />
           </div>
         )}
         {!failed && text !== null && (kind === "text" || kind === "other") && (
@@ -372,4 +379,35 @@ export function FilePreview({ file, lang, onClose }: { file: ProducedFile; lang:
     </div>,
     document.body,
   );
+}
+
+/** CSV rows, with quoted fields ("a, b" and "" escapes) kept whole. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      if (row.some((c) => c !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c !== "")) rows.push(row);
+  return rows;
 }

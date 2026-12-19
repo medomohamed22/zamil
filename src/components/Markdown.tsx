@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useState } from "react";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { copyText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
@@ -157,7 +157,8 @@ function isSeparatorRow(line: string): boolean {
   return cells.every((c) => /^:?-+:?$/.test(c));
 }
 
-export function MarkdownText({
+/** Memoized: earlier messages aren't re-parsed while a reply streams or the user types. */
+export const MarkdownText = memo(function MarkdownText({
   text,
   sources,
   lang,
@@ -359,7 +360,7 @@ export function MarkdownText({
       {blocks}
     </div>
   );
-}
+});
 
 /** The Zamil avatar: a black circle with a white serif "Z" (Playfair Display,
  * same as the Zamil wordmark). Used for agent bubbles and the typing row. */

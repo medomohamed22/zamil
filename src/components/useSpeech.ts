@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { micAvailable, onModelProgress, startRecording, transcribe, type Recording } from "@/lib/client/localStt";
+import { inPiBrowser } from "@/lib/client/pi";
 
 /** Minimal typing for the Web Speech API (not in TypeScript's DOM lib everywhere). */
 interface SpeechRecognitionLike {
@@ -10,7 +10,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e?: { error?: string }) => void) | null;
   start: () => void;
   stop: () => void;
 }
@@ -24,20 +24,16 @@ function speechCtor(): Ctor | null {
 }
 
 /**
- * Voice input. With the browser's speech recognition when it has one
- * (Chrome/Edge/Safari); otherwise (e.g. Pi Browser) the microphone records
- * and Whisper transcribes on the device — free, nothing sent to a server.
- * `onText` gets the transcript; `busy` is true while transcribing and
- * `progress` shows the one-time model download (0–100, else null).
+ * Voice input with the browser's own speech recognition (free, light, many
+ * languages; Arabic works well in Chrome/Edge/Safari). `onText` gets the full
+ * transcript of the session as it grows. Pi Browser has no speech
+ * recognition, so voice is hidden there (people can use the keyboard's mic).
  */
 export function useSpeech(lang: "ar" | "en", onText: (text: string) => void) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<"mic" | "failed" | null>(null);
+  const [error, setError] = useState<"mic" | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
-  const localRef = useRef<Recording | null>(null);
   const onTextRef = useRef(onText);
 
   useEffect(() => {
@@ -47,51 +43,13 @@ export function useSpeech(lang: "ar" | "en", onText: (text: string) => void) {
   useEffect(() => {
     // Feature detection must run in the browser after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSupported(speechCtor() !== null || micAvailable());
-    const off = onModelProgress(setProgress);
-    return () => {
-      off();
-      recRef.current?.stop();
-      localRef.current?.cancel();
-    };
+    setSupported(speechCtor() !== null && !inPiBrowser());
+    return () => recRef.current?.stop();
   }, []);
-
-  async function startLocal() {
-    setError(null);
-    try {
-      const rec = await startRecording();
-      localRef.current = rec;
-      setListening(true);
-      // Stop by itself after a minute.
-      setTimeout(() => localRef.current === rec && void stopLocal(), 60_000);
-    } catch {
-      setError("mic");
-    }
-  }
-
-  async function stopLocal() {
-    const rec = localRef.current;
-    if (!rec) return;
-    localRef.current = null;
-    setListening(false);
-    setBusy(true);
-    try {
-      const text = await transcribe(await rec.stop(), lang);
-      if (text) onTextRef.current(text);
-    } catch {
-      setError("failed");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function start() {
     const C = speechCtor();
-    if (listening || busy) return;
-    if (!C) {
-      void startLocal();
-      return;
-    }
+    if (!C || listening) return;
     const rec = new C();
     rec.lang = lang === "ar" ? "ar-EG" : "en-US";
     rec.continuous = true;
@@ -110,19 +68,20 @@ export function useSpeech(lang: "ar" | "en", onText: (text: string) => void) {
       setListening(false);
       recRef.current = null;
     };
-    rec.onerror = () => {
+    rec.onerror = (e) => {
+      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") setError("mic");
       setListening(false);
       recRef.current = null;
     };
     recRef.current = rec;
+    setError(null);
     rec.start();
     setListening(true);
   }
 
   function stop() {
-    if (localRef.current) void stopLocal();
-    else recRef.current?.stop();
+    recRef.current?.stop();
   }
 
-  return { supported, listening, busy, progress, error, start, stop };
+  return { supported, listening, error, start, stop };
 }

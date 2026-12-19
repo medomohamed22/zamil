@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Icon, type IconName } from "@/components/icons";
 
 export const metadata: Metadata = {
   title: "زميل — مساعدك الذكي بالعربي",
   description: "زميل مساعد ذكي بالعربي: يكتب ويبحث في الويب ويرسم الصور ويصنع ملفات PDF وWord وExcel، ويساعدك في المذاكرة والصحة والحياة اليومية.",
 };
 
-const FEATURES: { title: string; body: string; icon: string }[] = [
-  { icon: "💬", title: "يفهمك بلهجتك", body: "اكتب بالمصري أو الخليجي أو الفصحى، ويرد عليك بنفس طريقتك وبإجابات واضحة ومنظمة." },
-  { icon: "🎨", title: "يرسم ويعدّل الصور", body: "صمّم صورًا وكروت مناسبات بخط عربي سليم، وعدّل جزءًا محددًا من الصورة بالفرشاة." },
-  { icon: "📄", title: "يصنع الملفات", body: "تقارير PDF، ومستندات Word، وجداول Excel، وعروض تقديمية، جاهزة للتحميل في ثوانٍ." },
-  { icon: "🔎", title: "يبحث في الويب", body: "أخبار وأسعار ومعلومات محدّثة، مع المصادر لتتأكد بنفسك." },
-  { icon: "🕌", title: "يومك أسهل", body: "مواقيت الصلاة، والطقس، وأسعار العملات، وأهم الأخبار بضغطة واحدة." },
-  { icon: "🎓", title: "مذاكرة وصحة", body: "يشرح الدروس خطوة بخطوة ويختبرك، ويقرأ صور التحاليل ويشرحها ببساطة وأمان." },
-  { icon: "🎙️", title: "محادثة صوتية", body: "كلّمه بصوتك ويرد عليك بصوت، وتقدر تترجم الصور والكلام." },
-  { icon: "🗂️", title: "مشاريع وذاكرة", body: "يتذكر ما يهمك، ويحفظ محادثاتك في حسابك لتجدها على كل أجهزتك." },
+const FEATURES: { title: string; body: string; icon: IconName }[] = [
+  { icon: "chat", title: "يفهمك بلهجتك", body: "اكتب بالمصري أو الخليجي أو الفصحى، ويرد عليك بنفس طريقتك وبإجابات واضحة ومنظمة." },
+  { icon: "brush", title: "يرسم ويعدّل الصور", body: "صمّم صورًا وكروت مناسبات بخط عربي سليم، وعدّل جزءًا محددًا من الصورة بالفرشاة." },
+  { icon: "file", title: "يصنع الملفات", body: "تقارير PDF، ومستندات Word، وجداول Excel، وعروض تقديمية، جاهزة للتحميل في ثوانٍ." },
+  { icon: "search", title: "يبحث في الويب", body: "أخبار وأسعار ومعلومات محدّثة، مع المصادر لتتأكد بنفسك." },
+  { icon: "moon", title: "يومك أسهل", body: "مواقيت الصلاة، والطقس، وأسعار العملات، وأهم الأخبار بضغطة واحدة." },
+  { icon: "graduation", title: "مذاكرة وصحة", body: "يشرح الدروس خطوة بخطوة ويختبرك، ويقرأ صور التحاليل ويشرحها ببساطة وأمان." },
+  { icon: "mic", title: "محادثة صوتية", body: "كلّمه بصوتك ويرد عليك بصوت، وتقدر تترجم الصور والكلام." },
+  { icon: "folder", title: "مشاريع وذاكرة", body: "يتذكر ما يهمك، ويحفظ محادثاتك في حسابك لتجدها على كل أجهزتك." },
 ];
 
 const STEPS = [
@@ -73,9 +74,13 @@ export default function LandingPage() {
               <div className="mt-4 flex gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black font-display text-sm font-bold text-white dark:bg-white dark:text-black">Z</span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[15px] leading-8">صممت لك الكارت، والخط العربي مكتوب بوضوح ✨</p>
+                  <p className="text-[15px] leading-8">صممت لك الكارت، والخط العربي مكتوب بوضوح.</p>
                   <div className="mt-2 flex aspect-square max-w-64 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-amber-700 text-center text-white">
-                    <span className="text-5xl">🌙</span>
+                    <svg viewBox="0 0 48 48" className="h-14 w-14" aria-hidden="true">
+                      <path d="M34 30.5A14 14 0 0 1 17.5 12a14 14 0 1 0 16.5 18.5z" fill="#F5D27A" />
+                      <path d="M36 10l1.2 2.8L40 14l-2.8 1.2L36 18l-1.2-2.8L32 14l2.8-1.2z" fill="#FFF6DA" />
+                      <circle cx="29" cy="21" r="1.2" fill="#FFF6DA" />
+                    </svg>
                     <span className="mt-3 text-3xl font-bold" style={{ fontFamily: "serif" }}>عيد مبارك</span>
                     <span className="mt-1 text-sm opacity-90">كل عام وأنتم بخير · عيلة أحمد</span>
                   </div>
@@ -103,7 +108,9 @@ export default function LandingPage() {
             <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {FEATURES.map((f) => (
                 <li key={f.title} className="rounded-3xl border border-black/5 bg-white p-6 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5 dark:border-white/10 dark:bg-black">
-                  <span className="text-3xl">{f.icon}</span>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-white shadow-lg shadow-black/10 dark:bg-white dark:text-black">
+                    <Icon name={f.icon} className="h-6 w-6" />
+                  </span>
                   <h3 className="mt-4 text-lg font-bold">{f.title}</h3>
                   <p className="mt-2 text-[15px] leading-8 text-neutral-600 dark:text-neutral-400">{f.body}</p>
                 </li>

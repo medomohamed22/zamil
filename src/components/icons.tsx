@@ -8,6 +8,7 @@ export type IconName =
   | "plus"
   | "minus"
   | "wave"
+  | "moon"
   | "send"
   | "check"
   | "edit"
@@ -94,6 +95,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   wave: <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
   send: <path d="M21 3 10.5 13.5M21 3l-7 18-3.5-7.5L3 10l18-7Z" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,
   edit: (

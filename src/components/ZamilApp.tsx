@@ -562,11 +562,34 @@ export default function ZamilApp() {
     let buf = "";
     let text = "";
     let done = false;
+    // Smooth typing: text arrives in bursts; reveal it a few characters per
+    // frame (faster when far behind) instead of jumping a chunk at a time.
+    let shown = 0;
+    let raf = 0;
+    const pump = () => {
+      raf = 0;
+      const target = visibleText(text);
+      if (shown >= target.length) {
+        if (shown > target.length) shown = target.length;
+        return;
+      }
+      let next = Math.min(target.length, shown + Math.max(2, Math.ceil((target.length - shown) / 10)));
+      // Don't split a surrogate pair (emoji).
+      const code = target.charCodeAt(next - 1);
+      if (code >= 0xd800 && code <= 0xdbff && next < target.length) next += 1;
+      shown = next;
+      updateAgentMessage(chatId, agentId, { text: target.slice(0, shown) });
+      if (shown < target.length) raf = requestAnimationFrame(pump);
+    };
+    const flush = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      shown = visibleText(text).length;
+    };
     const handle = (event: AgentEvent) => {
       if (event.type === "delta") {
         text += event.text;
-        const snapshot = visibleText(text);
-        updateAgentMessage(chatId, agentId, { text: snapshot });
+        if (!raf) raf = requestAnimationFrame(pump);
       } else if (event.type === "tool") {
         updateAgentMessage(chatId, agentId, (m) => {
           const steps = upsertStep(m.steps, event.step);
@@ -631,6 +654,7 @@ export default function ZamilApp() {
           pendingImages: (m.pendingImages ?? []).filter((p) => p.id !== event.image.id),
         }));
       } else if (event.type === "done") {
+        flush();
         setMode("live");
         updateAgentMessage(chatId, agentId, (m) => {
           const patch = replyPatch(event.reply);
@@ -669,6 +693,11 @@ export default function ZamilApp() {
         }
       }
     } finally {
+      // Stream ended (or was cut/stopped): show everything that arrived.
+      if (!done) {
+        flush();
+        if (text) updateAgentMessage(chatId, agentId, { text: visibleText(text) });
+      }
       try {
         reader.releaseLock();
       } catch {

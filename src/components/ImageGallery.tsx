@@ -116,14 +116,30 @@ function Lightbox({
   );
 }
 
-/** Seconds counter for a pending image (typical render ≈ 15 s). */
-function Eta({ lang }: { lang: UILang }) {
-  const [left, setLeft] = useState(15);
+/** Calm progress for an image being made (typical render ≈ 15 s): rotating
+ *  status words and a bar that eases toward 95% until the image arrives. */
+function Progress({ lang }: { lang: UILang }) {
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setLeft((v) => Math.max(2, v - 1)), 1000);
+    const id = setInterval(() => setElapsed((v) => v + 1), 1000);
     return () => clearInterval(id);
   }, []);
-  return <span className="text-[11px] tabular-nums opacity-80">{t(lang, "imageEta").replace("{n}", String(left))}</span>;
+  const words =
+    lang === "ar"
+      ? ["بيرسم الفكرة…", "بيضيف التفاصيل…", "بيظبط الألوان والإضاءة…", "لمسات أخيرة…"]
+      : ["Sketching the idea…", "Adding details…", "Balancing light and color…", "Final touches…"];
+  const word = words[Math.min(words.length - 1, Math.floor(elapsed / 4))];
+  const pct = Math.round(95 * (1 - Math.exp(-elapsed / 9)));
+  return (
+    <>
+      <span key={word} className="zamil-swap text-xs font-medium" dir="auto">
+        {word}
+      </span>
+      <div className="absolute inset-x-4 bottom-4 h-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+        <div className="h-full rounded-full bg-black/70 transition-[width] duration-1000 ease-out dark:bg-white/80" style={{ width: `${Math.max(4, pct)}%` }} />
+      </div>
+    </>
+  );
 }
 
 /** Generated images under a reply, with shimmering placeholders while they render. */
@@ -154,21 +170,21 @@ export function ImageGallery({
           role="status"
           aria-label={t(lang, "creatingImage")}
           style={{ aspectRatio: `${p.width} / ${p.height}` }}
-          className="relative w-full max-w-sm overflow-hidden rounded-xl bg-neutral-200 dark:bg-neutral-800"
+          className="animate-zamil-pop relative w-full max-w-sm overflow-hidden rounded-2xl border border-black/5 bg-neutral-100 dark:border-white/10 dark:bg-neutral-900"
         >
-          <div className="animate-zamil-shimmer absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent dark:via-white/10" />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-neutral-500 dark:text-neutral-400">
-            <Icon name="image" className="h-7 w-7" />
-            <span className="text-xs font-medium" dir="auto">
-              {t(lang, "creatingImage")}
+          <div className="zamil-aurora absolute -inset-1/4" aria-hidden="true" />
+          <div className="animate-zamil-shimmer absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent dark:via-white/5" aria-hidden="true" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4 text-center text-neutral-600 dark:text-neutral-300">
+            <span className="zamil-breathe flex h-11 w-11 items-center justify-center rounded-full bg-white/80 shadow-sm dark:bg-black/50">
+              <Icon name="sparkle" className="h-5 w-5" />
             </span>
-            <Eta lang={lang} />
+            <Progress lang={lang} />
           </div>
         </div>
       ))}
       {images.map((img) =>
         img.url && !broken.has(img.id) ? (
-          <figure key={img.id} className="group relative w-full max-w-sm">
+          <figure key={img.id} className="zamil-reveal group relative w-full max-w-sm">
             <button type="button" onClick={() => setOpen(img)} className="block w-full" aria-label={t(lang, "viewImage")}>
               {/* eslint-disable-next-line @next/next/no-img-element -- data URL from the image model */}
               <img

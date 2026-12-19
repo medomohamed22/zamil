@@ -233,9 +233,11 @@ body {
 @keyframes zamil-fade {
   from {
     opacity: 0;
+    transform: translateY(-4px) scale(0.98);
   }
   to {
     opacity: 1;
+    transform: none;
   }
 }
 .animate-zamil-fade {
@@ -298,5 +300,158 @@ body {
   }
   .dark * {
     scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion: small, quick and calm. Everything below respects reduced    */
+/* motion (see the block at the end).                                  */
+/* ------------------------------------------------------------------ */
+
+/* Buttons give a soft press. */
+button,
+a[role="button"] {
+  transition-property: transform, background-color, border-color, color, opacity, box-shadow;
+  transition-duration: 0.15s;
+  transition-timing-function: ease-out;
+}
+button:not(:disabled):active,
+a[role="button"]:active {
+  transform: scale(0.96);
+}
+
+/* Each new block of a reply (paragraph, list, table) fades in as it appears. */
+@keyframes zamil-block {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.zamil-md > * {
+  animation: zamil-block 0.32s ease-out both;
+}
+
+/* Smooth open/close (tool steps). */
+.zamil-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.3s ease,
+    opacity 0.25s ease;
+}
+.zamil-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* Shimmering text for "working…" labels. */
+@keyframes zamil-text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.zamil-text-shimmer {
+  background: linear-gradient(90deg, currentColor 35%, rgba(150, 150, 150, 0.35) 50%, currentColor 65%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  /* The gradient uses the text color (currentColor); only the fill is cleared. */
+  -webkit-text-fill-color: transparent;
+  animation: zamil-text-shimmer 1.6s linear infinite;
+}
+
+/* Image being created: slowly drifting soft light. */
+@keyframes zamil-aurora {
+  0% {
+    transform: translate(-12%, -8%) rotate(0deg) scale(1.1);
+  }
+  50% {
+    transform: translate(10%, 8%) rotate(180deg) scale(1.25);
+  }
+  100% {
+    transform: translate(-12%, -8%) rotate(360deg) scale(1.1);
+  }
+}
+.zamil-aurora {
+  background:
+    radial-gradient(40% 40% at 30% 35%, rgba(0, 0, 0, 0.1), transparent 70%),
+    radial-gradient(35% 35% at 70% 65%, rgba(0, 0, 0, 0.08), transparent 70%),
+    radial-gradient(30% 30% at 60% 25%, rgba(0, 0, 0, 0.06), transparent 70%);
+  animation: zamil-aurora 9s ease-in-out infinite;
+}
+.dark .zamil-aurora {
+  background:
+    radial-gradient(40% 40% at 30% 35%, rgba(255, 255, 255, 0.12), transparent 70%),
+    radial-gradient(35% 35% at 70% 65%, rgba(255, 255, 255, 0.09), transparent 70%),
+    radial-gradient(30% 30% at 60% 25%, rgba(255, 255, 255, 0.07), transparent 70%);
+}
+@keyframes zamil-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+.zamil-breathe {
+  animation: zamil-breathe 2.2s ease-in-out infinite;
+}
+@keyframes zamil-swap {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.zamil-swap {
+  animation: zamil-swap 0.35s ease-out both;
+}
+/* A finished image settles in. */
+@keyframes zamil-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.zamil-reveal {
+  animation: zamil-reveal 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active,
+  a[role="button"]:active {
+    transform: none;
+  }
+  .zamil-md > *,
+  .zamil-text-shimmer,
+  .zamil-aurora,
+  .zamil-breathe,
+  .zamil-swap,
+  .zamil-reveal,
+  .animate-zamil-fade {
+    animation: none;
+  }
+  .zamil-text-shimmer {
+    -webkit-text-fill-color: currentColor;
+  }
+  .zamil-collapse {
+    transition: none;
   }
 }

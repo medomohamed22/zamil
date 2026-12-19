@@ -126,10 +126,7 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
         description: t.function.description ?? t.function.name,
         parameters: t.function.parameters ?? { type: "object", properties: {} },
         maxResultChars: 12_000,
-        preview: (args) => {
-          const s = JSON.stringify(args);
-          return s.length > 80 ? `${s.slice(0, 79)}…` : s;
-        },
+        preview: (args) => appPreview(t.function.name, args),
         async run(args, ctx): Promise<ToolResult> {
           if (COUNTED.has(t.function.name)) await beforeAction();
           // Arabic emails go out as right-to-left HTML (see rtlEmailArgs).
@@ -323,4 +320,21 @@ export function rtlEmailArgs(args: Record<string, unknown>): Record<string, unkn
     };
   }
   return args;
+}
+
+/**
+ * What the step list shows for an app tool: the action slugs being run
+ * (the UI turns them into words, e.g. "Gmail · Send email"), or what is
+ * being looked for. Never the raw JSON payload.
+ */
+export function appPreview(name: string, args: Record<string, unknown>): string | undefined {
+  if (name === "COMPOSIO_MULTI_EXECUTE_TOOL" && Array.isArray(args.tools)) {
+    const slugs = (args.tools as Record<string, unknown>[]).map((c) => String(c?.tool_slug ?? "")).filter(Boolean);
+    return slugs.length ? slugs.slice(0, 3).join(",") : undefined;
+  }
+  if (name === "COMPOSIO_SEARCH_TOOLS" && Array.isArray(args.queries)) {
+    const q = (args.queries as Record<string, unknown>[]).map((x) => String(x?.use_case ?? "")).filter(Boolean)[0];
+    return q ? (q.length > 70 ? `${q.slice(0, 69)}…` : q) : undefined;
+  }
+  return undefined;
 }

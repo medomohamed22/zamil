@@ -433,7 +433,7 @@ export function ChatPanel({
                           <FileCreatingContents fileKind={creatingFileKind} lang={lang} />
                         ) : (
                           <div className="flex items-center gap-2 py-1">
-                            <p className="text-sm text-neutral-500 dark:text-neutral-400" dir="auto">
+                            <p className="zamil-text-shimmer text-sm text-neutral-500 dark:text-neutral-400" dir="auto">
                               {t(lang, "typing")}
                             </p>
                             <TypingDots />
@@ -499,8 +499,9 @@ export function ChatPanel({
                             <span>
                               {t(lang, ap.status === "approved" ? "approvalDone" : ap.status === "denied" ? "approvalDenied" : ap.status === "expired" ? "approvalExpired" : ap.status === "failed" ? "approvalFailed" : "approvalWaiting")}
                               {ap.actions.length > 0 && (
-                                <span dir="ltr" className="ms-1.5 font-normal opacity-80">
-                                  ({ap.actions.join(", ")})
+                                <span className="font-normal opacity-80">
+                                  {" "}
+                                  <bdi>({ap.actions.join(", ")})</bdi>
                                 </span>
                               )}
                               {ap.status === "failed" && ap.result && <span className="block font-normal">{ap.result}</span>}

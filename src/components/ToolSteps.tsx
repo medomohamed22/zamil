@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { TodoItem, ToolStep } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
+import { appActionLabel } from "@/lib/client/appActions";
 
 /** Icon + label per tool. Unknown tools fall back to a generic label. */
 const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
@@ -43,12 +44,27 @@ const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
   load_tools: { icon: "list", en: "Loaded tools", ar: "تحميل أدوات" },
   memory_save: { icon: "brain", en: "Saved to memory", ar: "حفظ في الذاكرة" },
   memory_forget: { icon: "brain", en: "Removed from memory", ar: "حذف من الذاكرة" },
+  pi_price: { icon: "globe", en: "Checked the Pi price", ar: "سعر Pi الآن" },
+  // Connected apps (Composio)
+  COMPOSIO_SEARCH_TOOLS: { icon: "link", en: "Getting your app ready", ar: "تجهيز التطبيق" },
+  COMPOSIO_GET_TOOL_SCHEMAS: { icon: "link", en: "Getting your app ready", ar: "تجهيز التطبيق" },
+  COMPOSIO_MULTI_EXECUTE_TOOL: { icon: "link", en: "Used your app", ar: "استخدام تطبيقك" },
+  COMPOSIO_MANAGE_CONNECTIONS: { icon: "link", en: "Connecting an app", ar: "ربط تطبيق" },
+  COMPOSIO_WAIT_FOR_CONNECTIONS: { icon: "link", en: "Waiting for the app", ar: "انتظار التطبيق" },
 };
 
-export function toolLabel(name: string, lang: UILang): { icon: IconName; label: string } {
+/** Tools whose detail is shown as words, not as the raw value. */
+const APP_ACTION_TOOL = "COMPOSIO_MULTI_EXECUTE_TOOL";
+
+export function toolLabel(name: string, lang: UILang, detail?: string): { icon: IconName; label: string; showDetail: boolean } {
+  // App actions: "Gmail · Send email" instead of the tool's name.
+  if (name === APP_ACTION_TOOL && detail && /^[A-Z0-9_,]+$/.test(detail)) {
+    return { icon: "link", label: detail.split(",").map((s) => appActionLabel(s, lang)).join(" + "), showDetail: false };
+  }
   const meta = TOOL_META[name];
-  if (!meta) return { icon: "sparkle", label: name };
-  return { icon: meta.icon, label: lang === "ar" ? meta.ar : meta.en };
+  // Unknown tools: a plain word instead of a long technical name.
+  if (!meta) return { icon: "sparkle", label: lang === "ar" ? "خطوة" : "Step", showDetail: false };
+  return { icon: meta.icon, label: lang === "ar" ? meta.ar : meta.en, showDetail: !name.startsWith("COMPOSIO_") };
 }
 
 function StatusIcon({ status }: { status: ToolStep["status"] }) {
@@ -86,7 +102,9 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
   const first = steps.find((s) => s.startedAt)?.startedAt;
   const last = Math.max(0, ...steps.map((s) => s.endedAt ?? (s.status === "running" ? now : 0)));
   const total = first && last ? secs(last - first) : "";
-  const expanded = open || (live && running);
+  // Open for the whole live turn (no jump while the reply streams), then
+  // folds away smoothly once it's done.
+  const expanded = open || live;
   const summary =
     lang === "ar"
       ? `استخدم ${steps.length === 1 ? "أداة واحدة" : steps.length === 2 ? "أداتين" : `${steps.length} أدوات`}`
@@ -101,21 +119,24 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
         className="flex min-h-7 items-center gap-1.5 rounded-md font-semibold transition hover:text-black dark:hover:text-white"
       >
         {running ? <StatusIcon status="running" /> : <Icon name="sparkle" className="h-3.5 w-3.5" />}
-        <span dir="auto">{running ? t(lang, "working") : summary}</span>
+        <span dir="auto" className={running ? "zamil-text-shimmer" : ""}>{running ? t(lang, "working") : summary}</span>
         {total && <span className="font-normal tabular-nums text-neutral-400">· {total}</span>}
         <Icon name="chevron-down" className={`h-3.5 w-3.5 transition ${expanded ? "rotate-180" : ""}`} />
       </button>
-      {expanded && (
+      <div className={`zamil-collapse ${expanded ? "is-open" : ""}`} aria-hidden={!expanded}>
+        <div className="min-h-0 overflow-hidden">
         <ol className="mt-1 space-y-1 border-s-2 border-black/10 ps-3 dark:border-white/15">
           {steps.map((step) => {
-            const { icon, label } = toolLabel(step.name, lang);
+            const { icon, label, showDetail } = toolLabel(step.name, lang, step.detail);
             return (
-              <li key={step.id} className="flex items-start gap-1.5">
-                <StatusIcon status={step.status} />
+              <li key={step.id} className="animate-zamil-rise flex items-start gap-1.5">
+                <span key={step.status} className={step.status === "running" ? "" : "animate-zamil-pop"}>
+                  <StatusIcon status={step.status} />
+                </span>
                 <Icon name={icon} className="mt-px h-3.5 w-3.5 shrink-0 opacity-70" />
                 <span className="min-w-0" dir="auto">
-                  <span className="font-medium">{label}</span>
-                  {step.detail && <span className="text-neutral-500 dark:text-neutral-400"> · {step.detail}</span>}
+                  <span className={`font-medium ${step.status === "running" ? "zamil-text-shimmer" : ""}`}>{label}</span>
+                  {showDetail && step.detail && <span className="text-neutral-500 dark:text-neutral-400"> · {step.detail}</span>}
                   {step.startedAt && (
                     <span className="ms-1 tabular-nums text-neutral-400">
                       {secs((step.endedAt ?? (step.status === "running" ? now : step.startedAt)) - step.startedAt)}
@@ -129,7 +150,8 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
             );
           })}
         </ol>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

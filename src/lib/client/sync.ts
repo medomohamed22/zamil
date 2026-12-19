@@ -136,3 +136,11 @@ export async function signInWithGoogleIdToken(token: string, nonce: string): Pro
   const { error } = await sb.auth.signInWithIdToken({ provider: "google", token, nonce });
   return error ? error.message : null;
 }
+
+/** Current access token (refreshed by supabase-js) for calls to our API. */
+export async function accessToken(): Promise<string | null> {
+  const sb = supabaseBrowser();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}

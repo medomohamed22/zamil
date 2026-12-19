@@ -169,6 +169,8 @@ export interface ToolContext {
   memories: MemoryItem[];
   /** Record that an image was used as an ingredient of a new one (or only viewed). */
   noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
+  /** Shared-key daily limits; throws a model-readable error when the limit is reached. */
+  consumeQuota?: (kind: "image" | "video" | "code", amount?: number) => Promise<void>;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
 }

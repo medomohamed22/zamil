@@ -1,5 +1,7 @@
 "use client";
 
+import type React from "react";
+
 import { useState } from "react";
 import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
@@ -10,6 +12,8 @@ import { Icon } from "./icons";
 const DEFAULT_MODELS = [DEFAULT_CHAT_MODEL];
 
 interface SettingsViewProps {
+  /** Extra sections shown under the title (e.g. usage). */
+  extra?: React.ReactNode;
   lang: UILang;
   mode: "live" | "demo" | null;
   model: string;
@@ -69,6 +73,7 @@ export function SettingsView({
   onToggleMemory,
   memories,
   onDeleteMemory,
+  extra,
 }: SettingsViewProps) {
   const [keyInput, setKeyInput] = useState(aiKey);
   const [showKey, setShowKey] = useState(false);
@@ -131,6 +136,7 @@ export function SettingsView({
     <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
       <h2 className="text-2xl font-bold">{t(lang, "settings")}</h2>
       <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{t(lang, "settingsSub")}</p>
+      {extra}
 
       <section
         aria-label={t(lang, "language")}

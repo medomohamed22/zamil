@@ -38,8 +38,9 @@ export function newImageId(): string {
   return `img_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 }
 
-function checkQuota(ctx: ToolContext, count = 1) {
+async function checkQuota(ctx: ToolContext, count = 1) {
   if (!ctx.serverKey) return;
+  if (ctx.consumeQuota) return ctx.consumeQuota("image", count);
   const r = rateLimit(`img:${ctx.clientId}`, SERVER_KEY_IMAGES_PER_DAY, 24 * 60 * 60 * 1000, Date.now(), count);
   if (!r.ok) {
     throw new Error(
@@ -146,7 +147,7 @@ export const generateImageTool: Tool = {
     const prompt = promptOf(args);
     const { width, height } = ASPECTS[aspectOf(args.aspect_ratio)];
     const count = args.count === 2 ? 2 : 1;
-    checkQuota(ctx, count);
+    await checkQuota(ctx, count);
     const ids = Array.from({ length: count }, newImageId);
     for (const id of ids) ctx.emit({ type: "image_pending", id, width, height });
     const data = await generateImages(
@@ -200,7 +201,7 @@ export const editImageTool: Tool = {
     // Without an explicit aspect ratio the model keeps the source's shape.
     const aspect = typeof args.aspect_ratio === "string" && args.aspect_ratio in ASPECTS ? aspectOf(args.aspect_ratio) : null;
     const target = aspect ? ASPECTS[aspect] : null;
-    checkQuota(ctx);
+    await checkQuota(ctx);
     const id = newImageId();
     ctx.emit({ type: "image_pending", id, width: target?.width ?? 1024, height: target?.height ?? 1024 });
     const data = await editImages(

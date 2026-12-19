@@ -45,6 +45,7 @@ export interface RunAgentInput {
   imageRefs?: Map<string, string>;
   /** True when running on the shared server key. */
   serverKey?: boolean;
+  consumeQuota?: ToolContext["consumeQuota"];
   memories?: MemoryItem[];
   clientId?: string;
   /** Tool groups the model can switch on with load_tools (keeps the default tool list small). */
@@ -235,6 +236,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     signal: input.signal,
     imageRefs: input.imageRefs ?? new Map(),
     serverKey: input.serverKey ?? false,
+    consumeQuota: input.consumeQuota,
     clientId: input.clientId ?? "anonymous",
     memories: input.memories ?? [],
     emit: input.emit,

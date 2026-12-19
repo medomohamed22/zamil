@@ -8,6 +8,8 @@
 //   log_run - insert one agent_runs metrics row (JSON body, metadata only)
 //   share_create - store a read-only conversation snapshot (JSON {title, messages}) for 30 days
 //   share_get - read one snapshot (?id=...)
+//   quota_use - verify the user's access token (or use the hashed IP for guests) and count usage atomically
+//   quota_status - today's usage for the same subject
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -80,6 +82,8 @@ async function cleanup() {
     .from("shares")
     .delete({ count: "exact" })
     .lt("expires_at", new Date().toISOString());
+  const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
+  await supabase.from("zamil_usage").delete().lt("day", weekAgo);
   return { deleted, evicted: await enforceQuota(), sharesDeleted: sharesDeleted ?? 0 };
 }
 
@@ -152,6 +156,41 @@ async function shareGet(id: string) {
   return json(data);
 }
 
+type Tier = "user" | "guest";
+const KINDS = new Set(["message", "image", "video", "code"]);
+
+/** Signed-in (non-anonymous) user → "u:<id>"; otherwise the caller's hashed IP → "ip:<hash>". */
+async function subjectOf(b: { token?: unknown; ip?: unknown }): Promise<{ subject: string; tier: Tier } | null> {
+  if (typeof b.token === "string" && b.token.length > 20) {
+    const { data } = await supabase.auth.getUser(b.token);
+    const user = data?.user;
+    if (user && !(user as { is_anonymous?: boolean }).is_anonymous) return { subject: `u:${user.id}`, tier: "user" };
+  }
+  if (typeof b.ip === "string" && /^[a-f0-9]{16,64}$/.test(b.ip)) return { subject: `ip:${b.ip}`, tier: "guest" };
+  return null;
+}
+
+async function quotaUse(b: { token?: unknown; ip?: unknown; kind?: unknown; amount?: unknown; limits?: unknown }) {
+  const who = await subjectOf(b);
+  if (!who) return json({ error: "no_subject" }, 400);
+  const kind = typeof b.kind === "string" && KINDS.has(b.kind) ? b.kind : null;
+  if (!kind) return json({ error: "bad_kind" }, 400);
+  const limits = (b.limits ?? {}) as Record<string, Record<string, number>>;
+  const limit = Math.max(0, Math.min(10_000, Math.round(Number(limits[who.tier]?.[kind] ?? 0))));
+  const amount = Math.max(0, Math.min(20, Math.round(Number(b.amount ?? 1))));
+  const { data, error } = await supabase.rpc("zamil_quota_use", { p_subject: who.subject, p_kind: kind, p_amount: amount, p_limit: limit });
+  if (error) return json({ error: error.message }, 502);
+  return json({ ...(data as Record<string, unknown>), tier: who.tier });
+}
+
+async function quotaStatus(b: { token?: unknown; ip?: unknown }) {
+  const who = await subjectOf(b);
+  if (!who) return json({ error: "no_subject" }, 400);
+  const { data, error } = await supabase.rpc("zamil_quota_status", { p_subject: who.subject });
+  if (error) return json({ error: error.message }, 502);
+  return json({ tier: who.tier, used: data ?? {} });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const secret = req.headers.get("x-zamil-secret") ?? "";
@@ -165,6 +204,8 @@ Deno.serve(async (req) => {
     if (action === "selftest") return json(await selftest());
     if (action === "log_run") return json(await logRun(await req.json()));
     if (action === "share_create") return await shareCreate(await req.json());
+    if (action === "quota_use") return await quotaUse(await req.json());
+    if (action === "quota_status") return await quotaStatus(await req.json());
     if (action === "share_get") return await shareGet(new URL(req.url).searchParams.get("id") ?? "");
     if (action !== "upload") return json({ error: "unknown_action" }, 400);
 

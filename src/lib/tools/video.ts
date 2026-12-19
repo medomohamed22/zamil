@@ -71,7 +71,8 @@ export const generateVideoTool: Tool = {
         return imageRefToDataUrl(url, ctx.signal);
       }),
     );
-    if (ctx.serverKey) {
+    if (ctx.serverKey && ctx.consumeQuota) await ctx.consumeQuota("video");
+    else if (ctx.serverKey) {
       const r = rateLimit(`video:${ctx.clientId}`, SERVER_KEY_VIDEOS_PER_DAY, 24 * 60 * 60 * 1000);
       if (!r.ok) throw new Error("Daily video limit reached on the shared key. Tell the user to add their own Meta API key in Settings.");
     }

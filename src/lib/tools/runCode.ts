@@ -58,7 +58,8 @@ export const runCodeTool: Tool = {
       .map((p) => String(p).trim())
       .filter((p) => /^[A-Za-z0-9_.\-[\]=<>]{1,60}$/.test(p))
       .slice(0, 4);
-    if (ctx.serverKey) {
+    if (ctx.serverKey && ctx.consumeQuota) await ctx.consumeQuota("code");
+    else if (ctx.serverKey) {
       const r = rateLimit(`code:${ctx.clientId}`, SERVER_KEY_RUNS_PER_DAY, 86400_000);
       if (!r.ok) throw new Error("Daily code-run limit reached on the shared key.");
     }

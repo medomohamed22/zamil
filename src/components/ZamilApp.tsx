@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Attachment,
   ChatConversation,
@@ -16,8 +16,10 @@ import type { Rewrite } from "@/lib/agent/request";
 import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
+import { UsageCard } from "@/components/UsageCard";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
+  accessToken,
   accountOf,
   deleteRemoteChats,
   mergeChats,
@@ -181,6 +183,12 @@ export default function ZamilApp() {
     }, 2000);
     return () => clearTimeout(timer);
   }, [memories, projects, account, syncReady]);
+
+  const signedIn = account !== null;
+  const authHeader = useCallback(async (): Promise<Record<string, string>> => {
+    const token = signedIn ? await accessToken() : null;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }, [signedIn]);
 
   async function handleSignOut() {
     await signOut();
@@ -697,7 +705,7 @@ export default function ZamilApp() {
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({
           messages: afterSummary(historyForApi, chatSummary),
           ...(chatSummary ? { summary: chatSummary.text } : {}),
@@ -725,7 +733,16 @@ export default function ZamilApp() {
         const data = (await res.json()) as { mode?: string; reply?: ApiReply };
         await applyJsonReply(chatId, agentId, data);
       } else {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
+        if (data.error === "quota_exceeded") {
+          const key = data.tier === "user" ? "quotaUser" : "quotaGuest";
+          updateAgentMessage(chatId, agentId, {
+            text: t(lang, key).replace("{n}", String(data.limit ?? "")),
+            error: true,
+            quota: data.tier === "user" ? "user" : "guest",
+          });
+          return;
+        }
         fail(
           res.status === 429
             ? "rate_limited"
@@ -1116,6 +1133,7 @@ export default function ZamilApp() {
               needsKey={needsKey}
               userName={userName}
               onOpenSettings={() => go("settings")}
+              onSignIn={authAvailable && !account ? () => void signInWithGoogle() : undefined}
             />
           ) : view === "projects" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
@@ -1155,6 +1173,7 @@ export default function ZamilApp() {
                 onToggleMemory={() => setMemoryOn((v) => !v)}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+                extra={<UsageCard lang={lang} authHeader={authHeader} ownKey={!!ai.key} />}
               />
             </div>
           )}

@@ -25,6 +25,7 @@ import { StartScreen } from "./StartScreen";
 import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
 import { TodayCard } from "./TodayCard";
+import { GoogleSignIn } from "./GoogleSignIn";
 import { VoiceMode } from "./VoiceMode";
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
@@ -78,6 +79,8 @@ interface ChatPanelProps {
   /** User's name (from memory) for the greeting. */
   userName?: string;
   onOpenSettings: () => void;
+  /** Offered when a guest hits the daily limit. */
+  onSignIn?: () => void;
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
@@ -123,6 +126,7 @@ export function ChatPanel({
   needsKey,
   userName,
   onOpenSettings,
+  onSignIn,
   startExtra,
 }: ChatPanelProps) {
   // Show the selected version of each reply.
@@ -484,7 +488,23 @@ export function ChatPanel({
                         ))}
                       </div>
                     )}
-                    {!msg.streaming && msg.error && (
+                    {!msg.streaming && msg.quota === "guest" && onSignIn && (
+                      <div className="mt-3 max-w-xs">
+                        <GoogleSignIn
+                          lang={lang}
+                          fallback={
+                            <button
+                              type="button"
+                              onClick={onSignIn}
+                              className="flex min-h-10 items-center gap-2 rounded-full bg-black px-4 text-sm font-semibold text-white dark:bg-white dark:text-black"
+                            >
+                              {t(lang, "signInGoogle")}
+                            </button>
+                          }
+                        />
+                      </div>
+                    )}
+                    {!msg.streaming && msg.error && !msg.quota && (
                       <button
                         type="button"
                         onClick={() => onRegenerate(msg.id)}

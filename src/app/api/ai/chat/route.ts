@@ -27,6 +27,7 @@ import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { buildToolGroups, buildTools, chooseModel, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
+import { callerOf, quotaToolError, consumeQuota } from "@/lib/server/quota";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -143,6 +144,23 @@ export async function POST(req: NextRequest) {
       );
     }
   }
+  // Daily limits on the shared key: per account when signed in, per IP for guests.
+  const caller = callerOf(req.headers, clientId);
+  if (!userKey) {
+    const q = await consumeQuota(caller, "message", 1, req.signal);
+    if (!q.ok) {
+      return NextResponse.json(
+        { error: "quota_exceeded", kind: "message", tier: q.tier, limit: q.limit },
+        { status: 429 },
+      );
+    }
+  }
+  const toolQuota = userKey
+    ? undefined
+    : async (kind: "image" | "video" | "code", amount = 1) => {
+        const r = await consumeQuota(caller, kind, amount, req.signal);
+        if (!r.ok) throw new Error(quotaToolError(kind, r));
+      };
 
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
@@ -187,6 +205,7 @@ export async function POST(req: NextRequest) {
       signal: req.signal,
       imageRefs,
       serverKey: !userKey,
+      consumeQuota: toolQuota,
       clientId,
       memories,
       toolGroups,

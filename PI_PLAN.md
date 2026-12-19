@@ -210,7 +210,7 @@
 |---|---|---|
 | `PI_API_KEY` | Pi Developer Portal | ✅ أُضيف (Sensitive) |
 | `PI_VALIDATION_KEY` | Pi Developer Portal | ✅ أُضيف (19 ديسمبر) |
-| `NEXT_PUBLIC_PI_CLIENT_ID` | Pi Sign-in | عام (ليس سرًا) |
+| `NEXT_PUBLIC_PI_CLIENT_ID` | Pi Sign-in | ✅ أُضيف (عام) |
 | `ZAMIL_SESSION_SECRET` | ✅ أنشأه Claude | Sensitive |
 | `CRON_SECRET` | ✅ أنشأه Claude | لتذكيرات انتهاء الباقة يوميًا |
 | `ZAMIL_LIMIT_<TIER>_<KIND>` | اختياري | تعديل الحدود، مثل `ZAMIL_LIMIT_PRO_MESSAGE=150` |

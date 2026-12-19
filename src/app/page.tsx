@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
-import { dailyLimits } from "@/lib/server/quota";
 
 export const metadata: Metadata = {
   title: "زميل — مساعدك الذكي بالعربي",
@@ -26,8 +25,7 @@ const STEPS = [
 ];
 
 const FAQ = [
-  { q: "هل زميل مجاني؟", a: "نعم، يمكنك الاستخدام مجانًا بحدود يومية تتجدد كل يوم، ويمكنك الاشتراك في Pro لحدود أعلى." },
-  { q: "كيف أدفع وكيف ألغي؟", a: "الدفع بالبطاقة بالدولار عبر Polar، وتلغي الاشتراك في أي وقت من الإعدادات ← إدارة الاشتراك." },
+  { q: "هل زميل مجاني؟", a: "نعم، زميل مجاني. وهو الآن في مرحلة تجريبية خاصة، وسيُفتح للجميع قريبًا." },
   { q: "هل محادثاتي آمنة؟", a: "محادثاتك مرتبطة بحسابك ولا يراها غيرك، ولا نبيع بياناتك. الصور والملفات المولدة تُحذف تلقائيًا بعد 30 يومًا." },
   { q: "هل يعمل على الموبايل؟", a: "نعم، ويمكنك تثبيته على الشاشة الرئيسية كأنه تطبيق." },
 ];
@@ -60,7 +58,7 @@ export default function LandingPage() {
               <Link href="/chat" className="rounded-full bg-black px-7 py-4 text-base font-bold text-white shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-neutral-800 dark:bg-white dark:text-black">
                 ابدأ المحادثة مجانًا ←
               </Link>
-              <span className="text-sm text-neutral-500">تسجيل بحساب جوجل في ثانية</span>
+              <span className="text-sm text-neutral-500">مرحلة تجريبية خاصة · يُفتح للجميع قريبًا</span>
             </div>
           </div>
 
@@ -134,8 +132,6 @@ export default function LandingPage() {
           </ol>
         </section>
 
-        <Pricing />
-
         <section className="border-t border-black/5 py-20 dark:border-white/10">
           <div className="mx-auto max-w-3xl px-5">
             <h2 className="text-3xl font-bold">أسئلة شائعة</h2>
@@ -177,63 +173,3 @@ export default function LandingPage() {
   );
 }
 
-function Pricing() {
-  const l = dailyLimits();
-  const price = process.env.NEXT_PUBLIC_ZAMIL_PRO_PRICE?.trim();
-  const plans = [
-    {
-      name: "مجاني",
-      price: "0$",
-      note: "للأبد",
-      items: [`${l.user.message} رسالة يوميًا`, `${l.user.image} صور يوميًا`, "البحث في الويب والملفات", "حفظ المحادثات في حسابك"],
-      cta: "ابدأ مجانًا",
-      dark: false,
-    },
-    {
-      name: "Pro",
-      price: price || "قريبًا",
-      note: price ? "شهريًا" : "",
-      items: [`${l.pro.message} رسالة يوميًا`, `${l.pro.image} صورة يوميًا`, `${l.pro.video} فيديو يوميًا`, "كل مميزات المجاني"],
-      cta: "اشترك من داخل زميل",
-      dark: true,
-    },
-  ];
-  return (
-    <section className="border-t border-black/5 bg-neutral-50 py-20 dark:border-white/10 dark:bg-neutral-950">
-      <div className="mx-auto max-w-4xl px-5">
-        <h2 className="text-center text-3xl font-bold md:text-4xl">الأسعار</h2>
-        <p className="mt-3 text-center text-neutral-600 dark:text-neutral-400">ابدأ مجانًا، وارقَ حين تحتاج أكثر. الدفع بالبطاقة بالدولار.</p>
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
-          {plans.map((p) => (
-            <div
-              key={p.name}
-              className={`flex flex-col rounded-3xl p-7 ${p.dark ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/10 bg-white dark:border-white/10 dark:bg-black"}`}
-            >
-              <p className="text-lg font-bold">{p.name}</p>
-              <p className="mt-3">
-                <span className="text-4xl font-bold">{p.price}</span>
-                {p.note && <span className="ms-2 text-sm opacity-70">{p.note}</span>}
-              </p>
-              <ul className="mt-6 flex-1 space-y-3">
-                {p.items.map((it) => (
-                  <li key={it} className="flex items-center gap-2 text-[15px]">
-                    <Icon name="check" className="h-4 w-4 shrink-0" />
-                    {it}
-                  </li>
-                ))}
-              </ul>
-              <Link
-                href="/chat"
-                className={`mt-7 rounded-full px-6 py-3 text-center text-sm font-bold transition hover:-translate-y-0.5 ${
-                  p.dark ? "bg-white text-black dark:bg-black dark:text-white" : "bg-black text-white dark:bg-white dark:text-black"
-                }`}
-              >
-                {p.cta}
-              </Link>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}

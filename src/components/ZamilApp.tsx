@@ -17,8 +17,7 @@ import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { UsageCard } from "@/components/UsageCard";
-import { SignInGate } from "@/components/SignInGate";
-import { openBilling } from "@/lib/client/billing";
+import { PrivateBeta, SignInGate } from "@/components/SignInGate";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
   accessToken,
@@ -187,14 +186,34 @@ export default function ZamilApp() {
   }, [memories, projects, account, syncReady]);
 
   const signedIn = account !== null;
+  // Private beta: is this account invited to use the AI? (null = not known yet)
+  const [invited, setInvited] = useState<boolean | null>(null);
   const authHeader = useCallback(async (): Promise<Record<string, string>> => {
     const token = signedIn ? await accessToken() : null;
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [signedIn]);
 
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/ai/usage", { method: "POST", headers: await authHeader() });
+        const d = (await res.json()) as { allowed?: boolean };
+        if (alive && res.ok) setInvited(d.allowed !== false);
+      } catch {
+        // Unknown: let the server decide per request.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [account, authHeader]);
+
   async function handleSignOut() {
     await signOut();
     setAccount(null);
+    setInvited(null);
     setSyncReady(false);
     syncedRef.current.clear();
     // This device no longer keeps the account's data.
@@ -724,6 +743,11 @@ export default function ZamilApp() {
         await applyJsonReply(chatId, agentId, data);
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
+        if (data.error === "not_invited") {
+          setInvited(false);
+          updateAgentMessage(chatId, agentId, { text: t(lang, "betaBody"), error: true, quota: "user" });
+          return;
+        }
         if (data.error === "auth_required") {
           updateAgentMessage(chatId, agentId, { text: t(lang, "authExpired"), error: true, quota: "guest" });
           return;
@@ -1110,6 +1134,8 @@ export default function ZamilApp() {
         <main className="min-h-0 flex-1 bg-white dark:bg-black">
           {authAvailable && !account && view !== "settings" ? (
             authChecked ? <SignInGate lang={lang} onSignIn={() => void signInWithGoogle()} /> : null
+          ) : account && invited === false && view !== "settings" ? (
+            <PrivateBeta lang={lang} email={account.email} onSignOut={() => void handleSignOut()} />
           ) : view === "chat" ? (
             <ChatPanel
               lang={lang}
@@ -1130,14 +1156,6 @@ export default function ZamilApp() {
               userName={userName}
               onOpenSettings={() => go("settings")}
               onSignIn={authAvailable && !account ? () => void signInWithGoogle() : undefined}
-              onUpgrade={
-                account
-                  ? () =>
-                      void openBilling("checkout", authHeader).then((e) => {
-                        if (e) window.alert(t(lang, "billingError"));
-                      })
-                  : undefined
-              }
             />
           ) : view === "projects" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">

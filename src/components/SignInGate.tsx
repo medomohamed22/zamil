@@ -36,3 +36,20 @@ export function SignInGate({ lang, onSignIn }: { lang: UILang; onSignIn: () => v
     </div>
   );
 }
+
+/** Signed in, but this account isn't invited yet (private beta). */
+export function PrivateBeta({ lang, email, onSignOut }: { lang: UILang; email: string; onSignOut: () => void }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-black font-display text-3xl font-bold text-white dark:bg-white dark:text-black">
+        Z
+      </span>
+      <h2 className="mt-6 text-2xl font-bold">{t(lang, "betaTitle")}</h2>
+      <p className="mt-2 max-w-sm leading-8 text-neutral-600 dark:text-neutral-400">{t(lang, "betaBody")}</p>
+      <p dir="ltr" className="mt-4 rounded-full bg-neutral-100 px-4 py-1.5 text-sm dark:bg-neutral-900">{email}</p>
+      <button type="button" onClick={onSignOut} className="mt-6 text-sm font-semibold underline">
+        {t(lang, "betaSwitch")}
+      </button>
+    </div>
+  );
+}

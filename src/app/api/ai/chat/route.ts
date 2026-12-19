@@ -27,7 +27,7 @@ import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { buildToolGroups, buildTools, chooseModel, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
-import { callerOf, quotaToolError, consumeQuota } from "@/lib/server/quota";
+import { callerOf, consumeQuota, isAllowedEmail, quotaToolError, userFromToken } from "@/lib/server/quota";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -149,6 +149,12 @@ export async function POST(req: NextRequest) {
   const caller = callerOf(req.headers, clientId);
   if (!caller.token) {
     return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  }
+  // Private beta: only invited accounts (ZAMIL_ALLOWED_EMAILS) may use the AI.
+  if (process.env.ZAMIL_ALLOWED_EMAILS?.trim()) {
+    const user = await userFromToken(caller.token, req.signal);
+    if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+    if (!isAllowedEmail(user.email)) return NextResponse.json({ error: "not_invited" }, { status: 403 });
   }
   if (!userKey) {
     const q = await consumeQuota(caller, "message", 1, req.signal);

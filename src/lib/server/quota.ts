@@ -147,3 +147,13 @@ async function verifyToken(token: string, signal?: AbortSignal): Promise<boolean
     return false;
   }
 }
+
+/** Private beta: when ZAMIL_ALLOWED_EMAILS is set, only those accounts may use the AI. */
+export function isAllowedEmail(email: string | undefined): boolean {
+  const list = (process.env.ZAMIL_ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (list.length === 0) return true;
+  return !!email && list.includes(email.trim().toLowerCase());
+}

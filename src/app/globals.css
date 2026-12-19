@@ -222,6 +222,10 @@ body {
 }
 
 /* The composer box shows focus itself (focus-within border). */
+#chat-input,
+#chat-input:focus,
 #chat-input:focus-visible {
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent;
 }

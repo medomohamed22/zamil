@@ -22,6 +22,8 @@ import {
 import { TodoList, ToolSteps } from "./ToolSteps";
 import { useSpeech } from "./useSpeech";
 import { StartScreen } from "./StartScreen";
+import { SourcesBar } from "./SourcesBar";
+import type { Rewrite } from "@/lib/agent/request";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
 import type React from "react";
 
@@ -77,6 +79,7 @@ interface ChatPanelProps {
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
   onRegenerate: (messageId: string) => void;
+  onRewrite: (messageId: string, kind: Rewrite) => void;
   onEditMessage: (messageId: string, text: string) => void;
   onFeedback: (messageId: string, value: "like" | "dislike") => void;
 }
@@ -107,6 +110,7 @@ export function ChatPanel({
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
+  onRewrite,
   onEditMessage,
   onFeedback,
   needsKey,
@@ -373,11 +377,6 @@ export function ChatPanel({
                   </li>
                 );
               }
-              const hasValidMarkers =
-                !!msg.sources &&
-                msg.sources.length > 0 &&
-                /\[\d+\]/.test(msg.text ?? "") &&
-                msg.sources.some((_, idx) => (msg.text ?? "").includes(`[${idx + 1}]`));
               return (
                 <li key={msg.id} className="animate-zamil-rise flex items-start gap-3">
                   <ZAvatar />
@@ -436,28 +435,37 @@ export function ChatPanel({
                     {msg.files && msg.files.length > 0 && (
                       <FileAttachments files={msg.files} lang={lang} />
                     )}
-                    {msg.sources && msg.sources.length > 0 && !hasValidMarkers && (
-                      <div className="mt-2.5 border-t border-black/10 pt-2.5 dark:border-white/10">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                          {t(lang, "sources")}
-                        </p>
-                        <ul className="mt-1.5 space-y-1">
-                          {msg.sources.map((source) => (
-                            <li key={source.url}>
-                              <a
-                                href={source.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="break-all text-sm font-medium underline decoration-black/30 underline-offset-2 transition hover:decoration-black dark:decoration-white/40 dark:hover:decoration-white"
-                              >
-                                {source.title}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
+                    {!msg.streaming && msg.sources && msg.sources.length > 0 && (
+                      <SourcesBar sources={msg.sources} lang={lang} />
+                    )}
+                    {msg.memoryNotes && msg.memoryNotes.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {msg.memoryNotes.map((note, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={onOpenSettings}
+                            title={note.text}
+                            className="flex min-h-7 items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 text-[11px] font-semibold text-neutral-600 transition hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          >
+                            <Icon name={note.action === "saved" ? "brain" : "trash"} className="h-3.5 w-3.5" />
+                            {t(lang, note.action === "saved" ? "savedToMemory" : "forgotMemory")}
+                          </button>
+                        ))}
                       </div>
                     )}
-                    {!msg.streaming && msg.text && (
+                    {!msg.streaming && msg.error && (
+                      <button
+                        type="button"
+                        onClick={() => onRegenerate(msg.id)}
+                        disabled={sending}
+                        className="mt-2 flex min-h-9 items-center gap-1.5 rounded-full border border-black/15 px-3.5 text-sm font-semibold transition hover:bg-neutral-100 disabled:opacity-40 dark:border-white/20 dark:hover:bg-neutral-900"
+                      >
+                        <Icon name="refresh" className="h-4 w-4" />
+                        {t(lang, "retry")}
+                      </button>
+                    )}
+                    {!msg.streaming && msg.text && !msg.error && (
                       <MessageActions
                         message={msg}
                         lang={lang}
@@ -465,6 +473,7 @@ export function ChatPanel({
                         sending={sending}
                         onCopy={() => copyMessage(msg)}
                         onRegenerate={() => onRegenerate(msg.id)}
+                        onRewrite={(kind) => onRewrite(msg.id, kind)}
                         onFeedback={(value) => onFeedback(msg.id, value)}
                       />
                     )}
@@ -550,7 +559,7 @@ export function ChatPanel({
             </div>
           )}
           {/* One rounded box: text on top, tools row below (ChatGPT-style). */}
-          <div className="rounded-3xl border border-black/15 bg-white px-2 pb-2 pt-1.5 shadow-sm transition focus-within:border-black/40 dark:border-white/20 dark:bg-neutral-950 dark:focus-within:border-white/40">
+          <div className="rounded-3xl border border-black/15 bg-white px-2 pb-2 pt-1.5 shadow-sm transition focus-within:border-black/25 dark:border-white/20 dark:bg-neutral-950 dark:focus-within:border-white/30">
             <input
               ref={fileInputRef}
               type="file"

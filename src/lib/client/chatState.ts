@@ -126,10 +126,12 @@ export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
 /** Insert or update a step by id, keeping call order. */
 export function upsertStep(steps: ToolStep[] | undefined, step: ToolStep): ToolStep[] {
   const list = steps ?? [];
+  const now = Date.now();
   const i = list.findIndex((s) => s.id === step.id);
-  if (i === -1) return [...list, step];
+  if (i === -1) return [...list, { startedAt: now, ...step, ...(step.status !== "running" ? { endedAt: now } : {}) }];
   const next = list.slice();
-  next[i] = { ...list[i], ...step };
+  const ended = list[i].status === "running" && step.status !== "running" ? { endedAt: now } : {};
+  next[i] = { ...list[i], ...step, ...ended };
   return next;
 }
 

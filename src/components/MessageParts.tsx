@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { Rewrite } from "@/lib/agent/request";
 import type { ChatFile, ChatMessage } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { sizeText } from "@/lib/client/chatUtils";
@@ -271,6 +272,7 @@ export function MessageActions({
   sending,
   onCopy,
   onRegenerate,
+  onRewrite,
   onFeedback,
 }: {
   message: ChatMessage;
@@ -279,8 +281,39 @@ export function MessageActions({
   sending: boolean;
   onCopy: () => void;
   onRegenerate: () => void;
+  onRewrite: (kind: Rewrite) => void;
   onFeedback: (value: "like" | "dislike") => void;
 }) {
+  const [speaking, setSpeaking] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => () => {
+    if (speaking) window.speechSynthesis.cancel();
+  }, [speaking]);
+  function toggleSpeak() {
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+    synth.cancel();
+    const plain = (message.text ?? "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[(\d+)\]/g, "")
+      .replace(/[*_`#>|]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const u = new SpeechSynthesisUtterance(plain);
+    const ar = /[\u0600-\u06FF]/.test(plain);
+    u.lang = ar ? "ar-EG" : "en-US";
+    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(ar ? "ar" : "en"));
+    if (voice) u.voice = voice;
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    synth.speak(u);
+  }
   const base =
     "flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition";
   const idle = "text-neutral-500 hover:bg-black/5 hover:text-black dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white";
@@ -298,8 +331,54 @@ export function MessageActions({
         className={`${base} ${idle} disabled:cursor-default disabled:opacity-40`}
       >
         <Icon name="refresh" className="h-3.5 w-3.5" />
-        {t(lang, "regenerate")}
+        <span className="hidden sm:inline">{t(lang, "regenerate")}</span>
       </button>
+      <span className="relative">
+        <button
+          type="button"
+          onClick={() => setAdjustOpen((v) => !v)}
+          disabled={sending}
+          aria-haspopup="menu"
+          aria-expanded={adjustOpen}
+          className={`${base} ${idle} disabled:cursor-default disabled:opacity-40`}
+        >
+          <Icon name="sparkle" className="h-3.5 w-3.5" />
+          {t(lang, "adjustReply")}
+        </button>
+        {adjustOpen && (
+          <>
+            <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setAdjustOpen(false)} />
+            <span role="menu" className="absolute bottom-full start-0 z-20 mb-1 flex w-36 flex-col rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/15 dark:bg-neutral-900">
+              {(["shorter", "longer", "simpler", "smarter"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAdjustOpen(false);
+                    onRewrite(k);
+                  }}
+                  className="min-h-9 rounded-lg px-3 text-start text-sm font-medium transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  {t(lang, k)}
+                </button>
+              ))}
+            </span>
+          </>
+        )}
+      </span>
+      {canSpeak && (
+        <button
+          type="button"
+          onClick={toggleSpeak}
+          aria-pressed={speaking}
+          title={t(lang, speaking ? "stopReading" : "readAloud")}
+          aria-label={t(lang, speaking ? "stopReading" : "readAloud")}
+          className={`${base} ${speaking ? "bg-black text-white dark:bg-white dark:text-black" : idle}`}
+        >
+          <Icon name={speaking ? "stop" : "volume"} className="h-3.5 w-3.5" />
+        </button>
+      )}
       <span className="ms-auto flex items-center gap-1">
         <button
           type="button"

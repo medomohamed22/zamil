@@ -190,3 +190,28 @@ export function applyToolHint(turns: ChatTurn[], hint: ToolHint | undefined): Ch
       : [...last.content, { type: "text", text: note.trim() }];
   return [...turns.slice(0, -1), { ...last, content }];
 }
+
+/** "Adjust the reply" buttons: redo the last answer in a different way. */
+export type Rewrite = "shorter" | "longer" | "smarter" | "simpler";
+const REWRITE_LINES: Record<Rewrite, string> = {
+  shorter: "Rewrite your previous answer to this message much shorter: keep only the essentials.",
+  longer: "Rewrite your previous answer to this message in more depth: more detail, examples and steps.",
+  smarter: "Answer again more carefully: think it through, check facts and edge cases, and give a more accurate, expert answer.",
+  simpler: "Answer again in simpler words, as if explaining to a beginner, with a short example.",
+};
+
+export function parseRewrite(raw: unknown): Rewrite | undefined {
+  return typeof raw === "string" && raw in REWRITE_LINES ? (raw as Rewrite) : undefined;
+}
+
+/** Append the rewrite instruction (and the previous answer, so "shorter" has something to shorten). */
+export function applyRewrite(turns: ChatTurn[], rewrite: Rewrite | undefined, previous?: string): ChatTurn[] {
+  if (!rewrite || turns.length === 0) return turns;
+  const last = turns[turns.length - 1];
+  if (last.role !== "user") return turns;
+  const prev = previous?.trim() ? `\n\nYour previous answer:\n"""\n${previous.trim().slice(0, 6000)}\n"""` : "";
+  const note = `\n\n[${REWRITE_LINES[rewrite]}${prev}]`;
+  const content: MessageContent =
+    typeof last.content === "string" ? last.content + note : [...last.content, { type: "text", text: note.trim() }];
+  return [...turns.slice(0, -1), { ...last, content }];
+}

@@ -121,6 +121,9 @@ export interface ToolStep {
   detail?: string;
   /** Short result or error text. */
   summary?: string;
+  /** Client-side timing (ms since epoch). */
+  startedAt?: number;
+  endedAt?: number;
 }
 
 /** Server → client stream events (SSE `data:` payloads). */

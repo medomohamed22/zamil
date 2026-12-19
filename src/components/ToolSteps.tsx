@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TodoItem, ToolStep } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
@@ -66,10 +66,25 @@ function StatusIcon({ status }: { status: ToolStep["status"] }) {
  * The list of tool calls behind a reply. Collapsed to one summary line
  * once the turn is done; open while tools are running.
  */
+function secs(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
+}
+
 export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILang; live: boolean }) {
   const [open, setOpen] = useState(false);
-  if (steps.length === 0) return null;
   const running = steps.some((s) => s.status === "running");
+  // Tick once a second while a step runs, so the elapsed time stays live.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  if (steps.length === 0) return null;
+  const first = steps.find((s) => s.startedAt)?.startedAt;
+  const last = Math.max(0, ...steps.map((s) => s.endedAt ?? (s.status === "running" ? now : 0)));
+  const total = first && last ? secs(last - first) : "";
   const expanded = open || (live && running);
   const summary =
     lang === "ar"
@@ -86,6 +101,7 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
       >
         {running ? <StatusIcon status="running" /> : <Icon name="sparkle" className="h-3.5 w-3.5" />}
         <span dir="auto">{running ? t(lang, "working") : summary}</span>
+        {total && <span className="font-normal tabular-nums text-neutral-400">· {total}</span>}
         <Icon name="chevron-down" className={`h-3.5 w-3.5 transition ${expanded ? "rotate-180" : ""}`} />
       </button>
       {expanded && (
@@ -99,6 +115,11 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
                 <span className="min-w-0" dir="auto">
                   <span className="font-medium">{label}</span>
                   {step.detail && <span className="text-neutral-500 dark:text-neutral-400"> · {step.detail}</span>}
+                  {step.startedAt && (
+                    <span className="ms-1 tabular-nums text-neutral-400">
+                      {secs((step.endedAt ?? (step.status === "running" ? now : step.startedAt)) - step.startedAt)}
+                    </span>
+                  )}
                   {step.status === "error" && step.summary && (
                     <span className="block text-red-600 dark:text-red-400">{step.summary}</span>
                   )}

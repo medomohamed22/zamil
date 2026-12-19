@@ -15,6 +15,8 @@ import {
   applyToolHint,
   hintGroups,
   parseToolHint,
+  applyRewrite,
+  parseRewrite,
 } from "@/lib/agent/request";
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
@@ -117,7 +119,7 @@ export async function POST(req: NextRequest) {
         defaultModel: DEFAULT_CHAT_MODEL,
         strongModel: FALLBACK_MODEL,
         text: lastText,
-        regenerate: body.regenerate === true,
+        regenerate: body.regenerate === true || body.rewrite === "smarter",
         thinking: requestedThinking,
         docChars,
       })
@@ -146,7 +148,9 @@ export async function POST(req: NextRequest) {
   const toolGroups = buildToolGroups();
   const imageRefs = parseImageRefs(body.imageRefs);
   const toolHint = parseToolHint(body.toolHint);
-  const labeled = applyToolHint(labelUploads(allTurns, imageRefs), toolHint);
+  const rewrite = parseRewrite(body.rewrite);
+  const previousAnswer = typeof body.previous === "string" ? body.previous : undefined;
+  const labeled = applyRewrite(applyToolHint(labelUploads(allTurns, imageRefs), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
   const kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
   const dropped = labeled.slice(0, labeled.length - kept.length);

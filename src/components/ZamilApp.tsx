@@ -10,6 +10,7 @@ import type {
 import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
+import type { Rewrite } from "@/lib/agent/request";
 import { SettingsView } from "@/components/SettingsView";
 import { Icon } from "@/components/icons";
 import {
@@ -86,6 +87,31 @@ export default function ZamilApp() {
   const [memories, setMemories] = useState<MemoryItem[]>(() => readMemories());
   const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
   const abortRef = useRef<AbortController | null>(null);
+  const memoriesRef = useRef(memories);
+  useEffect(() => {
+    memoriesRef.current = memories;
+  }, [memories]);
+  // Offline: show a banner and send the queued message once back online.
+  const [online, setOnline] = useState(true);
+  const [queued, setQueued] = useState(false);
+  const queuedRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const update = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine && queuedRef.current) {
+        const run = queuedRef.current;
+        queuedRef.current = null;
+        run();
+      }
+    };
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   const demoStopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -182,7 +208,8 @@ export default function ZamilApp() {
       });
     }
     try {
-      const stripped = chats.map((c) => ({
+      // Temporary chats are never written to storage.
+      const stripped = chats.filter((c) => !c.temporary).map((c) => ({
         ...c,
         messages: c.messages.map((m) => {
           const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, pendingVideos: _pv, ...rest } = m;
@@ -453,6 +480,15 @@ export default function ZamilApp() {
         });
       } else if (event.type === "memory") {
         const change = event.change;
+        const forgotten = change.action === "forgot" ? memoriesRef.current.find((x) => x.id === change.id)?.text : undefined;
+        updateAgentMessage(chatId, agentId, (m) => ({
+          memoryNotes: [
+            ...(m.memoryNotes ?? []),
+            change.action === "saved"
+              ? { action: "saved" as const, text: change.item.text }
+              : { action: "forgot" as const, text: forgotten ?? "" },
+          ],
+        }));
         setMemories((prev) =>
           change.action === "saved"
             ? [...prev.filter((x) => x.id !== change.item.id), change.item]
@@ -543,7 +579,7 @@ export default function ZamilApp() {
     chatId: string,
     historyForApi: ApiOutMessage[],
     aiOverride?: { apiKey?: string; model?: string },
-    opts: { regenerate?: boolean; toolHint?: ToolHint } = {},
+    opts: { regenerate?: boolean; toolHint?: ToolHint; rewrite?: Rewrite; previous?: string } = {},
   ) {
     const agentId = uid();
     const apiKey = aiOverride?.apiKey ?? ai.key;
@@ -556,6 +592,7 @@ export default function ZamilApp() {
     abortRef.current = controller;
     setSending(true);
     const chatSummary = chats.find((c) => c.id === chatId)?.summary;
+    const isTemp = chats.find((c) => c.id === chatId)?.temporary === true;
     const fail = (code?: AgentErrorCode) =>
       updateAgentMessage(chatId, agentId, (m) => ({
         text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
@@ -572,13 +609,14 @@ export default function ZamilApp() {
           chatId,
           ...(opts.regenerate ? { regenerate: true } : {}),
           ...(opts.toolHint ? { toolHint: opts.toolHint } : {}),
+          ...(opts.rewrite ? { rewrite: opts.rewrite, previous: opts.previous } : {}),
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
           thinking,
           webSearch,
-          memory: memoryOn,
-          ...(memoryOn ? { memories } : {}),
+          memory: memoryOn && !isTemp,
+          ...(memoryOn && !isTemp ? { memories } : {}),
           stream: true,
         }),
         signal: controller.signal,
@@ -624,6 +662,12 @@ export default function ZamilApp() {
     toolHint?: ToolHint,
   ) {
     if (sending) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queuedRef.current = () => void sendMessage(text, aiOverride, attachments, toolHint);
+      setQueued(true);
+      return;
+    }
+    setQueued(false);
     // Ensure there is a conversation to send in.
     let chatId = activeChatId;
     if (!chatId) {
@@ -660,6 +704,18 @@ export default function ZamilApp() {
     await executeTurn(targetId, historyForApi, aiOverride, { toolHint });
   }
 
+  /** Toggle "temporary" on the current empty chat (not saved, no memory). */
+  function toggleTemporary() {
+    if (activeChat && activeChat.messages.length === 0) {
+      setChats((prev) => prev.map((c) => (c.id === activeChat.id ? { ...c, temporary: !c.temporary } : c)));
+      return;
+    }
+    const chat = { ...newConversation(), temporary: true };
+    setChats((prev) => [chat, ...prev]);
+    setActiveChatId(chat.id);
+    setView("chat");
+  }
+
   function renameChat(id: string, title: string) {
     const clean = title.trim().slice(0, 80);
     if (!clean) return;
@@ -683,7 +739,7 @@ export default function ZamilApp() {
   }
 
   /** Regenerate an agent reply: drop it and re-run the same user turn. */
-  async function regenerateMessage(agentId: string) {
+  async function regenerateMessage(agentId: string, rewrite?: Rewrite) {
     if (sending || !activeChatId) return;
     const chat = chats.find((c) => c.id === activeChatId);
     if (!chat) return;
@@ -693,13 +749,19 @@ export default function ZamilApp() {
     while (userIdx >= 0 && chat.messages[userIdx].role !== "user") userIdx -= 1;
     if (userIdx < 0) return;
     const kept = chat.messages.slice(0, userIdx + 1);
+    const previous = chat.messages[idx].text;
     dropBlobsOf(chat.messages.slice(userIdx + 1), kept);
     setChats((prev) =>
       prev.map((c) =>
         c.id === activeChatId ? { ...c, messages: kept, updatedAt: Date.now() } : c,
       ),
     );
-    await executeTurn(activeChatId, messagesForApi(kept), undefined, { regenerate: true });
+    await executeTurn(
+      activeChatId,
+      messagesForApi(kept),
+      undefined,
+      rewrite ? { rewrite, previous, regenerate: rewrite === "smarter" } : { regenerate: true },
+    );
   }
 
   /** Edit one of the user's messages: truncate the conversation after it
@@ -825,6 +887,22 @@ export default function ZamilApp() {
               Zamil
             </span>
           )}
+          {view === "chat" && (!activeChat || activeChat.messages.length === 0) && (
+            <button
+              type="button"
+              onClick={toggleTemporary}
+              aria-pressed={activeChat?.temporary === true}
+              title={`${t(lang, "tempChat")} — ${t(lang, "tempChatHint")}`}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${
+                activeChat?.temporary
+                  ? "bg-black text-white dark:bg-white dark:text-black"
+                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-900"
+              }`}
+            >
+              <Icon name="clock" className="h-4 w-4" />
+              <span className="hidden sm:inline">{t(lang, "tempChat")}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={newChat}
@@ -836,6 +914,15 @@ export default function ZamilApp() {
           </button>
         </header>
 
+        {(!online || queued) && (
+          <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-neutral-100 px-4 py-2 text-[13px] font-medium dark:bg-neutral-900">
+            <Icon name="wifi-off" className="h-4 w-4" />
+            {queued ? t(lang, "queued") : t(lang, "offlineBanner")}
+          </div>
+        )}
+        {activeChat?.temporary && view === "chat" && (
+          <p className="shrink-0 text-center text-xs text-neutral-500 dark:text-neutral-400">{t(lang, "tempChatHint")}</p>
+        )}
         <main className="min-h-0 flex-1 bg-white dark:bg-black">
           {view === "chat" ? (
             <ChatPanel
@@ -848,7 +935,8 @@ export default function ZamilApp() {
               onStop={stopSending}
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
-              onRegenerate={regenerateMessage}
+              onRegenerate={(id) => void regenerateMessage(id)}
+              onRewrite={(id, kind) => void regenerateMessage(id, kind)}
               onEditMessage={editMessage}
               onFeedback={setFeedback}
               needsKey={needsKey}

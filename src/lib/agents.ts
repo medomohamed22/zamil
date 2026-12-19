@@ -59,6 +59,8 @@ export interface ChatMessage {
   suggestions?: string[];
   /** Token usage of this reply. */
   usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
+  /** Memory changes made during this reply (shown as small chips). */
+  memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
   /** Videos made for this reply (url is a browser object URL once downloaded). */

@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     if (!status) return NextResponse.json({ error: "auth_required" }, { status: 401 });
     const limits = tierLimits();
     return NextResponse.json(
-      { user: status.user, used: status.used ?? {}, limits: limits[status.user.tier], allLimits: limits, catalog: catalog(), videoSeconds: VIDEO_SECONDS, payments },
+      { user: status.user, used: status.used ?? {}, limits: limits[status.user.tier], allLimits: limits, catalog: catalog().map((c) => ({ id: c.id, days: c.days })), videoSeconds: VIDEO_SECONDS, payments },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {

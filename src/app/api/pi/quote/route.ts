@@ -37,9 +37,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       quoteId: id,
       item: item.id,
-      usd: item.usd,
       days: item.days,
-      piPriceUsd: price,
       amount,
       expiresAt: q.expires_at,
       memo: `Zamil ${item.id === "images" ? "+50 images" : item.id === "weekly" ? "Weekly pass (7 days)" : item.id === "plus" ? "Plus (30 days)" : "Pro (30 days)"}`,

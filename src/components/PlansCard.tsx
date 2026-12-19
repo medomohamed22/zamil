@@ -19,8 +19,7 @@ interface Me {
 }
 
 interface Plans {
-  piPriceUsd: number | null;
-  items: { id: Item; usd: number; days: number; pi: number | null }[];
+  items: { id: Item; days: number; pi: number | null }[];
 }
 
 const RANK: Record<Tier, number> = { free: 0, weekly: 1, plus: 2, pro: 3 };
@@ -171,7 +170,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
       {state?.phase === "cancelled" && <p className="mt-3 text-sm text-neutral-500">{t(lang, "payCancelled")}</p>}
 
       <p className="mt-4 text-xs leading-6 text-neutral-500">
-        {isPi ? t(lang, "priceNote").replace("{p}", plans?.piPriceUsd ? plans.piPriceUsd.toFixed(4) : "—") : t(lang, "buyNeedsPiBrowser")}
+        {isPi ? t(lang, "priceNote") : t(lang, "buyNeedsPiBrowser")}
       </p>
 
       {me.payments.length > 0 && (

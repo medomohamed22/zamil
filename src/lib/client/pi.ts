@@ -218,8 +218,6 @@ export interface Quote {
   quoteId: string;
   item: string;
   amount: number;
-  usd: number;
-  piPriceUsd: number;
   memo: string;
   expiresAt?: string;
 }

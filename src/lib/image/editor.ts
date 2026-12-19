@@ -62,6 +62,15 @@ export function parseColor(input: unknown, fallback = "#ffffff"): { hex: string;
   return { hex: `#${m[1]}`, alpha: m[2] ? parseInt(m[2], 16) / 255 : 1 };
 }
 
+/** The bundled fonts have no emoji/pictograph glyphs (servers have no emoji
+ * font either), so those would render as boxes: strip them. */
+export function stripUnsupported(text: string): string {
+  return text
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{2190}-\u{21FF}\u{2300}-\u{23FF}]/gu, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 function escapeMarkup(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -172,8 +181,8 @@ export async function addTextBox(base: Buffer, o: TextOptions & { offsetY?: numb
   const img = await sharp(base).rotate().png().toBuffer();
   const canvas = await sizeOf(img);
   const short = Math.min(canvas.width, canvas.height);
-  const text = o.text.trim().slice(0, 600);
-  if (!text) throw new Error("Text is empty.");
+  const text = stripUnsupported(o.text).slice(0, 600);
+  if (!text) throw new Error("Text is empty (emoji and symbols are not supported in image text).");
   const { file, family } = fontOf(o.font, o.weight);
   const sizePx = clamp(o.size && o.size > 0 ? o.size : short * 0.07, 8, short * 0.4);
   const maxWidth = (canvas.width * clamp(o.maxWidthPct ?? 85, 10, 100)) / 100;

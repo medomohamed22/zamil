@@ -71,3 +71,11 @@ describe("image editor", () => {
     expect(placeBox({ width: 100, height: 100 }, { width: 200, height: 20 }, "center", 5).left).toBe(0);
   });
 });
+
+describe("unsupported glyphs", () => {
+  it("strips emoji and pictographs but keeps Arabic, digits and punctuation", async () => {
+    const { stripUnsupported } = await import("@/lib/image/editor");
+    expect(stripUnsupported("عرض 🔥 خاص ✓ 50% — الآن!")).toBe("عرض خاص 50% — الآن!");
+    expect(stripUnsupported("👋")).toBe("");
+  });
+});

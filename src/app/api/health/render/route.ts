@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     const base = await sharp({ create: { width: 640, height: 220, channels: 4, background: "#1f4e79" } }).png().toBuffer();
-    let img = await addText(base, { text: "زميل يعمل ✓ Zamil OK", font: "cairo", weight: "black", anchor: "top", color: "#ffffff", size: 44 });
+    let img = await addText(base, { text: "زميل يعمل Zamil OK", font: "cairo", weight: "black", anchor: "top", color: "#ffffff", size: 44 });
     img = await addText(img, { text: "Tajawal تجوال", font: "tajawal", anchor: "center", color: "#ffd54f", size: 32 });
     img = await addText(img, { text: "Amiri أميري", font: "amiri", anchor: "bottom", color: "#e0e0e0", size: 32 });
     return new Response(new Uint8Array(img), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });

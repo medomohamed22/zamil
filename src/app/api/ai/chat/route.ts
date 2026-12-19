@@ -20,11 +20,11 @@ import {
   projectTurns,
 } from "@/lib/agent/request";
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
-import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
+import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups } from "@/lib/tools";
+import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
   // so other messages don't wait on Composio.
   let appsReady = false;
   // App words in the message, or a follow-up ("send it", "delete that") in a chat that just used apps.
-  const appsAsked = connectorsEnabled() && (APP_WORDS.test(lastText) || body.appsContext === true);
+  const appsAsked = connectorsEnabled() && (APP_WORDS.test(typedText(lastText)) || body.appsContext === true);
   // Connected apps are a paid-plan feature.
   const appLimits = appLimitsFor(session.username, (u) => isAdminUsername(u));
   const appsAllowed = appLimits[msgQuota.tier].app > 0;
@@ -213,12 +213,17 @@ export async function POST(req: NextRequest) {
   }
   const imageRefs = parseImageRefs(body.imageRefs);
   const toolHint = parseToolHint(body.toolHint);
-  const project = parseProject(body.project);
+  // Free trial: only the last few short turns count; no project context or long history.
+  const project = trial ? null : parseProject(body.project);
   const rewrite = parseRewrite(body.rewrite);
-  const previousAnswer = typeof body.previous === "string" ? body.previous : undefined;
-  const labeled = applyRewrite(applyToolHint(labelUploads(allTurns, imageRefs), toolHint), rewrite, previousAnswer);
+  const previousAnswer = !trial && typeof body.previous === "string" ? body.previous : undefined;
+  const turnsIn = trial ? trimTrialTurns(allTurns) : allTurns;
+  const labeled = applyRewrite(applyToolHint(labelUploads(turnsIn, imageRefs), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
-  const kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
+  // When the history no longer fits, cut down to ~60% so the summary (and the
+  // cache miss it causes) happens once every several turns, not on every turn.
+  let kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
+  if (kept.length < labeled.length) kept = fitToBudget(labeled, { budget: Math.round(HISTORY_BUDGET * 0.6) });
   const dropped = labeled.slice(0, labeled.length - kept.length);
   const started = Date.now();
   const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
@@ -245,11 +250,12 @@ export async function POST(req: NextRequest) {
       thinking,
       systemPrompt:
         buildSystemPrompt(tools, loadSkills(), new Date(), memories) +
-        (appsAsked && !appsAllowed
+        // Fixed per user (not per message), so the cached prompt prefix stays the same.
+        (!appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
           : "") +
         (trial
-          ? `\n\n# Free trial\nThis user is trying Zamil (message ${msgQuota.used} of ${msgQuota.limit}). Answer well but briefly (under 120 words). Images, web search, code and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
+          ? `\n\n# Free trial\nThis user is trying Zamil (a few free messages). Answer well but briefly (under 120 words). Images, web search, code and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
           : ""),
       turns,
       tools,
@@ -261,7 +267,7 @@ export async function POST(req: NextRequest) {
       clientId,
       memories,
       projectId: project?.id,
-      ...(trial ? { maxReplyTokens: FREE_TRIAL.replyTokens } : {}),
+      ...(trial ? { maxReplyTokens: FREE_TRIAL.replyTokens, maxSteps: 4, noEscalate: true } : {}),
       toolGroups,
       preloadGroups: [
         ...new Set([
@@ -348,4 +354,17 @@ export async function POST(req: NextRequest) {
     const status = info.code === "invalid_key" ? 401 : info.code === "rate_limited" ? 429 : 502;
     return NextResponse.json({ error: info.code, message: info.message }, { status });
   }
+}
+
+/** Free trial: the last 6 turns, each kept short, so the trial can't carry a huge history. */
+function trimTrialTurns(turns: ChatTurn[]): ChatTurn[] {
+  const MAX = 1_500;
+  return turns.slice(-6).map((t) => {
+    if (typeof t.content === "string") return t.content.length > MAX ? { ...t, content: `${t.content.slice(0, MAX)}…` } : t;
+    let images = 0;
+    const parts = t.content
+      .filter((p) => p.type !== "image_url" || ++images <= 1)
+      .map((p) => (p.type === "text" && p.text.length > MAX ? { ...p, text: `${p.text.slice(0, MAX)}…` } : p));
+    return { ...t, content: parts };
+  });
 }

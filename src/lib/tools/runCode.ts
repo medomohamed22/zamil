@@ -78,6 +78,8 @@ export const runCodeTool: Tool = {
           ? await sandbox.runCommand({ cmd: "pip", args: ["install", "--quiet", "--disable-pip-version-check", ...packages], signal: ctx.signal })
           : await sandbox.runCommand({ cmd: "npm", args: ["install", "--silent", "--no-audit", "--no-fund", ...packages], signal: ctx.signal });
         if (install.exitCode !== 0) throw new Error(`Installing ${packages.join(", ")} failed: ${(await install.stderr()).slice(0, 500)}`);
+        // Cut the network before the user's code runs, so it can't send data out.
+        await sandbox.updateNetworkPolicy("deny-all", { signal: ctx.signal });
       }
       const file = language === "python" ? "/tmp/main.py" : "/tmp/main.mjs";
       await sandbox.writeFiles([{ path: file, content: Buffer.from(code) }]);

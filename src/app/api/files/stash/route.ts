@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { mediaStoreEnabled, storeMedia } from "@/lib/server/media";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { piStashQuota, sessionFromHeaders } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -18,6 +18,9 @@ export async function POST(req: NextRequest) {
   if (!mediaStoreEnabled()) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   if (!rateLimit(`stash:${session.uid}`, 40, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (Number(req.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return NextResponse.json({ error: "too_large" }, { status: 413 });
+  // Storage is shared by everyone, so each user gets a small daily allowance (kept in the database).
+  const quota = await piStashQuota(session.uid, req.signal).catch(() => null);
+  if (!quota?.ok) return NextResponse.json({ error: "quota_exceeded" }, { status: 429 });
   try {
     const form = await req.formData();
     const f = form.get("file");

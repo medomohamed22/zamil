@@ -1,3 +1,4 @@
+import { sameSecret } from "@/lib/server/pi";
 import { NextResponse, type NextRequest } from "next/server";
 import { runCodeTool } from "@/lib/tools/runCode";
 import type { ToolContext } from "@/lib/agent/types";
@@ -11,7 +12,7 @@ export const maxDuration = 120;
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.ZAMIL_MEDIA_SECRET;
-  if (!secret || req.headers.get("x-zamil-secret") !== secret) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!sameSecret(req.headers.get("x-zamil-secret"), secret)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const ctx: ToolContext = { apiKey: "", baseURL: "", model: "", thinking: "low", imageRefs: new Map(), serverKey: false, clientId: "health", memories: [], emit: () => {}, signal: req.signal };
   const started = Date.now();
   try {

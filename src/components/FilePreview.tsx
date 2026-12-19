@@ -11,6 +11,10 @@ import { Icon } from "./icons";
 
 type Kind = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "csv" | "text" | "other";
 
+/** Lets a generated page load fonts, styles, scripts and images, but never send data out. */
+const HTML_PREVIEW_CSP =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src 'none'; form-action 'none'">`;
+
 export function previewKind(file: { name: string; mime: string }): Kind {
   const n = file.name.toLowerCase();
   const m = file.mime;
@@ -350,8 +354,9 @@ export function FilePreview({ file, lang, onClose }: { file: ProducedFile; lang:
         {!failed && blob && kind === "xlsx" && <SheetView blob={blob} file={file} onError={fail} />}
         {!failed && kind === "pptx" && <SlidesView file={file} lang={lang} />}
         {!failed && text !== null && kind === "html" && (
-          // Scripts may run, but in an opaque origin: no access to Zamil, cookies or storage.
-          <iframe srcDoc={text} sandbox="allow-scripts" title={file.name} className="h-full w-full border-0 bg-white" />
+          // Scripts may run, but in an opaque origin: no access to Zamil, cookies or storage,
+          // and the CSP stops the page from sending its content anywhere (no fetch, forms or beacons).
+          <iframe srcDoc={HTML_PREVIEW_CSP + text} sandbox="allow-scripts" title={file.name} className="h-full w-full border-0 bg-white" />
         )}
         {!failed && text !== null && kind === "csv" && (
           <div className="mx-auto max-w-5xl p-3">

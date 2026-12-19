@@ -3,6 +3,7 @@
 import { extractHtml, extractPdf, tidy } from "@/lib/extract";
 import { safeFetch } from "@/lib/server/safeUrl";
 import type { Tool } from "@/lib/agent/types";
+import { normalizeUrl } from "@/lib/agent/urls";
 
 const MAX_CHARS = 12_000;
 
@@ -24,6 +25,11 @@ export const webFetchTool: Tool = {
   async run(args, ctx) {
     const raw = typeof args.url === "string" ? args.url.trim() : "";
     if (!raw) throw new Error("url is required.");
+    // After reading the user's apps (mail, files…), a page or email could try to make the
+    // agent send that data out inside a URL. Then only URLs the user gave or a search returned can be opened.
+    if (ctx.privateDataSeen && !ctx.trustedUrls?.has(normalizeUrl(raw))) {
+      throw new Error("Blocked for privacy: after reading the user's apps, only links the user wrote or a search returned can be opened.");
+    }
     const page = await safeFetch(raw, { signal: ctx.signal });
     const type = page.contentType.toLowerCase();
     let title: string | undefined;

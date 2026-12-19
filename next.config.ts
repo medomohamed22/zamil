@@ -21,6 +21,21 @@ const nextConfig: NextConfig = {
     ],
   },
   serverExternalPackages: ["sharp"],
+  // Safe headers only. No X-Frame-Options / frame-ancestors / COOP / COEP:
+  // Pi Browser shows the app inside an iframe and opens SDK popups.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // The microphone stays allowed (on-device voice typing).
+          { key: "Permissions-Policy", value: "geolocation=(), usb=(), serial=(), bluetooth=(), hid=()" },
+        ],
+      },
+    ];
+  },
   partialPrefetching: true,
   turbopack: {
     // The in-browser TTS (Piper/emscripten) has a Node-only branch that requires fs/path.

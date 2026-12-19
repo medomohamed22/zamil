@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { notifyPi, piAppForHost, piDb } from "@/lib/server/pi";
+import { notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
 
 /**
  * GET /api/cron/pi-reminders — daily (Vercel Cron).
@@ -11,7 +11,7 @@ import { notifyPi, piAppForHost, piDb } from "@/lib/server/pi";
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!sameSecret(req.headers.get("authorization"), secret ? `Bearer ${secret}` : undefined)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const app = piAppForHost(null);

@@ -87,7 +87,7 @@ function renderInline(
     } else if (/^\[\d+\]$/.test(part) && sources && sources.length > 0) {
       const n = Number.parseInt(part.slice(1, -1), 10);
       const source = sources[n - 1];
-      if (source) {
+      if (source && /^https?:\/\//i.test(source.url)) {
         out.push(
           <a
             key={`${keyPrefix}-s${i}`}

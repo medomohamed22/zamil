@@ -166,6 +166,8 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
             throw err;
           }
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
+          // From now on this turn holds the user's private data (see web_fetch).
+          ctx.privateDataSeen = true;
           if (r.resultType !== "completed") {
             // Why each action failed (from Composio's result), for the model and the logs. No content, just errors.
             const why = failureReasons(r.data).slice(0, 3).join(" | ").slice(0, 600);
@@ -180,7 +182,7 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
 
 /** Words that suggest the user wants one of their apps (preloads the apps group). */
 export const APP_WORDS =
-  /gmail|e-?mail|inbox|outlook|calendar|meeting|event|zoom|tasks?\b|to-?do|todoist|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|youtube|linkedin|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|أوتلوك|اوتلوك|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|زووم|مهام|مهمة|المهمة|تاسك|تودويست|درايف|شيت|نوشن|جيت ?هاب|سلاك|يوتيوب|لينكد ?إن|لينكدان|لينكد/i;
+  /gmail|e-?mail|inbox|outlook|calendar|meeting|\bevents?\b|zoom|tasks?\b|to-?do|todoist|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|youtube|linkedin|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|أوتلوك|اوتلوك|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|زووم|مهام|مهامي|(ضيف|أضف|اضف|سجل|سجّل)\s*(لي\s*)?مهم[ةه]|مهمة جديدة|تاسك|تودويست|درايف|شيت|نوشن|جيت ?هاب|سلاك|يوتيوب|لينكد ?إن|لينكدان|لينكد/i;
 
 /* ------------------------------ Approvals ------------------------------ */
 
@@ -231,6 +233,9 @@ const LABELS: Record<string, string> = {
   channel: "Channel",
 };
 
+/** Technical switches that mean nothing to the user. */
+const SILENT_ARGS = new Set(["is_html", "user_id", "tool_slug", "slug", "thought", "sync_response_to_workbench", "current_step", "memory"]);
+
 /** The readable parts of an action's arguments for the card (never the whole payload). */
 export function approvalCard(id: string, message: string, args: Record<string, unknown>): PendingApproval {
   const calls: { slug: string; arguments: Record<string, unknown> }[] = Array.isArray(args.tools)
@@ -240,19 +245,29 @@ export function approvalCard(id: string, message: string, args: Record<string, u
       }))
     : [{ slug: String(args.tool_slug ?? ""), arguments: args }];
   const details: { label: string; value: string }[] = [];
+  let hidden = 0;
+  const known = (k: string) => LABELS[k] !== undefined;
   for (const c of calls) {
-    for (const [k, v] of Object.entries(c.arguments)) {
-      if (details.length >= 8 || v === null || v === undefined || v === "") continue;
-      const label = LABELS[k];
-      if (!label) continue;
+    // Known fields first, then everything else under its own name, so nothing that will run is hidden.
+    const entries = Object.entries(c.arguments)
+      .filter(([k, v]) => v !== null && v !== undefined && v !== "" && !SILENT_ARGS.has(k))
+      .sort(([a], [b]) => Number(known(b)) - Number(known(a)));
+    for (const [k, v] of entries) {
+      if (details.length >= 10) {
+        hidden++;
+        continue;
+      }
+      const label = LABELS[k] ?? k.replace(/_/g, " ");
       const value = Array.isArray(v) ? v.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
       details.push({ label, value: value.length > 600 ? `${value.slice(0, 599)}…` : value });
     }
   }
+  if (hidden) details.push({ label: "…", value: `+${hidden} more` });
+  const actions = calls.map((c) => (c.slug ? human(c.slug) : "")).filter(Boolean);
   return {
     id,
     message: message.slice(0, 300),
-    actions: calls.map((c) => (c.slug ? human(c.slug) : "")).filter(Boolean).slice(0, 5),
+    actions: actions.length > 6 ? [...actions.slice(0, 5), `+${actions.length - 5}`] : actions,
     details,
     status: "pending",
   };
@@ -291,11 +306,15 @@ export async function decideApproval(
 ): Promise<{ status: PendingApproval["status"]; result?: string }> {
   if (!/^ap_[0-9a-f]{18}$/.test(id)) return { status: "expired" };
   const key = `approval:${id}`;
-  const saved = await piDb<{ value?: StoredApproval | null } | null>("kv_get", { key });
+  // One use: read and delete in a single database step, so a double tap can't run it twice.
+  const saved = await piDb<{ value?: StoredApproval | null } | null>("kv_take", { key });
   const a = saved?.value;
-  if (!a || a.uid !== uid) return { status: "expired" };
-  // One use: clear it before acting.
-  await piDb("kv_put", { key, value: null });
+  if (!a) return { status: "expired" };
+  if (a.uid !== uid) {
+    // Not the owner: put the card back untouched.
+    await piDb("kv_put", { key, value: a }).catch(() => {});
+    return { status: "expired" };
+  }
   if (Date.now() - a.createdAt > APPROVAL_TTL_MS) return { status: "expired" };
   if (!approve) return { status: "denied" };
   const session = await userSession(uid, callbackUrl);

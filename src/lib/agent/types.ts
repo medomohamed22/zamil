@@ -203,6 +203,10 @@ export interface ToolContext {
   consumeQuota?: (kind: "image" | "video" | "code", amount?: number) => Promise<void>;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
+  /** Set once a connected app returned the user's private data in this turn. */
+  privateDataSeen?: boolean;
+  /** URLs the user typed or a search returned: the only ones web_fetch may open after private data was read. */
+  trustedUrls?: Set<string>;
 }
 
 export interface Tool {

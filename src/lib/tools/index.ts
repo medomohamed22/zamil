@@ -84,19 +84,19 @@ export function buildToolGroups(): ToolGroup[] {
 const ROUTES: { group: string; re: RegExp }[] = [
   {
     group: "files",
-    re: /\bpdf\b|ملف|وورد|\bword\b|docx|اكسل|إكسل|excel|xlsx|شيت|باوربوينت|بوربوينت|بوور ?بوينت|عرض تقديمي|شرائح|شريحة|pptx|powerpoint|presentation|slides|spreadsheet|document|سيرة ذاتية|\bcv\b|تقرير|report/,
+    re: /\bpdf\b|ملف|وورد|\bword\b|docx|اكسل|إكسل|excel|xlsx|شيت|باوربوينت|بوربوينت|بوور ?بوينت|عرض تقديمي|شرائح|شريحة|pptx|powerpoint|presentation|slides|spreadsheet|سيرة ذاتية|\bcv\b|تقرير|\breport (in|as) (pdf|word)/u,
   },
   {
     group: "image_editing",
-    re: /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|قص|كبر|صغر|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|عدل الصورة|عدّل الصورة|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text|edit (the|this) (image|photo|picture)/,
+    re: /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|(?<!\p{L})(قص|كبر|صغر)(ها|ه|ي|لي)?(?!\p{L})|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|عدل الصورة|عدّل الصورة|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text|edit (the|this) (image|photo|picture)/u,
   },
   {
     group: "live_info",
-    re: /\bpi\b|π|باي ?نتورك|عمل(ة|ات) باي|سعر باي|\bkyc\b|ماين ?نت|mainnet|طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines|صلاة|الصلاة|مواقيت|أذان|اذان|الفجر|المغرب|العشاء|prayer|salah|adhan/,
+    re: /\bpi\b|π|باي ?نتورك|عمل(ة|ات) باي|سعر باي|\bkyc\b|ماين ?نت|mainnet|طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|news|headlines|صلاة|الصلاة|مواقيت|أذان|اذان|الفجر|المغرب|العشاء|prayer|salah|adhan/u,
   },
   {
     group: "extras",
-    re: /رسم بياني|رسمة بيانية|مخطط|chart|graph|plot|\bqr\b|كيو ?ار|باركود|حوّل|حول .{0,20}(إلى|الى|لـ)|كم (متر|كيلو|ميل|فدان|قدم|رطل|جالون)|فدان|ميل|رطل|فهرنهايت|convert .{0,20} to|\bunits?\b/,
+    re: /رسم بياني|رسمة بيانية|مخطط|\bchart\b|\b(bar|line|pie) graph\b|\bplot (a|the|this|it)\b|\bqr\b|كيو ?ار|باركود|حوّل|حول .{0,20}(إلى|الى|لـ)|كم (متر|كيلو|ميل|فدان|قدم|رطل|جالون)|فدان|(?<!\p{L})(ميل|أميال|اميال)(?!\p{L})|رطل|فهرنهايت|convert .{0,20} to|\bunits?\b/u,
   },
   ...(VIDEO_ENABLED ? [{ group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ }] : []),
   {
@@ -107,7 +107,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
 
 /** Cheap keyword router (no model call): preload the groups a request clearly needs. */
 export function routeGroups(text: string, hasImages: boolean): string[] {
-  const t = text.toLowerCase();
+  const t = typedText(text).toLowerCase();
   const groups = ROUTES.filter((r) => r.re.test(t)).map((r) => r.group);
   if (hasImages && !groups.includes("image_editing") && /(عدل|عدّل|غير|غيّر|اكتب|حط|خلي|خلّي|edit|change|put|write|make it)/.test(t)) {
     groups.push("image_editing");
@@ -154,13 +154,15 @@ export type Difficulty = "easy" | "medium" | "hard";
  * Used to pick the reasoning effort (minimal by default) and, for hard
  * requests on paid plans, the stronger model.
  */
-export function assessDifficulty(text: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
+export function assessDifficulty(raw: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
+  // Judge what the user typed, not the attached documents (opts.docChars covers those).
+  const text = typedText(raw);
   const t = text.toLowerCase();
   const docChars = opts.docChars ?? 0;
   if (
-    docChars > 30_000 ||
+    docChars > 60_000 ||
     text.length > 2_500 ||
-    /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|proof|prove|اثبت|أثبت|debug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/.test(t)
+    /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|\bproof\b|\bprove\b|اثبت|أثبت|\bdebug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/.test(t)
   ) {
     return "hard";
   }
@@ -178,4 +180,9 @@ export function assessDifficulty(text: string, opts: { docChars?: number; images
 /** Reasoning effort per difficulty: as little thinking as the request allows. */
 export function effortFor(d: Difficulty): "minimal" | "low" | "medium" {
   return d === "hard" ? "medium" : d === "medium" ? "low" : "minimal";
+}
+
+/** The user's own words: attached document bodies removed. */
+export function typedText(text: string): string {
+  return text.replace(/<document[\s\S]*?<\/document>/g, " ").trim();
 }

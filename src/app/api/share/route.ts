@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     const { id, expiresAt } = await createShare(title, messages, req.signal);
     return NextResponse.json({ id, url: `${req.nextUrl.origin}/s/${id}`, expiresAt });
   } catch (err) {
-    return NextResponse.json({ error: "failed", message: err instanceof Error ? err.message : "" }, { status: 502 });
+    console.error(JSON.stringify({ event: "share_failed", error: err instanceof Error ? err.message.slice(0, 300) : String(err) }));
+    return NextResponse.json({ error: "failed" }, { status: 502 });
   }
 }

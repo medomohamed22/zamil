@@ -7,6 +7,7 @@
  * happens; the returned AgentReply is the same content, assembled.
  */
 
+import { normalizeUrl, urlsIn } from "./urls";
 import { storeProducedFile } from "@/lib/server/media";
 import { streamChat, type MetaAuth, type WireMessage, type WireTool, type Usage } from "@/lib/meta/client";
 import type { ThinkingLevel } from "@/lib/agents";
@@ -79,6 +80,8 @@ export interface RunAgentInput {
   maxTurnTokens?: number;
   /** Longest reply per model call (tokens), e.g. for the free trial. */
   maxReplyTokens?: number;
+  /** Never switch to the stronger model mid-turn (free trial). */
+  noEscalate?: boolean;
   /** Same key for requests that share the system prompt + tools prefix. */
   promptCacheKey?: string;
   /** Model to retry with when the main model fails twice in a row. */
@@ -267,6 +270,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     projectId: input.projectId,
     emit: input.emit,
     noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
+    trustedUrls: new Set(urlsIn(lastUserText(input.turns))),
   };
 
   /** Stream one model call; separate it from earlier step text with a blank line.
@@ -284,7 +288,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           messages,
           tools: withTools ? toWireTools(active) : undefined,
           reasoningEffort: input.thinking,
-          ...(input.maxReplyTokens ? { maxTokens: input.maxReplyTokens } : {}),
+          // A short-reply cap must not cut a tool call's arguments in half.
+          ...(input.maxReplyTokens ? { maxTokens: withTools ? Math.max(input.maxReplyTokens, 1_500) : input.maxReplyTokens } : {}),
           promptCacheKey: input.promptCacheKey,
           signal: input.signal,
           onDelta: (d) => {
@@ -336,12 +341,15 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 
   let resultChars = 0;
   let toolErrors = 0;
+  /** Mistakes of the model itself (unknown tool, bad JSON or arguments): these justify a stronger model. */
+  let modelErrors = 0;
   let escalatedMidTurn = false;
   const pendingViews: string[] = [];
   const runOne = async (call: { id: string; function: { name: string; arguments: string } }): Promise<string> => {
     const tool = byName().get(call.function.name);
     const step: ToolStep = { id: call.id, name: call.function.name, status: "running" };
     if (!tool) {
+      modelErrors += 1;
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Unknown tool" } });
       return JSON.stringify({ ok: false, error: `Unknown tool "${call.function.name}".` });
     }
@@ -350,9 +358,17 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       const parsed: unknown = JSON.parse(call.function.arguments || "{}");
       args = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
     } catch {
+      modelErrors += 1;
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Invalid arguments" } });
       return JSON.stringify({ ok: false, error: "Arguments were not valid JSON. Call the tool again with valid JSON." });
     }
+    const invalid = validateArgs(tool, args);
+    if (invalid) {
+      modelErrors += 1;
+      input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(`Invalid arguments: ${invalid}`) } });
+      return JSON.stringify({ ok: false, error: `Invalid arguments: ${invalid}. Fix them and call ${tool.name} again.` });
+    }
+    // Counted only once the arguments are valid, so a fixed retry isn't refused.
     const used = (callsPerTool.get(tool.name) ?? 0) + 1;
     callsPerTool.set(tool.name, used);
     if (tool.maxCallsPerTurn && used > tool.maxCallsPerTurn) {
@@ -360,11 +376,6 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ok: false,
         error: `${tool.name} can be used ${tool.maxCallsPerTurn} time(s) per message to save cost. Answer with what you already have.`,
       });
-    }
-    const invalid = validateArgs(tool, args);
-    if (invalid) {
-      input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(`Invalid arguments: ${invalid}`) } });
-      return JSON.stringify({ ok: false, error: `Invalid arguments: ${invalid}. Fix them and call ${tool.name} again.` });
     }
     step.detail = clip(tool.preview?.(args));
     input.emit({ type: "tool", step: { ...step } });
@@ -394,6 +405,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         input.emit({ type: "todos", todos: result.todos });
       }
       if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
+      for (const s of result.sources ?? []) ctx.trustedUrls?.add(normalizeUrl(s.url));
       const numbered = numberSources(sources, result.sources);
       resultChars += Math.min(result.text.length, tool.maxResultChars ?? 8_000);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
@@ -454,7 +466,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });
     // Escalate to the stronger model when the cheap one keeps failing tools.
-    if (toolErrors >= 3 && input.fallbackModel && model !== input.fallbackModel) {
+    // (Runtime failures such as quotas, timeouts or app permissions are not the model's fault.)
+    if (modelErrors >= 3 && !input.noEscalate && input.fallbackModel && model !== input.fallbackModel) {
       model = input.fallbackModel;
       escalatedMidTurn = true;
     }
@@ -504,4 +517,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     usage: { ...usage, steps, model },
   };
   return { reply, steps, usage, toolsUsed: [...callsPerTool.keys()], toolErrors, escalated: escalatedMidTurn || model !== input.model };
+}
+
+function lastUserText(turns: ChatTurn[]): string {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role !== "user") continue;
+    return typeof t.content === "string" ? t.content : t.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+  }
+  return "";
 }

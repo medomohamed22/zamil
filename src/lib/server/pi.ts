@@ -19,7 +19,7 @@
  *   PI_VALIDATION_KEY_TESTNET optional validation key of the Testnet app
  *   ZAMIL_SESSION_SECRET   HMAC key for our session tokens
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const PI_API = "https://api.minepi.com/v2";
 
@@ -118,7 +118,17 @@ export function verifySession(token: string | null | undefined, now = Date.now()
 export function sessionFromHeaders(headers: Headers): Session | null {
   const auth = headers.get("authorization") ?? "";
   const m = /^Bearer\s+(zs1\.\S+)$/i.exec(auth);
-  return m ? verifySession(m[1]) : null;
+  const s = m ? verifySession(m[1]) : null;
+  // A testnet session (paid with test-Pi) must never unlock the mainnet app, or the reverse.
+  if (s && (s.net ?? "mainnet") !== piAppForHost(headers.get("host")).network) return null;
+  return s;
+}
+
+/** Constant-time comparison of two secrets of any length. */
+export function sameSecret(given: string | null | undefined, expected: string | undefined): boolean {
+  if (!expected || !given) return false;
+  const h = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(h(given), h(expected));
 }
 
 /* ------------------------------ Database (zamil_pi_call) ------------------------------ */
@@ -347,6 +357,13 @@ export async function piQuota(
   const r = await piDb<Partial<PiQuota>>("quota_use", { uid, kind, amount, limits }, signal);
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
   return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error };
+}
+
+/** Files stored so Pi Browser can download them (per user, per day). */
+export function piStashQuota(uid: string, signal?: AbortSignal): Promise<PiQuota> {
+  const per = (n: number) => ({ message: 0, image: 0, code: 0, smart: 0, app: 0, stash: n });
+  const limits = { free: per(10), weekly: per(40), plus: per(60), pro: per(100) } as unknown as Record<Tier, Record<LimitKind, number>>;
+  return piQuota(uid, "stash" as LimitKind, 1, signal, limits);
 }
 
 export interface PiChatGate extends PiQuota {

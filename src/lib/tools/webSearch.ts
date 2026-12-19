@@ -5,6 +5,7 @@
  */
 
 import { createResponse } from "@/lib/meta/client";
+import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import type { Source, Tool } from "@/lib/agent/types";
 
 interface OutputItem {
@@ -96,7 +97,8 @@ export const webSearchTool: Tool = {
     const data = await createResponse(
       { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
       {
-        model: ctx.model,
+        // The search brief is simple work: always the cheap model, even on a "smart" turn.
+        model: DEFAULT_CHAT_MODEL,
         instructions:
           "You are a research assistant. Search the web for ALL of the queries below in this one turn, then write one combined brief: " +
           "the key facts, numbers and dates, grouped by topic, noting when sources disagree and the date of each time-sensitive fact. " +

@@ -91,3 +91,20 @@ describe("failureReasons", () => {
     ]);
   });
 });
+
+describe("routers ignore look-alike words", () => {
+  it("does not load extras, apps or image tools for common words", async () => {
+    const { routeGroups, assessDifficulty } = await import("@/lib/tools");
+    expect(routeGroups("اكتب قصة قصيرة", false)).not.toContain("image_editing");
+    expect(routeGroups("ايه أكبر دولة", false)).not.toContain("image_editing");
+    expect(routeGroups("كبر الصورة شوية", true)).toContain("image_editing");
+    expect(routeGroups("الصورة دي جميلة", false)).not.toContain("extras");
+    expect(routeGroups("write a paragraph", false)).not.toContain("extras");
+    expect(routeGroups("أخبرني عن نفسك", false)).not.toContain("live_info");
+    expect(routeGroups('<document name="a.txt">a pdf report</document> لخص', false)).not.toContain("files");
+    expect(APP_WORDS.test("how to prevent errors")).toBe(false);
+    expect(APP_WORDS.test("ده موضوع مهمة جدا")).toBe(false);
+    expect(assessDifficulty(`<document name="x">${"a".repeat(5000)}</document> لخص`, { docChars: 5000 })).not.toBe("hard");
+    expect(assessDifficulty("help me improve this")).not.toBe("hard");
+  });
+});

@@ -212,8 +212,8 @@ export const thinkTool: Tool = {
   name: "think",
   description:
     "A private scratchpad: write down your reasoning before an important decision. It changes nothing. Use it ONLY when (a) tool results " +
-    "conflict or are surprising, (b) before an irreversible or costly action (making a file, a video, sending/drafting for others), or " +
-    "(c) a multi-part request needs you to check every requirement is covered. Never for simple questions. " +
+    "conflict or are surprising, or (b) a long multi-part request needs you to check every requirement is covered. " +
+    "Never for simple questions, and not as a routine step before making a file. " +
     'Example: {"thought": "User wants 3 things: price list, a chart, and a PDF. Search done; prices differ between sources — use the official one and say so."}.',
   parameters: {
     type: "object",

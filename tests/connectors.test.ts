@@ -8,6 +8,9 @@ describe("connected apps", () => {
     expect(APP_WORDS.test("ايه مواعيدي بكرة في الكالندر؟")).toBe(true);
     expect(APP_WORDS.test("Summarise my unread emails")).toBe(true);
     expect(APP_WORDS.test("اكتبلي قصيدة عن البحر")).toBe(false);
+    expect(APP_WORDS.test("ضيف مهمة أكلم أحمد بكرة")).toBe(true);
+    expect(APP_WORDS.test("لخصلي فيديو اليوتيوب ده")).toBe(true);
+    expect(APP_WORDS.test("Post this on LinkedIn")).toBe(true);
   });
 
   it("uses a stable per-user id and a fixed app list", () => {

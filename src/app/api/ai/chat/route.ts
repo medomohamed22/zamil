@@ -202,7 +202,7 @@ export async function POST(req: NextRequest) {
       if (tools.length) {
         toolGroups.push({
           name: "apps",
-          description: "the user's connected apps: Gmail, Google Calendar, Drive, Sheets, Docs, Notion, GitHub, Slack (read, search, create)",
+          description: "the user's connected apps: Gmail, Outlook, Google Calendar, Google Tasks, Todoist, Drive, Sheets, Docs, Notion, GitHub, Slack, YouTube, LinkedIn, Zoom (read, search, create)",
           tools,
         });
         appsReady = true;

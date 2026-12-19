@@ -9,6 +9,9 @@ describe("app action names", () => {
     expect(appActionLabel("GMAIL_SEND_EMAIL", "ar")).toBe("Gmail · إرسال إيميل");
     expect(appActionLabel("GMAIL_FETCH_EMAILS", "en")).toBe("Gmail · Read emails");
     expect(appActionLabel("NOTION_SOMETHING_ODD", "en")).toBe("Notion");
+    expect(appActionLabel("GOOGLETASKS_INSERT_TASK", "ar")).toBe("مهام جوجل · إضافة مهمة");
+    expect(appActionLabel("LINKEDIN_CREATE_POST", "en")).toBe("LinkedIn · Add post");
+    expect(appActionLabel("ZOOM_CREATE_MEETING", "ar")).toBe("Zoom · إضافة اجتماع");
   });
 
   it("previews app calls without raw JSON", () => {

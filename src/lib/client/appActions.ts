@@ -14,6 +14,12 @@ const APPS: Record<string, { en: string; ar: string }> = {
   NOTION: { en: "Notion", ar: "Notion" },
   GITHUB: { en: "GitHub", ar: "GitHub" },
   SLACK: { en: "Slack", ar: "Slack" },
+  OUTLOOK: { en: "Outlook", ar: "Outlook" },
+  GOOGLETASKS: { en: "Google Tasks", ar: "مهام جوجل" },
+  TODOIST: { en: "Todoist", ar: "Todoist" },
+  YOUTUBE: { en: "YouTube", ar: "يوتيوب" },
+  LINKEDIN: { en: "LinkedIn", ar: "LinkedIn" },
+  ZOOM: { en: "Zoom", ar: "Zoom" },
 };
 
 const VERBS: Record<string, { en: string; ar: string }> = {
@@ -35,6 +41,10 @@ const VERBS: Record<string, { en: string; ar: string }> = {
   MOVE: { en: "Move", ar: "نقل" },
   UPLOAD: { en: "Upload", ar: "رفع" },
   DOWNLOAD: { en: "Download", ar: "تنزيل" },
+  CLOSE: { en: "Complete", ar: "إنهاء" },
+  COMPLETE: { en: "Complete", ar: "إنهاء" },
+  SCHEDULE: { en: "Schedule", ar: "جدولة" },
+  SHARE: { en: "Share", ar: "مشاركة" },
 };
 
 const OBJECTS: Record<string, { en: string; ar: string }> = {
@@ -58,6 +68,21 @@ const OBJECTS: Record<string, { en: string; ar: string }> = {
   CHANNEL: { en: "channel", ar: "قناة" },
   LABEL: { en: "label", ar: "تصنيف" },
   CONTACTS: { en: "contacts", ar: "جهات الاتصال" },
+  TASK: { en: "task", ar: "مهمة" },
+  TASKS: { en: "tasks", ar: "المهام" },
+  TASKLIST: { en: "task list", ar: "قائمة مهام" },
+  PROJECT: { en: "project", ar: "مشروع" },
+  VIDEO: { en: "video", ar: "فيديو" },
+  VIDEOS: { en: "videos", ar: "فيديوهات" },
+  CAPTION: { en: "captions", ar: "الترجمة" },
+  CAPTIONS: { en: "captions", ar: "الترجمة" },
+  PLAYLIST: { en: "playlist", ar: "قائمة تشغيل" },
+  POST: { en: "post", ar: "منشور" },
+  POSTS: { en: "posts", ar: "المنشورات" },
+  COMMENT: { en: "comment", ar: "تعليق" },
+  MEETING: { en: "meeting", ar: "اجتماع" },
+  MEETINGS: { en: "meetings", ar: "الاجتماعات" },
+  PROFILE: { en: "profile", ar: "الملف الشخصي" },
 };
 
 export function appActionLabel(slug: string, lang: UILang): string {

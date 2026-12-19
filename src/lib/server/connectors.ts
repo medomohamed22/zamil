@@ -15,10 +15,27 @@ import type { PendingApproval, Tool, ToolContext, ToolResult } from "@/lib/agent
 import { piDb } from "./pi";
 
 /** Apps offered in Settings and allowed in sessions. Checked at runtime against Composio. */
-export const CONNECTOR_TOOLKITS = ["gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "github", "slack"];
+export const CONNECTOR_TOOLKITS = [
+  "gmail",
+  "googlecalendar",
+  "googledrive",
+  "googlesheets",
+  "googledocs",
+  "notion",
+  "github",
+  "slack",
+  "outlook",
+  "googletasks",
+  "todoist",
+  "youtube",
+  "linkedin",
+  "zoom",
+];
+/** The first set, known to work: used if Composio rejects the full list. */
+const BASE_TOOLKITS = CONNECTOR_TOOLKITS.slice(0, 8);
 
 /** Bump when the session config changes, so users get a fresh session. */
-const SESSION_VERSION = "v2";
+const SESSION_VERSION = "v3";
 
 /**
  * The project key from the environment, cleaned of common paste mistakes:
@@ -59,16 +76,24 @@ export async function userSession(uid: string, callbackUrl: string): Promise<App
       // Expired or deleted: make a new one below.
     }
   }
-  const session = await composio().sessions.create(composioUserId(uid), {
-    toolkits: CONNECTOR_TOOLKITS,
+  const config = (toolkits: string[]) => ({
+    toolkits,
     manageConnections: { enable: true, callbackUrl },
     // Zamil has its own code sandbox; keep Composio's off (scripts there
     // could also run tools without the approval check).
     workbench: { enable: false },
     // Anything that sends, creates, changes or deletes waits for the user's
     // yes in an approval card (Composio Approvals).
-    tags: { requireApproval: ["createHint", "updateHint", "destructiveHint"] },
+    tags: { requireApproval: ["createHint", "updateHint", "destructiveHint"] as ("createHint" | "updateHint" | "destructiveHint")[] },
   });
+  let session: AppSession;
+  try {
+    session = await composio().sessions.create(composioUserId(uid), config(CONNECTOR_TOOLKITS));
+  } catch (err) {
+    // A newly added app Composio doesn't know would break every session: fall back.
+    console.error(JSON.stringify({ event: "composio_session_fallback", message: err instanceof Error ? err.message : String(err) }));
+    session = await composio().sessions.create(composioUserId(uid), config(BASE_TOOLKITS));
+  }
   await piDb("kv_put", { key, value: { id: session.sessionId } }).catch(() => {});
   return session;
 }
@@ -82,7 +107,9 @@ export interface AppState {
 
 /** Which of the offered apps exist and which ones this user has connected. */
 export async function appStates(session: AppSession): Promise<AppState[]> {
-  const r = await session.toolkits({ toolkits: CONNECTOR_TOOLKITS, limit: 50 });
+  const r = await session
+    .toolkits({ toolkits: CONNECTOR_TOOLKITS, limit: 50 })
+    .catch(() => session.toolkits({ toolkits: BASE_TOOLKITS, limit: 50 }));
   return r.items.map((t) => ({ slug: t.slug, name: t.name, logo: t.logo, connected: Boolean(t.connection?.isActive) }));
 }
 
@@ -150,7 +177,7 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
 
 /** Words that suggest the user wants one of their apps (preloads the apps group). */
 export const APP_WORDS =
-  /gmail|e-?mail|inbox|calendar|meeting|event|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|درايف|شيت|نوشن|جيت ?هاب|سلاك/i;
+  /gmail|e-?mail|inbox|outlook|calendar|meeting|event|zoom|tasks?\b|to-?do|todoist|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|youtube|linkedin|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|أوتلوك|اوتلوك|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|زووم|مهام|مهمة|المهمة|تاسك|تودويست|درايف|شيت|نوشن|جيت ?هاب|سلاك|يوتيوب|لينكد ?إن|لينكدان|لينكد/i;
 
 /* ------------------------------ Approvals ------------------------------ */
 

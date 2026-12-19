@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         {
           title: "Connected apps (optional, paid passes)",
           body: [
-            "If you connect an app (Gmail, Google Calendar, Google Drive, Sheets, Docs, Notion, GitHub or Slack) in Settings → Apps, you sign in with that service through Composio, which keeps the access securely; Zamil never sees your passwords or tokens.",
+            "If you connect an app (for example Gmail, Outlook, Google Calendar, Google Tasks, Todoist, Google Drive, Sheets, Docs, Notion, GitHub, Slack, YouTube, LinkedIn or Zoom) in Settings → Apps, you sign in with that service through Composio, which keeps the access securely; Zamil never sees your passwords or tokens.",
             "Zamil uses a connected app only when you ask in a chat. Anything that sends, creates, changes or deletes something waits for you to tap Approve on a card. What it reads (for example email subjects) is used to answer you and appears in that chat; we don't keep a separate copy.",
             "Disconnect any app in Settings → Apps at any time; you can also remove the access from your Google or other account settings.",
           ],
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
         {
           title: "التطبيقات المتصلة (اختيارية، في الباقات المدفوعة)",
           body: [
-            "إذا وصّلت تطبيقًا (Gmail أو تقويم جوجل أو Google Drive أو Sheets أو Docs أو Notion أو GitHub أو Slack) من الإعدادات ← التطبيقات، فإنك تسجّل الدخول في هذه الخدمة عبر Composio التي تحتفظ بصلاحية الوصول بأمان، ولا يرى زميل كلمات سرك أو مفاتيح الوصول.",
+            "إذا وصّلت تطبيقًا (مثل Gmail أو Outlook أو تقويم جوجل أو مهام جوجل أو Todoist أو Google Drive أو Sheets أو Docs أو Notion أو GitHub أو Slack أو يوتيوب أو LinkedIn أو Zoom) من الإعدادات ← التطبيقات، فإنك تسجّل الدخول في هذه الخدمة عبر Composio التي تحتفظ بصلاحية الوصول بأمان، ولا يرى زميل كلمات سرك أو مفاتيح الوصول.",
             "يستخدم زميل التطبيق المتصل فقط عندما تطلب ذلك في المحادثة. أي عملية ترسل أو تنشئ أو تغيّر أو تحذف شيئًا تنتظر ضغطك على «موافقة» في بطاقة. ما يقرؤه (مثل عناوين الإيميلات) يُستخدم للرد عليك ويظهر في تلك المحادثة، ولا نحتفظ بنسخة منفصلة.",
             "افصل أي تطبيق من الإعدادات ← التطبيقات في أي وقت، ويمكنك أيضًا إلغاء الصلاحية من إعدادات حسابك في جوجل أو غيره.",
           ],

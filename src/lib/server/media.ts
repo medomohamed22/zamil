@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Generated media storage (Supabase, 30 days) and compression.
  *
@@ -123,7 +124,7 @@ export interface StoredMedia {
 
 export async function storeMedia(input: {
   id: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "file";
   mime: string;
   bytes: Buffer;
   originalBytes: number;
@@ -199,5 +200,21 @@ export async function logRun(m: RunMetrics): Promise<void> {
     });
   } catch {
     // Metrics are best-effort.
+  }
+}
+
+/** Store a generated document for 30 days; on any failure the file stays inline only. */
+export async function storeProducedFile<T extends { name: string; mime: string; base64: string; size: number }>(
+  file: T,
+  signal?: AbortSignal,
+): Promise<T & { id?: string; url?: string; expiresAt?: string }> {
+  if (!mediaStoreEnabled()) return file;
+  try {
+    const id = `file_${randomBytes(10).toString("hex")}`;
+    const bytes = Buffer.from(file.base64, "base64");
+    const stored = await storeMedia({ id, kind: "file", mime: file.mime, bytes, originalBytes: bytes.length, signal });
+    return { ...file, id, url: stored.url, expiresAt: stored.expiresAt };
+  } catch {
+    return file;
   }
 }

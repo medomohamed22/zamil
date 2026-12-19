@@ -12,6 +12,7 @@ import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
 import type { Rewrite } from "@/lib/agent/request";
 import { SettingsView } from "@/components/SettingsView";
+import { LibraryView } from "@/components/LibraryView";
 import { Icon } from "@/components/icons";
 import {
   detectInitialLang,
@@ -221,6 +222,10 @@ export default function ZamilApp() {
           return {
             ...rest,
             // Stored media keep their https URL; inline data/blob URLs live in IndexedDB.
+            // Generated files: keep the stored (30-day) copy, drop the inline bytes.
+            ...(_f?.some((f) => f.url)
+              ? { files: _f.filter((f) => f.url).map((f) => ({ ...f, base64: "" })) }
+              : {}),
             ...(rest.images ? { images: rest.images.map((i) => (i.url.startsWith("https://") ? i : { ...i, url: "" })) } : {}),
             ...(rest.videos
               ? { videos: rest.videos.map(({ url, ...v }) => (url?.startsWith("https://") ? { ...v, url } : v)) }
@@ -847,7 +852,7 @@ export default function ZamilApp() {
   const needsKey = !ai.key && serverKey === false;
   const userName = memoryOn ? nameFromMemories(memories) : undefined;
   const headerTitle =
-    view === "settings" ? t(lang, "settings") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
@@ -866,6 +871,7 @@ export default function ZamilApp() {
         onRenameChat={renameChat}
         onTogglePin={togglePin}
         onGo={go}
+        sections={{ library: true }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-1 bg-white px-2 dark:bg-black sm:px-3">
@@ -943,6 +949,10 @@ export default function ZamilApp() {
               userName={userName}
               onOpenSettings={() => go("settings")}
             />
+          ) : view === "library" ? (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <LibraryView lang={lang} chats={chats} onOpenChat={selectChat} />
+            </div>
           ) : (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
               <SettingsView

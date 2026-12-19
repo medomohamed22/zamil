@@ -6,6 +6,7 @@ export type IconName =
   | "tasks"
   | "settings"
   | "plus"
+  | "minus"
   | "send"
   | "check"
   | "edit"
@@ -89,6 +90,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   send: <path d="M21 3 10.5 13.5M21 3l-7 18-3.5-7.5L3 10l18-7Z" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,
   edit: (

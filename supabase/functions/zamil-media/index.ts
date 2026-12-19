@@ -1,8 +1,8 @@
-// zamil-media: stores AI-generated images/videos for 30 days.
+// zamil-media: stores AI-generated images/videos/files for 30 days.
 // Deployed to the Supabase project "Zamil" with verify_jwt = false.
 // Auth: x-zamil-secret header, checked against Vault (zamil_media_secret).
 // Actions (POST ?action=...):
-//   upload  - raw body = file bytes; headers x-media-id, x-media-kind, x-original-bytes, content-type
+//   upload  - raw body = file bytes; headers x-media-id, x-media-kind (image|video|file), x-original-bytes, content-type
 //   cleanup - delete expired files + rows (called daily by pg_cron)
 //   selftest - upload, sign, read back and delete a tiny file (health check)
 //   log_run - insert one agent_runs metrics row (JSON body, metadata only)
@@ -20,7 +20,15 @@ const MIME_EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "video/mp4": "mp4",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "text/csv": "csv",
+  "text/plain": "txt",
+  "text/markdown": "md",
 };
+const IMAGE_MIMES = new Set(["image/webp", "image/png", "image/jpeg"]);
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -127,10 +135,12 @@ Deno.serve(async (req) => {
     const kind = req.headers.get("x-media-kind") ?? "";
     const mime = (req.headers.get("content-type") ?? "").split(";")[0].trim();
     const originalBytes = Number(req.headers.get("x-original-bytes")) || null;
-    if (!/^(img|video)_[a-z0-9]{6,40}$/.test(id)) return json({ error: "bad_id" }, 400);
-    if (kind !== "image" && kind !== "video") return json({ error: "bad_kind" }, 400);
+    if (!/^(img|video|file)_[a-z0-9]{6,40}$/.test(id)) return json({ error: "bad_id" }, 400);
+    if (kind !== "image" && kind !== "video" && kind !== "file") return json({ error: "bad_kind" }, 400);
     const ext = MIME_EXT[mime];
-    if (!ext || (kind === "video") !== (mime === "video/mp4")) return json({ error: "bad_type" }, 400);
+    const typeOk =
+      kind === "image" ? IMAGE_MIMES.has(mime) : kind === "video" ? mime === "video/mp4" : !!ext && !IMAGE_MIMES.has(mime) && mime !== "video/mp4";
+    if (!ext || !typeOk) return json({ error: "bad_type" }, 400);
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length === 0 || bytes.length > MAX_BYTES) return json({ error: "bad_size" }, 413);
 

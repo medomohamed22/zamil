@@ -6,22 +6,16 @@ import type { ChatFile, ChatMessage } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
+import { FilePreview } from "./FilePreview";
+import { fileBlob, fileExpired, saveBlob } from "@/lib/client/files";
 
 
-/** Files produced by a skill: name, size and a Download button. The bytes
- * live in memory for the session only (base64 → Blob URL on click). */
+/** Files the agent made: name, size, outline, Preview and Download. A
+ * stored copy (30 days) keeps them available after a reload. */
 export function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILang }) {
+  const [preview, setPreview] = useState<ChatFile | null>(null);
   function download(file: ChatFile) {
-    const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: file.mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    void fileBlob(file).then((blob) => blob && saveBlob(blob, file.name));
   }
 
   return (
@@ -61,15 +55,29 @@ export function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILa
               <path d="M4.5 12.5l5 5 10-11" className="animate-zamil-check-draw" />
             </svg>
           </span>
-          <button
-            type="button"
-            onClick={() => download(file)}
-            className="min-h-9 shrink-0 rounded-lg bg-black px-3.5 text-xs font-semibold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
-          >
-            {t(lang, "download")}
-          </button>
+          {fileExpired(file) ? (
+            <span className="shrink-0 text-[11px] text-neutral-500">{t(lang, "fileExpired")}</span>
+          ) : (
+            <span className="flex shrink-0 flex-col gap-1 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setPreview(file)}
+                className="min-h-9 rounded-lg border border-black/15 px-3 text-xs font-semibold transition hover:bg-neutral-100 dark:border-white/20 dark:hover:bg-neutral-900"
+              >
+                {t(lang, "preview")}
+              </button>
+              <button
+                type="button"
+                onClick={() => download(file)}
+                className="min-h-9 rounded-lg bg-black px-3.5 text-xs font-semibold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+              >
+                {t(lang, "download")}
+              </button>
+            </span>
+          )}
         </div>
       ))}
+      {preview && <FilePreview file={preview} lang={lang} onClose={() => setPreview(null)} />}
     </div>
   );
 }

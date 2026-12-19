@@ -229,3 +229,15 @@ body {
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
 }
+
+@keyframes zamil-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-zamil-fade {
+  animation: zamil-fade 0.18s ease-out both;
+}

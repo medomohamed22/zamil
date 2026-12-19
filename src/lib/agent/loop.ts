@@ -7,6 +7,7 @@
  * happens; the returned AgentReply is the same content, assembled.
  */
 
+import { storeProducedFile } from "@/lib/server/media";
 import { streamChat, type MetaAuth, type WireMessage, type WireTool, type Usage } from "@/lib/meta/client";
 import type { ThinkingLevel } from "@/lib/agents";
 import Ajv, { type ValidateFunction } from "ajv";
@@ -340,7 +341,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     input.emit({ type: "tool", step: { ...step } });
     try {
       const result: ToolResult = await tool.run(args, ctx);
-      if (result.files) files.push(...result.files);
+      if (result.files) {
+        // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
+        result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
+        files.push(...result.files);
+      }
       if (result.images) {
         images.push(...result.images);
         for (const img of result.images) {

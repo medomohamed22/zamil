@@ -3,7 +3,26 @@
 import { useEffect, useState } from "react";
 import type { ProducedImage, ProducedVideo } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
+import { MarkupCanvas } from "./MarkupCanvas";
+import { ImageViewer } from "./Lightbox";
+
+export type ImageAction = "edit" | "reference" | "variations" | "markup";
+export type OnImageAction = (img: ProducedImage, action: ImageAction, file?: File) => void;
+
+async function shareImage(img: ProducedImage) {
+  try {
+    const blob = await (await fetch(img.url)).blob();
+    const file = new File([blob], `zamil-${img.id}.${extOf(img.mime)}`, { type: img.mime });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Zamil" });
+      return;
+    }
+  } catch {
+    // Cancelled or unsupported: fall back to download.
+  }
+  download(img);
+}
 
 interface Pending {
   id: string;
@@ -41,46 +60,70 @@ function download(img: ProducedImage) {
   void saveUrl(img.url, `zamil-${img.id}.${extOf(img.mime)}`);
 }
 
-/** Full-screen viewer; Escape or a click outside closes it. */
-function Lightbox({ img, lang, onClose }: { img: ProducedImage; lang: UILang; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(lang, "imageViewer")}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4"
-      onClick={onClose}
+/** Full-screen viewer with actions (see ImageViewer for zoom and close). */
+function Lightbox({
+  img,
+  lang,
+  onClose,
+  onAction,
+}: {
+  img: ProducedImage;
+  lang: UILang;
+  onClose: () => void;
+  onAction?: OnImageAction;
+}) {
+  const [marking, setMarking] = useState(false);
+  const act = (action: ImageAction, file?: File) => {
+    onAction?.(img, action, file);
+    onClose();
+  };
+  const btn = (icon: IconName, label: string, onClick: () => void, primary = false) => (
+    <button
+      key={label}
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition active:scale-95 ${
+        primary ? "bg-white text-black" : "bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
+      }`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- data URL from the image model */}
-      <img src={img.url} alt={img.prompt} className="max-h-[80dvh] max-w-full rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
-      <p className="mt-3 max-w-2xl text-center text-xs text-white/70" dir="auto">
-        {img.prompt}
-      </p>
-      <div className="mt-3 flex gap-2" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={() => download(img)}
-          className="flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-black"
-        >
-          <Icon name="download" className="h-4 w-4" />
-          {t(lang, "download")}
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex min-h-10 items-center gap-2 rounded-xl border border-white/30 px-4 text-sm font-semibold text-white"
-        >
-          <Icon name="close" className="h-4 w-4" />
-          {t(lang, "close")}
-        </button>
-      </div>
-    </div>
+      <Icon name={icon} className="h-4 w-4" />
+      {label}
+    </button>
   );
+  return (
+    <ImageViewer
+      src={img.url}
+      alt={img.prompt}
+      caption={img.prompt}
+      lang={lang}
+      onClose={marking ? () => setMarking(false) : onClose}
+      overlay={
+        marking ? (
+          <MarkupCanvas src={img.url} lang={lang} onCancel={() => setMarking(false)} onDone={(file) => act("markup", file)} />
+        ) : undefined
+      }
+      actions={
+        <>
+          {btn("download", t(lang, "download"), () => download(img), true)}
+          {onAction && btn("pen", t(lang, "editImage"), () => act("edit"))}
+          {onAction && btn("brush", t(lang, "markArea"), () => setMarking(true))}
+          {onAction && btn("image", t(lang, "useAsReference"), () => act("reference"))}
+          {onAction && btn("sparkle", t(lang, "variations"), () => act("variations"))}
+          {btn("share", t(lang, "share"), () => void shareImage(img))}
+        </>
+      }
+    />
+  );
+}
+
+/** Seconds counter for a pending image (typical render ≈ 15 s). */
+function Eta({ lang }: { lang: UILang }) {
+  const [left, setLeft] = useState(15);
+  useEffect(() => {
+    const id = setInterval(() => setLeft((v) => Math.max(2, v - 1)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="text-[11px] tabular-nums opacity-80">{t(lang, "imageEta").replace("{n}", String(left))}</span>;
 }
 
 /** Generated images under a reply, with shimmering placeholders while they render. */
@@ -88,12 +131,15 @@ export function ImageGallery({
   images,
   pending,
   lang,
+  onAction,
 }: {
   images: ProducedImage[];
   pending: Pending[];
   lang: UILang;
+  onAction?: OnImageAction;
 }) {
   const [open, setOpen] = useState<ProducedImage | null>(null);
+  const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
   // Stored images expire after 30 days; a failed load shows a placeholder.
   const [broken, setBroken] = useState<Set<string>>(() => new Set());
   const waiting = pending.filter((p) => !images.some((i) => i.id === p.id));
@@ -116,6 +162,7 @@ export function ImageGallery({
             <span className="text-xs font-medium" dir="auto">
               {t(lang, "creatingImage")}
             </span>
+            <Eta lang={lang} />
           </div>
         </div>
       ))}
@@ -130,7 +177,10 @@ export function ImageGallery({
                 width={img.width}
                 height={img.height}
                 onError={() => setBroken((prev) => new Set(prev).add(img.id))}
-                className="animate-zamil-rise h-auto w-full rounded-xl border border-black/10 dark:border-white/10"
+                onLoad={() => setLoaded((prev) => new Set(prev).add(img.id))}
+                className={`h-auto w-full rounded-xl border border-black/10 transition-[filter] duration-700 dark:border-white/10 ${
+                  loaded.has(img.id) ? "blur-0" : "blur-xl"
+                }`}
               />
             </button>
             <button
@@ -152,7 +202,7 @@ export function ImageGallery({
           </div>
         ),
       )}
-      {open && <Lightbox img={open} lang={lang} onClose={() => setOpen(null)} />}
+      {open && <Lightbox img={open} lang={lang} onClose={() => setOpen(null)} onAction={onAction} />}
     </div>
   );
 }

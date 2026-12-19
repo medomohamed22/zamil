@@ -19,6 +19,10 @@ export interface ProducedFile {
   size: number;
   /** Headings / slide titles / sheets, shown on the file card. */
   outline?: string[];
+  /** Stored copy (Supabase, 30 days) so the file survives a reload. */
+  id?: string;
+  url?: string;
+  expiresAt?: string;
 }
 
 /** An image produced by a tool (generated or edited). */

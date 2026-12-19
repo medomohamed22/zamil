@@ -23,6 +23,8 @@ import { TodoList, ToolSteps } from "./ToolSteps";
 import { useSpeech } from "./useSpeech";
 import { StartScreen } from "./StartScreen";
 import { SourcesBar } from "./SourcesBar";
+import type { ImageAction } from "./ImageGallery";
+import type { ProducedImage } from "@/lib/agent/types";
 import type { Rewrite } from "@/lib/agent/request";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
 import type React from "react";
@@ -191,7 +193,24 @@ export function ChatPanel({
     }
   }
 
-  async function handleFiles(list: FileList | null) {
+  /** Lightbox actions: prefill the composer so the user adds their own words. */
+  function imageAction(img: ProducedImage, action: ImageAction, file?: File) {
+    const key =
+      action === "edit" ? "promptEdit" : action === "reference" ? "promptReference" : action === "variations" ? "promptVariations" : "promptMarked";
+    setInput(t(lang, key).replace("{id}", img.id));
+    setHint(action === "variations" || action === "reference" ? "image" : null);
+    if (file) void handleFiles([file]);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+        autoGrow(el);
+      }
+    });
+  }
+
+  async function handleFiles(list: FileList | File[] | null) {
     if (!list) return;
     const picked = [...list].slice(0, Math.max(0, MAX_ATTACHMENTS - attachments.length));
     const next: Attachment[] = [];
@@ -427,7 +446,7 @@ export function ChatPanel({
                       />
                     )}
                     {((msg.images && msg.images.length > 0) || (msg.pendingImages && msg.pendingImages.length > 0)) && (
-                      <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} />
+                      <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} onAction={imageAction} />
                     )}
                     {((msg.videos && msg.videos.length > 0) || (msg.pendingVideos && msg.pendingVideos.length > 0)) && (
                       <VideoGallery videos={msg.videos ?? []} pending={msg.pendingVideos ?? []} lang={lang} />

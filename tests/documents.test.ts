@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugify } from "@/lib/skills/documents";
+import { slugify } from "@/lib/tools/documents/documents";
 
 describe("slugify", () => {
   it("keeps Arabic titles", () => {

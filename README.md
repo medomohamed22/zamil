@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Zamil (زميل)
 
-## Getting Started
+Zamil is a personal AI agent that chats in Arabic and English, calls tools on its own (web search, document creation, email drafts, images), and runs on Meta's Muse models.
 
-First, run the development server:
+- Default chat model: `muse-ember-1.1` (cheap and fast, good at tool calls).
+- Images: `muse-image-2.0`.
+- See `AGENT_PLAN.md` for the review, the roadmap and what is done.
+
+## Run locally
 
 ```bash
+npm install
+cp .env.example .env.local   # optional: a server key; users can also add their own key in Settings
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000, go to **Settings**, paste your Meta API key and pick a model. Without any key the app runs in a clearly labelled demo mode.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` | Production build |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Generate route types and run `tsc` |
 
-## Learn More
+## How it works
 
-To learn more about Next.js, take a look at the following resources:
+```
+Browser (ZamilApp / ChatPanel)
+   │  POST /api/ai/chat  { messages, apiKey?, model, thinking, webSearch, stream: true }
+   ▼
+src/app/api/ai/chat/route.ts   validate input → rate limit (server key only) → runAgent
+   ▼
+src/lib/agent/loop.ts          model streams text / tool calls → tools run in parallel → repeat (max 20 steps)
+   ├─ src/lib/meta/client.ts   every HTTP call to Meta: retries, timeouts, SSE, error codes
+   ├─ src/lib/agent/context.ts token-budget history trimming
+   ├─ src/lib/agent/prompt.ts  system prompt (cache-friendly: static first, date last)
+   └─ src/lib/tools/*          the tools the model can call
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The server streams Server-Sent Events: `delta` (text), `tool` (a step started / finished / failed), `image_pending`, `done` (the full reply) and `error` (with a code such as `invalid_key`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Adding a tool
 
-## Deploy on Vercel
+1. Create `src/lib/tools/myTool.ts` exporting a `Tool` (see `src/lib/agent/types.ts`): a `name`, a `description` that says **when** to call it, a JSON Schema for its arguments, and `run(args, ctx)`.
+2. Add it to `buildTools()` in `src/lib/tools/index.ts`.
+3. Add an icon and label in `src/components/ToolSteps.tsx`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## API keys
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+For now each user brings their own Meta API key (Settings → stored only in their browser, sent with each request, never logged). If `META_API_KEY` is set on the server it is used as a fallback and rate-limited per IP. Accounts and server-side key storage come with Supabase later.

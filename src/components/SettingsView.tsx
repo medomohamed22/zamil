@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
-import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/ai/models";
+import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { Icon } from "./icons";
 
 const DEFAULT_MODELS = [DEFAULT_CHAT_MODEL];

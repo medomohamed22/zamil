@@ -1,0 +1,67 @@
+/**
+ * Validate and normalize the chat request body (untrusted client input).
+ */
+
+import type { ChatTurn, MessageContent, MessageContentPart } from "./types";
+
+/** ~6 MB of image bytes per photo (base64 is 4/3 of the bytes). */
+export const MAX_IMAGE_DATA_URL_CHARS = 8_000_000;
+export const MAX_IMAGES_PER_MESSAGE = 5;
+export const MAX_TEXT_CHARS = 100_000;
+export const MAX_MESSAGES = 60;
+
+const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,/;
+
+export function normalizeContent(raw: unknown): MessageContent | null {
+  if (typeof raw === "string") {
+    const t = raw.trim().slice(0, MAX_TEXT_CHARS);
+    return t === "" ? null : t;
+  }
+  if (!Array.isArray(raw)) return null;
+  const parts: MessageContentPart[] = [];
+  let images = 0;
+  for (const p of raw) {
+    if (typeof p !== "object" || p === null) continue;
+    const part = p as { type?: unknown; text?: unknown; image_url?: unknown };
+    if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "") {
+      parts.push({ type: "text", text: part.text.trim().slice(0, MAX_TEXT_CHARS) });
+    } else if (part.type === "image_url" && images < MAX_IMAGES_PER_MESSAGE && part.image_url && typeof part.image_url === "object") {
+      const url = (part.image_url as { url?: unknown }).url;
+      if (typeof url === "string" && IMAGE_DATA_URL.test(url) && url.length <= MAX_IMAGE_DATA_URL_CHARS) {
+        parts.push({ type: "image_url", image_url: { url } });
+        images += 1;
+      }
+    }
+  }
+  return parts.length > 0 ? parts : null;
+}
+
+export function normalizeTurns(raw: unknown): ChatTurn[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(-MAX_MESSAGES)
+    .map((m): ChatTurn | null => {
+      if (typeof m !== "object" || m === null) return null;
+      const msg = m as { role?: unknown; content?: unknown };
+      const content = normalizeContent(msg.content);
+      if (!content) return null;
+      // Assistant turns are text only.
+      if (msg.role === "assistant") {
+        return typeof content === "string" ? { role: "assistant", content } : null;
+      }
+      return { role: "user", content };
+    })
+    .filter((m): m is ChatTurn => m !== null);
+}
+
+export function contentText(content: MessageContent): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text)
+    .join("\n");
+}
+
+export function nonEmptyString(v: unknown): string | undefined {
+  return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+}

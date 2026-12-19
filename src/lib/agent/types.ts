@@ -1,0 +1,120 @@
+/**
+ * Core agent types shared by the server loop, the tools and the client.
+ * This file has no server-only imports, so the client can import it.
+ */
+
+import type { ThinkingLevel } from "@/lib/agents";
+
+export interface Source {
+  title: string;
+  url: string;
+}
+
+/** A file produced by a tool. Bytes go to the client only, never to the model. */
+export interface ProducedFile {
+  name: string;
+  mime: string;
+  /** Base64-encoded file bytes. */
+  base64: string;
+  size: number;
+}
+
+/** An image produced by a tool (generated or edited). */
+export interface ProducedImage {
+  /** Stable id the model can refer to later (e.g. to edit this image). */
+  id: string;
+  /** data: URL or https URL the browser can show. */
+  url: string;
+  mime: string;
+  width?: number;
+  height?: number;
+  /** The prompt actually used (after the model rewrote the user's ask). */
+  prompt: string;
+}
+
+export interface EmailDraft {
+  subject: string;
+  body: string;
+  to?: string;
+}
+
+/** What a tool hands back after it runs. */
+export interface ToolResult {
+  /** Short result for the model (kept small; trimmed before sending). */
+  text: string;
+  files?: ProducedFile[];
+  images?: ProducedImage[];
+  sources?: Source[];
+  draft?: EmailDraft;
+}
+
+/** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
+export type MessageContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+export type MessageContent = string | MessageContentPart[];
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: MessageContent;
+}
+
+/** The final reply of one agent turn. */
+export interface AgentReply {
+  text: string;
+  draft?: EmailDraft;
+  sources?: Source[];
+  files?: ProducedFile[];
+  images?: ProducedImage[];
+}
+
+/** One tool call as the UI shows it (Claude-style step list). */
+export interface ToolStep {
+  id: string;
+  name: string;
+  status: "running" | "done" | "error";
+  /** Short human-readable argument preview, e.g. the search query. */
+  detail?: string;
+  /** Short result or error text. */
+  summary?: string;
+}
+
+/** Server → client stream events (SSE `data:` payloads). */
+export type AgentEvent =
+  | { type: "delta"; text: string }
+  | { type: "tool"; step: ToolStep }
+  | { type: "image_pending"; id: string; width?: number; height?: number }
+  | { type: "done"; reply: AgentReply }
+  | { type: "error"; code: AgentErrorCode; message: string };
+
+export type AgentErrorCode =
+  | "invalid_key"
+  | "model_not_found"
+  | "rate_limited"
+  | "upstream_error"
+  | "bad_request"
+  | "aborted";
+
+export interface ToolContext {
+  apiKey: string;
+  baseURL: string;
+  /** The chat model driving the loop (tools may use it, e.g. web search). */
+  model: string;
+  thinking: ThinkingLevel;
+  signal?: AbortSignal;
+  /** Images the user attached or the agent made in this chat, by id. */
+  imageRefs: Map<string, string>;
+  /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
+  emit: (event: AgentEvent) => void;
+}
+
+export interface Tool {
+  name: string;
+  /** What the model reads: WHEN to call it and with what. */
+  description: string;
+  /** JSON Schema of the arguments. */
+  parameters: Record<string, unknown>;
+  /** One-line preview of the arguments for the step list (no secrets). */
+  preview?: (args: Record<string, unknown>) => string | undefined;
+  run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
+}

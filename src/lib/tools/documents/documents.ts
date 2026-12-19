@@ -34,8 +34,8 @@ import {
 import ExcelJS from "exceljs";
 import PptxGenJS from "pptxgenjs";
 import { isArabicLine, linePieces, logicalLineWidth, wrapLines } from "./arabic";
-import { isArabicText } from "../i18n";
-import type { ProducedFile, SkillResult } from "./types";
+import { isArabicText } from "@/lib/i18n";
+import type { ProducedFile, ToolResult } from "@/lib/agent/types";
 
 /* ------------------------------------------------------------------ */
 /* Shared argument validation                                          */
@@ -157,7 +157,7 @@ function newPdfPage(doc: PDFDocument): PdfCursor {
   return { page: doc.addPage([PAGE_W, PAGE_H]), y: PAGE_H - MARGIN };
 }
 
-export async function createPdf(args: Record<string, unknown>): Promise<SkillResult> {
+export async function createPdf(args: Record<string, unknown>): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const sections = asSections(args.sections);
   const table = asTable(args.table);
@@ -341,7 +341,7 @@ function docxPara(text: string, opts: { heading?: number; bullet?: boolean } = {
   });
 }
 
-export async function createDocx(args: Record<string, unknown>): Promise<SkillResult> {
+export async function createDocx(args: Record<string, unknown>): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const sections = asSections(args.sections);
   const table = asTable(args.table);
@@ -428,7 +428,7 @@ export async function createDocx(args: Record<string, unknown>): Promise<SkillRe
 /* XLSX (exceljs)                                                      */
 /* ------------------------------------------------------------------ */
 
-export async function createXlsx(args: Record<string, unknown>): Promise<SkillResult> {
+export async function createXlsx(args: Record<string, unknown>): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const table = asTable(args.table);
   const headers = asStrArray(args.headers, MAX_COLS, 200);
@@ -508,7 +508,7 @@ export async function createXlsx(args: Record<string, unknown>): Promise<SkillRe
 /* PPTX (pptxgenjs)                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function createPptx(args: Record<string, unknown>): Promise<SkillResult> {
+export async function createPptx(args: Record<string, unknown>): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const slides = asSlides(args.slides);
   const sections = asSections(args.sections);

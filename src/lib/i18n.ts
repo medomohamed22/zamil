@@ -135,8 +135,11 @@ const EN: Dict = {
   cantReach:
     "I couldn't reach the agent service. Please check your connection and try again.",
   noReply: "I couldn't produce a reply. Please try again.",
-  rateLimited:
-    "The shared key has reached its hourly limit. Add your own Meta API key in Settings to keep chatting.",
+  errRateLimit:
+    "Too many requests right now. Wait a moment, or add your own Meta API key in Settings.",
+  working: "Working…",
+  errInvalidKey: "Your Meta API key was rejected. Check it in Settings.",
+  errModel: "The selected model isn't available for your key. Pick another one in Settings.",
   stop: "Stop",
   stopGeneration: "Stop generating",
   copy: "Copy",
@@ -255,7 +258,10 @@ const AR: Dict = {
     "تُحفظ المحادثات في هذا المتصفح فقط (localStorage). لا يمكن التراجع عن مسحها.",
   clearHistory: "مسح كل سجل المحادثات",
   cantReach: "تعذّر الوصول إلى خدمة المساعد. تحقق من اتصالك وحاول مجددًا.",
-  rateLimited: "وصل المفتاح المشترك للحد المسموح في الساعة. أضف مفتاح Meta API الخاص بك من الإعدادات لتكمل المحادثة.",
+  errRateLimit: "طلبات كثيرة الآن. انتظر قليلًا، أو أضف مفتاح Meta API الخاص بك من الإعدادات.",
+  working: "جارٍ العمل…",
+  errInvalidKey: "تم رفض مفتاح Meta API. راجعه من الإعدادات.",
+  errModel: "النموذج المختار غير متاح لمفتاحك. اختر نموذجًا آخر من الإعدادات.",
   noReply: "تعذّر إنشاء رد. حاول مجددًا.",
   stop: "إيقاف",
   stopGeneration: "إيقاف التوليد",

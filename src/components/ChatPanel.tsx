@@ -5,10 +5,10 @@ import type {
   Attachment,
   ChatFile,
   ChatMessage,
-  ChecklistStep,
 } from "@/lib/agents";
 import { greeting, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
+import { ToolSteps } from "./ToolSteps";
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -96,26 +96,6 @@ function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILang }) {
       ))}
     </div>
   );
-}
-
-export function StepIcon({ status }: { status: ChecklistStep["status"] }) {
-  if (status === "completed") {
-    return (
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-black text-white dark:bg-white dark:text-black">
-        <Icon name="check" className="h-3.5 w-3.5" />
-      </span>
-    );
-  }
-  if (status === "in-progress") {
-    return (
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-        <svg viewBox="0 0 24 24" className="animate-zamil-spin h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="12" cy="12" r="9" strokeDasharray="4 5" strokeLinecap="round" />
-        </svg>
-      </span>
-    );
-  }
-  return <span className="h-5 w-5 shrink-0 rounded-[4px] border-2 border-black/25 bg-white dark:border-white/30 dark:bg-black" />;
 }
 
 function DraftInline({
@@ -939,6 +919,9 @@ export function ChatPanel({
                   <ZAvatar />
                   <div className="min-w-0 max-w-[85%] rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3 dark:border-white/10 dark:bg-neutral-900 sm:max-w-[80%]">
                     <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">Zamil</p>
+                    {msg.steps && msg.steps.length > 0 && (
+                      <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming} />
+                    )}
                     {msg.text && (
                       <div className="mt-1">
                         <MarkdownText

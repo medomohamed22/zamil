@@ -1,5 +1,5 @@
-import { isArabicText } from "../i18n";
-import type { AgentReply } from "./meta";
+import { isArabicText } from "@/lib/i18n";
+import type { AgentReply } from "./types";
 
 const DRAFT_WORDS_EN = ["draft", "reply", "email", "write", "apolog", "client", "letter", "message to"];
 const DRAFT_WORDS_AR = ["مسودة", "رسالة", "بريد", "إيميل", "ايميل", "اعتذار", "اكتب", "صياغة"];

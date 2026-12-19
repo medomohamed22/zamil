@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type {
   Attachment,
   ChatConversation,
-  ChatFile,
   ChatMessage,
   ThinkingLevel,
 } from "@/lib/agents";
@@ -22,8 +21,8 @@ import {
   t,
   type UILang,
 } from "@/lib/i18n";
-import type { MessageContentPart, StreamEvent } from "@/lib/ai/meta";
-import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/ai/models";
+import type { AgentErrorCode, AgentEvent, AgentReply, MessageContentPart, ToolStep } from "@/lib/agent/types";
+import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 
 const CHATS_KEY = "zamil-chats";
 const AI_KEY_STORAGE = "zamil-ai-key";
@@ -118,11 +117,37 @@ function newConversation(): ChatConversation {
   return { id: uid(), title: "", messages: [], createdAt: now, updatedAt: now };
 }
 
-interface ApiReply {
-  text: string;
-  draft?: { subject: string; body: string };
-  sources?: { title: string; url: string }[];
-  files?: ChatFile[];
+type ApiReply = AgentReply;
+
+/** Fields of a finished reply as stored on the agent message. */
+function replyPatch(reply: ApiReply): Partial<ChatMessage> {
+  return {
+    text: reply.text,
+    draft: reply.draft ? { subject: reply.draft.subject, body: reply.draft.body, status: "pending" } : undefined,
+    sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
+    files: reply.files && reply.files.length > 0 ? reply.files : undefined,
+    images: reply.images && reply.images.length > 0 ? reply.images : undefined,
+    streaming: false,
+    activeTool: undefined,
+  };
+}
+
+/** Insert or update a step by id, keeping call order. */
+function upsertStep(steps: ToolStep[] | undefined, step: ToolStep): ToolStep[] {
+  const list = steps ?? [];
+  const i = list.findIndex((s) => s.id === step.id);
+  if (i === -1) return [...list, step];
+  const next = list.slice();
+  next[i] = { ...list[i], ...step };
+  return next;
+}
+
+/** User-facing i18n key for a server error code. */
+function errorKey(code: AgentErrorCode | undefined): "errInvalidKey" | "errModel" | "errRateLimit" | "cantReach" {
+  if (code === "invalid_key") return "errInvalidKey";
+  if (code === "model_not_found") return "errModel";
+  if (code === "rate_limited") return "errRateLimit";
+  return "cantReach";
 }
 
 type ApiOutMessage = {
@@ -136,8 +161,9 @@ type ApiOutMessage = {
  * their contents are NOT read yet (planned Group 2 file reading).
  */
 function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
+  // The server trims the history to a token budget; this only caps the upload.
   return msgs
-    .slice(-12)
+    .slice(-60)
     .map((m): ApiOutMessage | null => {
       if (m.role === "agent") {
         const content =
@@ -343,12 +369,8 @@ export default function ZamilApp() {
         window.clearInterval(timer);
         demoStopRef.current = null;
         updateAgentMessage(chatId, agentId, {
+          ...replyPatch(reply),
           text: done ? reply.text : words.slice(0, i).join(""),
-          draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
-          sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
-          files: reply.files && reply.files.length > 0 ? reply.files : undefined,
-          streaming: false,
-          activeTool: undefined,
         });
         resolve();
       };
@@ -361,8 +383,8 @@ export default function ZamilApp() {
     });
   }
 
-  /** Consume an SSE stream into the agent message. Throws when the stream
-   * ends without a "done" event and no text arrived (caller retries JSON). */
+  /** Consume the agent's SSE stream into the agent message. Resolves when
+   * the stream ends; throws an Error carrying the server's error code. */
   async function consumeStream(
     body: ReadableStream<Uint8Array>,
     chatId: string,
@@ -373,6 +395,25 @@ export default function ZamilApp() {
     let buf = "";
     let text = "";
     let done = false;
+    const handle = (event: AgentEvent) => {
+      if (event.type === "delta") {
+        text += event.text;
+        const snapshot = text;
+        updateAgentMessage(chatId, agentId, { text: snapshot });
+      } else if (event.type === "tool") {
+        updateAgentMessage(chatId, agentId, (m) => {
+          const steps = upsertStep(m.steps, event.step);
+          const running = steps.filter((s) => s.status === "running");
+          return { steps, activeTool: running.length > 0 ? running[running.length - 1].name : undefined };
+        });
+      } else if (event.type === "done") {
+        setMode("live");
+        updateAgentMessage(chatId, agentId, replyPatch(event.reply));
+        done = true;
+      } else if (event.type === "error") {
+        throw Object.assign(new Error(event.message), { code: event.code });
+      }
+    };
     try {
       for (;;) {
         const { done: readerDone, value } = await reader.read();
@@ -385,35 +426,13 @@ export default function ZamilApp() {
           for (const line of rawEvent.split("\n")) {
             const trimmed = line.trim();
             if (!trimmed.startsWith("data:")) continue;
-            let event: StreamEvent;
+            let event: AgentEvent;
             try {
-              event = JSON.parse(trimmed.slice(5).trim()) as StreamEvent;
+              event = JSON.parse(trimmed.slice(5).trim()) as AgentEvent;
             } catch {
               continue;
             }
-            if (event.type === "delta") {
-              text += event.text;
-              const snapshot = text;
-              updateAgentMessage(chatId, agentId, { text: snapshot });
-            } else if (event.type === "tool") {
-              updateAgentMessage(chatId, agentId, {
-                activeTool: event.phase === "start" ? event.name : undefined,
-              });
-            } else if (event.type === "done") {
-              const reply = event.reply;
-              setMode("live");
-              updateAgentMessage(chatId, agentId, {
-                text: reply.text,
-                draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
-                sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
-                files: reply.files && reply.files.length > 0 ? reply.files : undefined,
-                streaming: false,
-                activeTool: undefined,
-              });
-              done = true;
-            } else if (event.type === "error") {
-              throw new Error(event.message);
-            }
+            handle(event);
           }
         }
       }
@@ -427,10 +446,10 @@ export default function ZamilApp() {
     if (!done && text.trim() === "") {
       throw new Error("Stream ended without a reply");
     }
-    // A stream that ends mid-sentence keeps its partial text — no error.
+    // A stream cut mid-reply keeps its partial text.
   }
 
-  /** Apply a plain JSON reply (live or demo) to the agent message. */
+  /** Apply a plain JSON reply (demo mode) to the agent message. */
   async function applyJsonReply(
     chatId: string,
     agentId: string,
@@ -441,22 +460,14 @@ export default function ZamilApp() {
     if (data.mode === "demo") {
       await simulateDemoReveal(chatId, agentId, reply);
     } else {
-      updateAgentMessage(chatId, agentId, {
-        text: reply.text,
-        draft: reply.draft ? { ...reply.draft, status: "pending" } : undefined,
-        sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
-        files: reply.files && reply.files.length > 0 ? reply.files : undefined,
-        streaming: false,
-        activeTool: undefined,
-      });
+      updateAgentMessage(chatId, agentId, replyPatch(reply));
     }
   }
 
-  /** One full turn: stream the reply into a fresh agent message. On a
-   * streaming failure with no text yet, retry once over plain JSON (which
-   * itself falls back to demo mode). Stopping keeps the partial text.
-   * The key/model default to the ones saved in Settings, so regenerate
-   * and edit (which pass no override) still reach the live model. */
+  /** One full turn: stream the reply into a fresh agent message. Stopping
+   * keeps the partial text. Errors show a clear, localized message. The
+   * key/model default to the ones saved in Settings, so regenerate and
+   * edit (which pass no override) still reach the live model. */
   async function executeTurn(
     chatId: string,
     historyForApi: ApiOutMessage[],
@@ -472,6 +483,11 @@ export default function ZamilApp() {
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
+    const fail = (code?: AgentErrorCode) =>
+      updateAgentMessage(chatId, agentId, (m) => ({
+        text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
+        error: true,
+      }));
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
@@ -489,49 +505,27 @@ export default function ZamilApp() {
       const contentType = res.headers.get("content-type") ?? "";
       if (res.ok && contentType.includes("text/event-stream") && res.body) {
         await consumeStream(res.body, chatId, agentId);
-      } else if (res.status === 429) {
-        // The shared server key is rate-limited; the user's own key is not.
-        updateAgentMessage(chatId, agentId, { text: t(lang, "rateLimited") });
+      } else if (res.ok) {
+        // Demo mode (no key yet) answers with plain JSON.
+        const data = (await res.json()) as { mode?: string; reply?: ApiReply };
+        await applyJsonReply(chatId, agentId, data);
       } else {
-        const data = (await res.json()) as { mode?: string; reply?: ApiReply };
-        await applyJsonReply(chatId, agentId, data);
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        fail(res.status === 429 ? "rate_limited" : (data.error as AgentErrorCode | undefined));
       }
-    } catch {
-      if (controller.signal.aborted) {
-        // Stopped by the user — keep whatever text arrived so far.
-        return;
-      }
-      // One plain-JSON retry (the JSON path falls back to demo on failure).
-      try {
-        const res = await fetch("/api/ai/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messages: historyForApi,
-            ...(apiKey ? { apiKey } : {}),
-            ...(model ? { model } : {}),
-            thinking,
-            webSearch,
-            stream: false,
-          }),
-          signal: controller.signal,
-        });
-        const data = (await res.json()) as { mode?: string; reply?: ApiReply };
-        await applyJsonReply(chatId, agentId, data);
-      } catch {
-        updateChatMessages(chatId, (msgs) =>
-          msgs.map((m) =>
-            m.id === agentId
-              ? { ...m, text: m.text && m.text.trim() !== "" ? m.text : t(lang, "cantReach") }
-              : m,
-          ),
-        );
-      }
+    } catch (err) {
+      // Stopped by the user: keep whatever arrived so far.
+      if (!controller.signal.aborted) fail((err as { code?: AgentErrorCode }).code);
     } finally {
       abortRef.current = null;
       demoStopRef.current = null;
       setSending(false);
-      updateAgentMessage(chatId, agentId, { streaming: false, activeTool: undefined });
+      updateAgentMessage(chatId, agentId, (m) => ({
+        streaming: false,
+        activeTool: undefined,
+        // A step still "running" when the turn ended did not finish.
+        steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "error" as const } : s)),
+      }));
     }
   }
 

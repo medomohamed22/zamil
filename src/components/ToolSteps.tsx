@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+import type { ToolStep } from "@/lib/agent/types";
+import { t, type UILang } from "@/lib/i18n";
+import { Icon, type IconName } from "./icons";
+
+/** Icon + label per tool. Unknown tools fall back to a generic label. */
+const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
+  web_search: { icon: "globe", en: "Searched the web", ar: "بحث في الويب" },
+  web_fetch: { icon: "link", en: "Read a web page", ar: "قراءة صفحة ويب" },
+  read_file: { icon: "file", en: "Read a file", ar: "قراءة ملف" },
+  create_pdf: { icon: "file", en: "Created a PDF", ar: "إنشاء ملف PDF" },
+  create_docx: { icon: "file", en: "Created a Word document", ar: "إنشاء مستند Word" },
+  create_xlsx: { icon: "file", en: "Created a spreadsheet", ar: "إنشاء جدول Excel" },
+  create_pptx: { icon: "file", en: "Created a presentation", ar: "إنشاء عرض PowerPoint" },
+  draft_email: { icon: "mail", en: "Drafted a message", ar: "كتابة مسودة" },
+  generate_image: { icon: "image", en: "Generated an image", ar: "توليد صورة" },
+  edit_image: { icon: "image", en: "Edited an image", ar: "تعديل صورة" },
+  generate_video: { icon: "video", en: "Generated a video", ar: "توليد فيديو" },
+  load_skill: { icon: "book", en: "Loaded a skill", ar: "تحميل مهارة" },
+  todo_write: { icon: "list", en: "Updated the plan", ar: "تحديث خطة العمل" },
+  calculate: { icon: "code", en: "Calculated", ar: "عملية حسابية" },
+};
+
+export function toolLabel(name: string, lang: UILang): { icon: IconName; label: string } {
+  const meta = TOOL_META[name];
+  if (!meta) return { icon: "sparkle", label: name };
+  return { icon: meta.icon, label: lang === "ar" ? meta.ar : meta.en };
+}
+
+function StatusIcon({ status }: { status: ToolStep["status"] }) {
+  if (status === "running") {
+    return (
+      <svg viewBox="0 0 24 24" className="animate-zamil-spin h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" strokeDasharray="4 5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (status === "error") return <Icon name="alert" className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />;
+  return <Icon name="check" className="h-3.5 w-3.5 shrink-0" />;
+}
+
+/**
+ * The list of tool calls behind a reply. Collapsed to one summary line
+ * once the turn is done; open while tools are running.
+ */
+export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILang; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (steps.length === 0) return null;
+  const running = steps.some((s) => s.status === "running");
+  const expanded = open || (live && running);
+  const summary =
+    lang === "ar"
+      ? `استخدم ${steps.length === 1 ? "أداة واحدة" : steps.length === 2 ? "أداتين" : `${steps.length} أدوات`}`
+      : `Used ${steps.length} tool${steps.length === 1 ? "" : "s"}`;
+
+  return (
+    <div className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-300">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={expanded}
+        className="flex min-h-7 items-center gap-1.5 rounded-md font-semibold transition hover:text-black dark:hover:text-white"
+      >
+        {running ? <StatusIcon status="running" /> : <Icon name="sparkle" className="h-3.5 w-3.5" />}
+        <span dir="auto">{running ? t(lang, "working") : summary}</span>
+        <Icon name="chevron-down" className={`h-3.5 w-3.5 transition ${expanded ? "rotate-180" : ""}`} />
+      </button>
+      {expanded && (
+        <ol className="mt-1 space-y-1 border-s-2 border-black/10 ps-3 dark:border-white/15">
+          {steps.map((step) => {
+            const { icon, label } = toolLabel(step.name, lang);
+            return (
+              <li key={step.id} className="flex items-start gap-1.5">
+                <StatusIcon status={step.status} />
+                <Icon name={icon} className="mt-px h-3.5 w-3.5 shrink-0 opacity-70" />
+                <span className="min-w-0" dir="auto">
+                  <span className="font-medium">{label}</span>
+                  {step.detail && <span className="text-neutral-500 dark:text-neutral-400"> · {step.detail}</span>}
+                  {step.status === "error" && step.summary && (
+                    <span className="block text-red-600 dark:text-red-400">{step.summary}</span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}

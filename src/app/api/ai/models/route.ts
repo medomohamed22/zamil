@@ -1,35 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { listModels } from "@/lib/ai/meta";
-
-interface ModelsBody {
-  apiKey?: string;
-}
+import { listChatModels, MetaApiError } from "@/lib/meta/client";
 
 /**
- * POST /api/ai/models — list the models available to a user-supplied key.
+ * POST /api/ai/models — list the chat models available to a user's key.
  * Body: { apiKey }. The key is never logged and never echoed back.
- * 400 when the key is missing, 401 for an invalid key, 502 when Meta is
- * unreachable or returns an unexpected error.
+ * 400 when the key is missing, 401 for an invalid key, 502 otherwise.
  */
 export async function POST(req: NextRequest) {
-  let body: ModelsBody;
+  let apiKey = "";
   try {
-    body = (await req.json()) as ModelsBody;
+    const body = (await req.json()) as { apiKey?: unknown };
+    apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
-
-  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
   if (!apiKey) {
     return NextResponse.json({ error: "An API key is required" }, { status: 400 });
   }
-
   try {
-    const models = await listModels(apiKey);
+    const models = await listChatModels({ apiKey }, req.signal);
     return NextResponse.json({ models });
   } catch (error) {
-    const status = (error as { status?: number })?.status;
-    if (status === 401 || status === 403) {
+    if (error instanceof MetaApiError && error.code === "invalid_key") {
       return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
     }
     return NextResponse.json({ error: "Could not reach Meta's API" }, { status: 502 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CHAT_MODEL, isChatModel, resolveChatModel } from "@/lib/ai/models";
+import { DEFAULT_CHAT_MODEL, isChatModel, resolveChatModel } from "@/lib/meta/models";
 
 describe("resolveChatModel", () => {
   it("defaults to muse-ember-1.1", () => {

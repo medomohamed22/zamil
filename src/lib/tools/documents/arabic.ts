@@ -19,7 +19,7 @@
  */
 
 import reshaper from "arabic-persian-reshaper";
-import { isArabicText } from "../i18n";
+import { isArabicText } from "@/lib/i18n";
 
 const { ArabicShaper } = reshaper;
 

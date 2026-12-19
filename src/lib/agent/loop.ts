@@ -9,6 +9,8 @@
 
 import { streamChat, type MetaAuth, type WireMessage, type WireTool, type Usage } from "@/lib/meta/client";
 import type { ThinkingLevel } from "@/lib/agents";
+import Ajv, { type ValidateFunction } from "ajv";
+import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import type {
   AgentEvent,
@@ -44,6 +46,12 @@ export interface RunAgentInput {
   serverKey?: boolean;
   memories?: MemoryItem[];
   clientId?: string;
+  /** Tool groups the model can switch on with load_tools (keeps the default tool list small). */
+  toolGroups?: ToolGroup[];
+  /** Groups to switch on from the start (cheap keyword router). */
+  preloadGroups?: string[];
+  /** Model to retry with when the main model fails twice in a row. */
+  fallbackModel?: string;
   /** Test seam: replaces the streaming call. */
   chat?: typeof streamChat;
 }
@@ -55,6 +63,41 @@ const ONCE_PER_STEP = new Set(["generate_video"]);
 /** Total characters of tool results fed back in one turn before results are cut short. */
 const TURN_RESULT_BUDGET = 120_000;
 const TIGHT_RESULT_CHARS = 2_000;
+
+export interface ToolGroup {
+  name: string;
+  description: string;
+  tools: Tool[];
+}
+
+/* Argument validation (JSON Schema) — bad arguments go back to the model
+ * as a precise error instead of crashing inside the tool. */
+const ajv = new Ajv({ allErrors: true, strict: false, coerceTypes: true, useDefaults: true });
+const validators = new WeakMap<Tool, ValidateFunction>();
+function validatorFor(tool: Tool): ValidateFunction | null {
+  let v = validators.get(tool);
+  if (!v) {
+    try {
+      v = ajv.compile(tool.parameters);
+    } catch {
+      return null;
+    }
+    validators.set(tool, v);
+  }
+  return v;
+}
+
+export function validateArgs(tool: Tool, args: Record<string, unknown>): string | null {
+  const v = validatorFor(tool);
+  if (!v || v(args)) return null;
+  return (v.errors ?? [])
+    .slice(0, 5)
+    .map((e) => `${e.instancePath || "(root)"} ${e.message}${e.params && "allowedValues" in e.params ? ` (${(e.params.allowedValues as unknown[]).join(", ")})` : ""}`)
+    .join("; ");
+}
+
+/** Older tool results are trimmed once they are 2+ steps old (observation masking). */
+const MASK_AFTER_CHARS = 1_500;
 
 export interface RunAgentResult {
   reply: AgentReply;
@@ -89,6 +132,21 @@ export function numberSources(all: Source[], incoming: Source[] = []): { n: numb
   });
 }
 
+/** Drop paragraphs the model repeated word for word across steps. */
+export function dedupeParagraphs(text: string): string {
+  const seen = new Set<string>();
+  return text
+    .split(/\n{2,}/)
+    .filter((p) => {
+      const key = p.replace(/\s+/g, " ").trim();
+      if (!key || key.length < 12) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join("\n\n");
+}
+
 function clip(s: string | undefined, n = 120): string | undefined {
   if (!s) return undefined;
   const one = s.replace(/\s+/g, " ").trim();
@@ -98,8 +156,42 @@ function clip(s: string | undefined, n = 120): string | undefined {
 export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const chat = input.chat ?? streamChat;
   const maxSteps = input.maxSteps ?? 20;
-  const wireTools = toWireTools(input.tools);
-  const byName = new Map(input.tools.map((t) => [t.name, t]));
+  const groups = input.toolGroups ?? [];
+  const active: Tool[] = [...input.tools];
+  const activeGroups = new Set<string>();
+  const activate = (name: string): boolean => {
+    const g = groups.find((x) => x.name === name);
+    if (!g || activeGroups.has(name)) return false;
+    activeGroups.add(name);
+    for (const t of g.tools) if (!active.some((a) => a.name === t.name)) active.push(t);
+    return true;
+  };
+  if (groups.length) {
+    const loadTools: Tool = {
+      name: "load_tools",
+      description:
+        "Switch on an extra group of tools for this conversation. Groups: " +
+        groups.map((g) => `${g.name} — ${g.description}`).join(" | "),
+      parameters: {
+        type: "object",
+        properties: { group: { type: "string", enum: groups.map((g) => g.name) } },
+        required: ["group"],
+        additionalProperties: false,
+      },
+      preview: (a) => String(a.group ?? ""),
+      async run(a) {
+        const name = String(a.group);
+        const g = groups.find((x) => x.name === name);
+        if (!g) throw new Error(`No tool group "${name}".`);
+        activate(name);
+        return { text: `Loaded: ${g.tools.map((t) => t.name).join(", ")}. You can call them now.` };
+      },
+    };
+    active.push(loadTools);
+  }
+  for (const g of input.preloadGroups ?? []) activate(g);
+  const byName = () => new Map(active.map((t) => [t.name, t]));
+  const callsPerTool = new Map<string, number>();
 
   const messages: WireMessage[] = [
     { role: "system", content: input.systemPrompt },
@@ -117,6 +209,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let todos: TodoItem[] | undefined;
   const videos: ProducedVideo[] = [];
   let text = "";
+  const usedAsIngredient = new Set<string>();
+  const viewed = new Set<string>();
+  /** Tool that made each image of this turn, in order. */
+  const madeBy = new Map<string, string>();
   const usage = { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
   const ctx: ToolContext = {
@@ -130,34 +226,68 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     clientId: input.clientId ?? "anonymous",
     memories: input.memories ?? [],
     emit: input.emit,
+    noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
   };
 
-  /** Stream one model call; separate it from earlier step text with a blank line. */
+  /** Stream one model call; separate it from earlier step text with a blank line.
+   * If the main model fails twice (not for auth/rate limits), retry once on
+   * the fallback model. */
+  let model = input.model;
+  let failures = 0;
   const callModel = async (withTools: boolean) => {
-    let first = true;
-    const result = await chat(input.auth, {
-      model: input.model,
-      messages,
-      tools: withTools ? wireTools : undefined,
-      reasoningEffort: input.thinking,
-      signal: input.signal,
-      onDelta: (d) => {
-        if (first && text.trim() !== "") {
-          text += "\n\n";
-          input.emit({ type: "delta", text: "\n\n" });
+    for (;;) {
+      let first = true;
+      let streamed = false;
+      try {
+        const result = await chat(input.auth, {
+          model,
+          messages,
+          tools: withTools ? toWireTools(active) : undefined,
+          reasoningEffort: input.thinking,
+          signal: input.signal,
+          onDelta: (d) => {
+            streamed = true;
+            if (first && text.trim() !== "") {
+              text += "\n\n";
+              input.emit({ type: "delta", text: "\n\n" });
+            }
+            first = false;
+            text += d;
+            input.emit({ type: "delta", text: d });
+          },
+        });
+        addUsage(usage, result.usage);
+        failures = 0;
+        return result;
+      } catch (err) {
+        if (input.signal?.aborted || streamed) throw err;
+        const code = err instanceof MetaApiError ? err.code : "upstream_error";
+        if (code === "invalid_key" || code === "rate_limited") throw err;
+        failures += 1;
+        if (failures >= 2 && input.fallbackModel && model !== input.fallbackModel) {
+          model = input.fallbackModel;
+          failures = 0;
+          continue;
         }
-        first = false;
-        text += d;
-        input.emit({ type: "delta", text: d });
-      },
-    });
-    addUsage(usage, result.usage);
-    return result;
+        if (failures >= 2 || (code === "model_not_found" && !input.fallbackModel)) throw err;
+      }
+    }
+  };
+
+  /** Trim big tool results from older steps (they were already used). */
+  const maskOldResults = (keepFrom: number) => {
+    for (let i = 1; i < keepFrom; i++) {
+      const m = messages[i];
+      if (m.role === "tool" && m.content.length > MASK_AFTER_CHARS && !m.content.endsWith("[older result trimmed]\"}")) {
+        m.content = JSON.stringify({ ok: true, result: `${m.content.slice(0, MASK_AFTER_CHARS)}… [older result trimmed]` });
+      }
+    }
   };
 
   let resultChars = 0;
+  const pendingViews: string[] = [];
   const runOne = async (call: { id: string; function: { name: string; arguments: string } }): Promise<string> => {
-    const tool = byName.get(call.function.name);
+    const tool = byName().get(call.function.name);
     const step: ToolStep = { id: call.id, name: call.function.name, status: "running" };
     if (!tool) {
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Unknown tool" } });
@@ -171,6 +301,19 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Invalid arguments" } });
       return JSON.stringify({ ok: false, error: "Arguments were not valid JSON. Call the tool again with valid JSON." });
     }
+    const used = (callsPerTool.get(tool.name) ?? 0) + 1;
+    callsPerTool.set(tool.name, used);
+    if (tool.maxCallsPerTurn && used > tool.maxCallsPerTurn) {
+      return JSON.stringify({
+        ok: false,
+        error: `${tool.name} can be used ${tool.maxCallsPerTurn} time(s) per message to save cost. Answer with what you already have.`,
+      });
+    }
+    const invalid = validateArgs(tool, args);
+    if (invalid) {
+      input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(`Invalid arguments: ${invalid}`) } });
+      return JSON.stringify({ ok: false, error: `Invalid arguments: ${invalid}. Fix them and call ${tool.name} again.` });
+    }
     step.detail = clip(tool.preview?.(args));
     input.emit({ type: "tool", step: { ...step } });
     try {
@@ -180,6 +323,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         images.push(...result.images);
         for (const img of result.images) {
           ctx.imageRefs.set(img.id, img.url);
+          madeBy.set(img.id, tool.name);
           input.emit({ type: "image", image: img });
         }
       }
@@ -193,6 +337,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         todos = result.todos;
         input.emit({ type: "todos", todos: result.todos });
       }
+      if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
       const numbered = numberSources(sources, result.sources);
       resultChars += Math.min(result.text.length, tool.maxResultChars ?? 8_000);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
@@ -216,13 +361,17 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 
   let steps = 0;
   let finished = false;
+  let lastStepStart = 0;
   while (steps < maxSteps) {
     steps += 1;
-    const turn = await callModel(wireTools.length > 0);
+    // Only results from steps before the latest one are trimmed.
+    maskOldResults(lastStepStart);
+    const turn = await callModel(active.length > 0);
     if (turn.toolCalls.length === 0) {
       finished = true;
       break;
     }
+    lastStepStart = messages.length;
     messages.push({ role: "assistant", content: turn.content || null, tool_calls: turn.toolCalls });
     const seenOnce = new Set<string>();
     const outputs = await Promise.all(
@@ -244,6 +393,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });
+    // view_image: show the requested images to the model on the next step.
+    if (pendingViews.length) {
+      messages.push({
+        role: "user",
+        content: [
+          { type: "text", text: "[Images you asked to view — check them, then continue. Do not mention this note.]" },
+          ...pendingViews.splice(0).map((url) => ({ type: "image_url" as const, image_url: { url } })),
+        ],
+      });
+    }
   }
 
   if (!finished) {
@@ -255,14 +414,24 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     await callModel(false);
   }
 
+  // Show the user the finished images only (like ChatGPT): hide pictures that
+  // were ingredients of a later image, and drafts the agent viewed and redid.
+  const derived = images.filter((i) => !["generate_image"].includes(madeBy.get(i.id) ?? ""));
+  const lastDerived = derived[derived.length - 1]?.id;
+  const visibleImages = images.filter((i) => {
+    if (usedAsIngredient.has(i.id)) return false;
+    if (viewed.has(i.id) && i.id !== lastDerived && madeBy.get(i.id) !== "generate_image") return false;
+    return true;
+  });
   const reply: AgentReply = {
-    text: text.trim(),
+    text: dedupeParagraphs(text.trim()),
     ...(sources.length ? { sources } : {}),
     ...(files.length ? { files } : {}),
-    ...(images.length ? { images } : {}),
+    ...(visibleImages.length ? { images: visibleImages } : {}),
     ...(draft ? { draft } : {}),
     ...(todos ? { todos } : {}),
     ...(videos.length ? { videos } : {}),
+    usage: { ...usage, steps, model },
   };
   return { reply, steps, usage };
 }

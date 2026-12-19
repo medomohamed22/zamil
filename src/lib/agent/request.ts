@@ -48,14 +48,15 @@ export function normalizeTurns(raw: unknown): ChatTurn[] {
     .slice(-MAX_MESSAGES)
     .map((m): ChatTurn | null => {
       if (typeof m !== "object" || m === null) return null;
-      const msg = m as { role?: unknown; content?: unknown };
+      const msg = m as { role?: unknown; content?: unknown; id?: unknown };
       const content = normalizeContent(msg.content);
       if (!content) return null;
+      const id = typeof msg.id === "string" && /^[\w-]{1,64}$/.test(msg.id) ? { id: msg.id } : {};
       // Assistant turns are text only.
       if (msg.role === "assistant") {
-        return typeof content === "string" ? { role: "assistant", content } : null;
+        return typeof content === "string" ? { role: "assistant", content, ...id } : null;
       }
-      return { role: "user", content };
+      return { role: "user", content, ...id };
     })
     .filter((m): m is ChatTurn => m !== null);
 }
@@ -135,4 +136,11 @@ export function parseMemories(raw: unknown): MemoryItem[] {
     }
   }
   return out;
+}
+
+/** Running summary of older messages, kept by the client. */
+export function parseSummary(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  return t ? t.slice(0, 4_000) : null;
 }

@@ -116,6 +116,8 @@ export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
     files: reply.files && reply.files.length > 0 ? reply.files : undefined,
     images: reply.images && reply.images.length > 0 ? reply.images : undefined,
     todos: reply.todos && reply.todos.length > 0 ? reply.todos : undefined,
+    suggestions: reply.suggestions && reply.suggestions.length > 0 ? reply.suggestions : undefined,
+    usage: reply.usage,
     streaming: false,
     activeTool: undefined,
   };
@@ -145,7 +147,28 @@ export function errorKey(
 export type ApiOutMessage = {
   role: "user" | "assistant";
   content: string | MessageContentPart[];
+  id?: string;
 };
+
+/** Drop messages already covered by the chat's summary (if it still applies). */
+export function afterSummary(history: ApiOutMessage[], summary?: { upToId: string }): ApiOutMessage[] {
+  if (!summary) return history;
+  const i = history.findIndex((m) => m.id === summary.upToId);
+  return i === -1 ? history : history.slice(i + 1);
+}
+
+/** Hide the <<suggest: …>> marker (complete or still streaming) from the visible text. */
+export function visibleText(text: string): string {
+  const MARK = "<<suggest:";
+  const full = /\s*<<suggest:[^>]*>>\s*$/.exec(text);
+  if (full) return text.slice(0, full.index);
+  const i = text.lastIndexOf("<<");
+  if (i !== -1) {
+    const tail = text.slice(i);
+    if ((MARK.startsWith(tail) || tail.startsWith(MARK)) && !tail.includes(">>")) return text.slice(0, i).trimEnd();
+  }
+  return text.endsWith("<") ? text.slice(0, -1) : text;
+}
 
 /**
  * Build the API history from stored messages. Attached images become vision
@@ -173,9 +196,11 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
         if (m.draft && m.text) content += `\n\n[Draft shown to the user — subject: ${m.draft.subject}]`;
         if (m.images && m.images.length > 0) {
-          content += `\n\n${m.images.map((i) => `[image id: ${i.id}]`).join(" ")}`;
+          content += `\n\n${m.images
+            .map((i) => `[image id: ${i.id}]${i.design ? ` [design spec of ${i.id}: ${JSON.stringify(i.design).slice(0, 3000)}]` : ""}`)
+            .join(" ")}`;
         }
-        return content.trim() === "" ? null : { role: "assistant", content };
+        return content.trim() === "" ? null : { role: "assistant", content, id: m.id };
       }
       const text = m.text ?? "";
       const images = withPhotos.includes(m.id)
@@ -197,14 +222,14 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         }
       }
       if (images.length === 0) {
-        return fullText.trim() === "" ? null : { role: "user", content: fullText };
+        return fullText.trim() === "" ? null : { role: "user", content: fullText, id: m.id };
       }
       const parts: MessageContentPart[] = [];
       if (fullText.trim() !== "") parts.push({ type: "text", text: fullText });
       for (const img of images) {
         parts.push({ type: "image_url", image_url: { url: img.dataUrl as string }, ref: img.id });
       }
-      return { role: "user", content: parts };
+      return { role: "user", content: parts, id: m.id };
     })
     .filter((m): m is ApiOutMessage => m !== null);
 }

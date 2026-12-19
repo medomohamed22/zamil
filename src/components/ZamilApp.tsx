@@ -34,6 +34,8 @@ import {
   MEMORY_STORAGE,
   messagesForApi,
   newConversation,
+  afterSummary,
+  visibleText,
   readAiSettings,
   readChats,
   readMemories,
@@ -379,7 +381,7 @@ export default function ZamilApp() {
     const handle = (event: AgentEvent) => {
       if (event.type === "delta") {
         text += event.text;
-        const snapshot = text;
+        const snapshot = visibleText(text);
         updateAgentMessage(chatId, agentId, { text: snapshot });
       } else if (event.type === "tool") {
         updateAgentMessage(chatId, agentId, (m) => {
@@ -439,6 +441,10 @@ export default function ZamilApp() {
           // Videos arrive by their own event and download separately: keep those.
           return { ...patch, videos: m.videos ?? patch.videos };
         });
+        const summary = event.reply.summary;
+        if (summary) {
+          setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, summary } : c)));
+        }
         done = true;
       } else if (event.type === "error") {
         throw Object.assign(new Error(event.message), { code: event.code });
@@ -513,6 +519,7 @@ export default function ZamilApp() {
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
+    const chatSummary = chats.find((c) => c.id === chatId)?.summary;
     const fail = (code?: AgentErrorCode) =>
       updateAgentMessage(chatId, agentId, (m) => ({
         text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
@@ -524,7 +531,8 @@ export default function ZamilApp() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: historyForApi,
+          messages: afterSummary(historyForApi, chatSummary),
+          ...(chatSummary ? { summary: chatSummary.text } : {}),
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),

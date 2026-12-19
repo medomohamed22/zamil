@@ -55,6 +55,10 @@ export interface ChatMessage {
   steps?: ToolStep[];
   /** Images generated or edited for this reply (url is "" until loaded from IndexedDB). */
   images?: ProducedImage[];
+  /** Follow-up suggestions shown as buttons under the reply. */
+  suggestions?: string[];
+  /** Token usage of this reply. */
+  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
   /** Videos made for this reply (url is a browser object URL once downloaded). */
@@ -91,6 +95,8 @@ export interface ChatConversation {
   id: string;
   title: string;
   messages: ChatMessage[];
+  /** Server-made summary of the oldest messages (up to and including upToId). */
+  summary?: { text: string; upToId: string };
   createdAt: number;
   updatedAt: number;
 }

@@ -4,7 +4,7 @@ import { extractHtml, extractPdf, tidy } from "@/lib/extract";
 import { safeFetch } from "@/lib/server/safeUrl";
 import type { Tool } from "@/lib/agent/types";
 
-const MAX_CHARS = 20_000;
+const MAX_CHARS = 12_000;
 
 export const webFetchTool: Tool = {
   name: "web_fetch",
@@ -18,7 +18,8 @@ export const webFetchTool: Tool = {
     required: ["url"],
     additionalProperties: false,
   },
-  maxResultChars: 21_000,
+  maxResultChars: 12_000,
+  maxCallsPerTurn: 3,
   preview: (args) => (typeof args.url === "string" ? args.url : undefined),
   async run(args, ctx) {
     const raw = typeof args.url === "string" ? args.url.trim() : "";

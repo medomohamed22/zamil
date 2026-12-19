@@ -66,3 +66,18 @@ describe("document budget", () => {
     expect(last).toContain("[document truncated]");
   });
 });
+
+describe("visibleText and summaries", () => {
+  it("hides the suggestion marker while streaming and when complete", async () => {
+    const { visibleText, afterSummary } = await import("@/lib/client/chatState");
+    expect(visibleText("Hello")).toBe("Hello");
+    expect(visibleText("Hello\n<")).toBe("Hello\n");
+    expect(visibleText("Hello\n<<sug")).toBe("Hello");
+    expect(visibleText("Hello\n<<suggest: a | b")).toBe("Hello");
+    expect(visibleText("Hello\n<<suggest: a | b>>")).toBe("Hello");
+    expect(visibleText("a << b")).toBe("a << b");
+    const h = [{ role: "user" as const, content: "1", id: "a" }, { role: "assistant" as const, content: "2", id: "b" }, { role: "user" as const, content: "3", id: "c" }];
+    expect(afterSummary(h, { upToId: "b" }).map((m) => m.id)).toEqual(["c"]);
+    expect(afterSummary(h, { upToId: "zz" })).toHaveLength(3);
+  });
+});

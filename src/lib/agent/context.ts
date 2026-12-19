@@ -71,3 +71,16 @@ export function truncateForModel(text: string, maxChars = 8_000): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}\n…[truncated ${text.length - maxChars} characters]`;
 }
+
+/** Plain text of turns for summarising (images become a marker). */
+export function turnsAsText(turns: ChatTurn[], maxChars = 24_000): string {
+  const lines = turns.map((t) => {
+    const body =
+      typeof t.content === "string"
+        ? t.content
+        : t.content.map((p) => (p.type === "text" ? p.text : "[image]")).join("\n");
+    return `${t.role === "user" ? "User" : "Assistant"}: ${body.replace(/<document[\s\S]*?<\/document>/g, "[document]")}`;
+  });
+  const text = lines.join("\n\n");
+  return text.length > maxChars ? text.slice(text.length - maxChars) : text;
+}

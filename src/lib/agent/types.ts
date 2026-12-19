@@ -30,6 +30,8 @@ export interface ProducedImage {
   height?: number;
   /** The prompt actually used (after the model rewrote the user's ask). */
   prompt: string;
+  /** Layered design spec when the image was made by design_compose (editable later). */
+  design?: unknown;
 }
 
 /** A video made by a tool. Bytes are fetched by the client from /api/media/video. */
@@ -73,6 +75,8 @@ export interface ToolResult {
   todos?: TodoItem[];
   videos?: ProducedVideo[];
   memory?: MemoryChange;
+  /** Images (data URLs) the model asked to look at; shown to it on the next step. */
+  viewImages?: string[];
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -85,6 +89,8 @@ export type MessageContent = string | MessageContentPart[];
 export interface ChatTurn {
   role: "user" | "assistant";
   content: MessageContent;
+  /** Client message id (used to tell the client which messages a summary covers). */
+  id?: string;
 }
 
 /** The final reply of one agent turn. */
@@ -96,6 +102,12 @@ export interface AgentReply {
   images?: ProducedImage[];
   todos?: TodoItem[];
   videos?: ProducedVideo[];
+  /** Follow-up suggestions shown as buttons under the reply. */
+  suggestions?: string[];
+  /** Token usage of the turn (shown as a small cost line). */
+  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
+  /** Summary of older turns the client should keep and send next time. */
+  summary?: { text: string; upToId: string };
 }
 
 /** One tool call as the UI shows it (Claude-style step list). */
@@ -146,6 +158,8 @@ export interface ToolContext {
   clientId: string;
   /** What the agent remembers about the user (sent by the client). */
   memories: MemoryItem[];
+  /** Record that an image was used as an ingredient of a new one (or only viewed). */
+  noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
 }
@@ -156,6 +170,8 @@ export interface Tool {
   description: string;
   /** JSON Schema of the arguments. */
   parameters: Record<string, unknown>;
+  /** Max calls of this tool in one user turn (cost control), e.g. 1 for web_search. */
+  maxCallsPerTurn?: number;
   /** Max characters of the result text sent back to the model (default 8000). */
   maxResultChars?: number;
   /** One-line preview of the arguments for the step list (no secrets). */

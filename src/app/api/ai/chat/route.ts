@@ -11,12 +11,14 @@ import {
   normalizeTurns,
   parseImageRefs,
   parseMemories,
+  parseSummary,
 } from "@/lib/agent/request";
+import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { buildTools } from "@/lib/tools";
+import { buildToolGroups, buildTools, routeGroups } from "@/lib/tools";
 import { loadSkills } from "@/lib/skills/loader";
 import { isArabicText } from "@/lib/i18n";
 
@@ -27,6 +29,8 @@ export const maxDuration = 300;
 const SERVER_KEY_LIMIT = 30;
 const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
+/** Retry model when the main one fails twice in a turn. */
+const FALLBACK_MODEL = "muse-spark-1.3";
 const HISTORY_BUDGET = 48_000;
 
 function errorInfo(err: unknown): { code: AgentErrorCode; message: string } {
@@ -118,13 +122,32 @@ export async function POST(req: NextRequest) {
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
   const tools = buildTools({ webSearch, memory: memoryOn });
+  const toolGroups = buildToolGroups();
   const imageRefs = parseImageRefs(body.imageRefs);
-  const turns = fitToBudget(labelUploads(allTurns, imageRefs), { budget: HISTORY_BUDGET });
+  const labeled = labelUploads(allTurns, imageRefs);
+  const prevSummary = parseSummary(body.summary);
+  const kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
+  const dropped = labeled.slice(0, labeled.length - kept.length);
   const started = Date.now();
 
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
+    const auth = { apiKey, baseURL: baseUrlFromEnv() };
+    // Compaction: summarise messages that no longer fit, once; the client
+    // keeps the summary and stops sending those messages.
+    let summary = prevSummary;
+    let newSummary: { text: string; upToId: string } | undefined;
+    const lastDropped = dropped[dropped.length - 1];
+    if (dropped.length > 0 && lastDropped?.id) {
+      try {
+        summary = await summarizeTurns(auth, model, prevSummary, dropped, req.signal);
+        newSummary = { text: summary, upToId: lastDropped.id };
+      } catch {
+        // Keep going without a new summary (older messages are just dropped).
+      }
+    }
+    const turns = summary ? [...summaryTurns(summary), ...kept] : kept;
     const result = await runAgent({
-      auth: { apiKey, baseURL: baseUrlFromEnv() },
+      auth,
       model,
       thinking,
       systemPrompt: buildSystemPrompt(tools, loadSkills(), new Date(), memories),
@@ -136,6 +159,9 @@ export async function POST(req: NextRequest) {
       serverKey: !userKey,
       clientId,
       memories,
+      toolGroups,
+      preloadGroups: routeGroups(lastText, imageRefs.size > 0),
+      fallbackModel: FALLBACK_MODEL,
     });
     // Metadata only — never the key or the user's content.
     console.info(
@@ -151,6 +177,14 @@ export async function POST(req: NextRequest) {
       }),
     );
     const reply = result.reply;
+    // Follow-up suggestions: the model ends with <<suggest: a | b>>.
+    const sug = /\n*<<suggest:\s*([^>]*)>>\s*$/.exec(reply.text);
+    if (sug) {
+      reply.text = reply.text.slice(0, sug.index).trimEnd();
+      const items = sug[1].split("|").map((x) => x.trim()).filter((x) => x && x.length <= 60).slice(0, 3);
+      if (items.length) reply.suggestions = items;
+    }
+    if (newSummary) reply.summary = newSummary;
     if (!reply.text) {
       const ar = isArabicText(lastText);
       reply.text = reply.files?.length || reply.images?.length || reply.draft

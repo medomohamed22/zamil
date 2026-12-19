@@ -57,6 +57,7 @@ export const generateVideoTool: Tool = {
     additionalProperties: false,
   },
   preview: (args) => (typeof args.prompt === "string" ? args.prompt : undefined),
+  maxCallsPerTurn: 1,
   async run(args, ctx) {
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (!prompt) throw new Error("A prompt is required.");

@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   // Skills are read from disk at runtime by the chat route.
   outputFileTracingIncludes: {
     // Skills are read at runtime; ffmpeg compresses generated videos.
-    "/api/ai/chat": ["./skills/**/*", "./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*", "./node_modules/ffmpeg-static/ffmpeg"],
   },
   serverExternalPackages: ["sharp", "ffmpeg-static"],
   partialPrefetching: true,

@@ -71,6 +71,21 @@ interface ChatPanelProps {
   onFeedback: (messageId: string, value: "like" | "dislike") => void;
 }
 
+/** Small token line under a reply: total tokens and how much came from cache. */
+function UsageLine({ usage, lang }: { usage: NonNullable<ChatMessage["usage"]>; lang: UILang }) {
+  const total = usage.prompt + usage.completion;
+  if (total <= 0) return null;
+  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const cachedPct = usage.prompt > 0 ? Math.round((100 * usage.cached) / usage.prompt) : 0;
+  return (
+    <p className="mt-1 text-[11px] text-neutral-400 dark:text-neutral-500" dir="auto" title={usage.model}>
+      {lang === "ar"
+        ? `${k(total)} توكن · ${cachedPct}% من الكاش · ${usage.steps} ${usage.steps === 1 ? "خطوة" : "خطوات"}`
+        : `${k(total)} tokens · ${cachedPct}% cached · ${usage.steps} step${usage.steps === 1 ? "" : "s"}`}
+    </p>
+  );
+}
+
 export function ChatPanel({
   lang,
   messages,
@@ -187,6 +202,7 @@ export function ChatPanel({
   }
 
   const stillReading = attachments.some((a) => a.extract === "reading");
+  const lastAgent = [...messages].reverse().find((m) => m.role === "agent");
 
   function submit() {
     if (speech.listening) speech.stop();
@@ -420,10 +436,26 @@ export function ChatPanel({
                         onFeedback={(value) => onFeedback(msg.id, value)}
                       />
                     )}
+                    {!msg.streaming && msg.usage && <UsageLine usage={msg.usage} lang={lang} />}
                   </div>
                 </li>
               );
             })}
+            {lastAgent && !lastAgent.streaming && !sending && lastAgent.suggestions && lastAgent.suggestions.length > 0 && (
+              <li className="flex flex-wrap gap-2 ps-11" aria-label={t(lang, "suggestions")}>
+                {lastAgent.suggestions.map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    dir="auto"
+                    onClick={() => onSend(sug, { apiKey: aiKey || undefined, model: aiModel || undefined })}
+                    className="min-h-9 rounded-full border border-black/15 bg-white px-3.5 text-sm font-medium transition hover:bg-neutral-100 dark:border-white/20 dark:bg-black dark:hover:bg-neutral-900"
+                  >
+                    {sug}
+                  </button>
+                ))}
+              </li>
+            )}
           </ul>
         )}
       </div>

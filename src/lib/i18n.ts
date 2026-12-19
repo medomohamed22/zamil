@@ -138,6 +138,7 @@ const EN: Dict = {
   errRateLimit:
     "Too many requests right now. Wait a moment, or add your own Meta API key in Settings.",
   working: "Working…",
+  suggestions: "Suggestions",
   errTooLarge: "This chat is too large to send. Start a new chat, or remove some attachments.",
   memorySection: "Memory",
   memoryNote: "Zamil remembers useful facts you share (name, work, preferences) to help in future chats. Stored only in this browser for now.",
@@ -280,6 +281,7 @@ const AR: Dict = {
   cantReach: "تعذّر الوصول إلى خدمة المساعد. تحقق من اتصالك وحاول مجددًا.",
   errRateLimit: "طلبات كثيرة الآن. انتظر قليلًا، أو أضف مفتاح Meta API الخاص بك من الإعدادات.",
   working: "جارٍ العمل…",
+  suggestions: "اقتراحات",
   errTooLarge: "المحادثة أكبر من الحجم المسموح للإرسال. ابدأ محادثة جديدة أو احذف بعض المرفقات.",
   memorySection: "الذاكرة",
   memoryNote: "يتذكّر زميل المعلومات المفيدة التي تشاركها (الاسم، العمل، التفضيلات) ليساعدك في المحادثات القادمة. محفوظة في هذا المتصفح فقط حاليًا.",

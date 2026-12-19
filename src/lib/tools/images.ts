@@ -34,7 +34,7 @@ export function parseSize(size: string | undefined): { width: number; height: nu
   return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
 }
 
-function newImageId(): string {
+export function newImageId(): string {
   return `img_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 }
 
@@ -59,26 +59,53 @@ function promptOf(args: Record<string, unknown>): string {
  * Compress a generated image and, when Supabase is configured, store it for
  * 30 days and return its signed URL; otherwise return a (smaller) data URL.
  */
-async function finalizeImage(
+export async function finalizeImage(
   ctx: ToolContext,
   id: string,
   b64: string,
   prompt: string,
   dims: { width: number; height: number },
 ): Promise<ProducedImage> {
-  const original = Buffer.from(b64, "base64");
+  return finalizeImageBuffer(ctx, id, Buffer.from(b64, "base64"), prompt, dims);
+}
+
+/**
+ * Compress an image and, when Supabase is configured, store it for 30 days
+ * and return its signed URL; otherwise return a (smaller) data URL.
+ */
+export async function finalizeImageBuffer(
+  ctx: ToolContext,
+  id: string,
+  original: Buffer,
+  prompt: string,
+  dims: { width: number; height: number },
+  design?: unknown,
+): Promise<ProducedImage> {
   const c = await compressImage(original);
   const width = c.width ?? dims.width;
   const height = c.height ?? dims.height;
+  const extra = design ? { design } : {};
   if (mediaStoreEnabled()) {
     try {
       const stored = await storeMedia({ id, kind: "image", mime: c.mime, bytes: c.bytes, originalBytes: original.length, signal: ctx.signal });
-      return { id, url: stored.url, mime: c.mime, width, height, prompt };
+      return { id, url: stored.url, mime: c.mime, width, height, prompt, ...extra };
     } catch {
       // Storage down: fall back to inline so the user still gets the image.
     }
   }
-  return { id, url: `data:${c.mime};base64,${c.bytes.toString("base64")}`, mime: c.mime, width, height, prompt };
+  return { id, url: `data:${c.mime};base64,${c.bytes.toString("base64")}`, mime: c.mime, width, height, prompt, ...extra };
+}
+
+/** Bytes of an image the agent knows by id (upload_…, img_…). */
+export async function loadImageBuffer(ctx: ToolContext, id: string, how: "ingredient" | "viewed" = "ingredient"): Promise<Buffer> {
+  const ref = ctx.imageRefs.get(id);
+  if (ref) ctx.noteImageUse?.(id, how);
+  if (!ref) {
+    const known = [...ctx.imageRefs.keys()].join(", ") || "none";
+    throw new Error(`Unknown image id "${id}". Known ids: ${known}.`);
+  }
+  const dataUrl = await imageRefToDataUrl(ref, ctx.signal);
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
 function resultText(images: ProducedImage[], verb: string): string {
@@ -167,6 +194,7 @@ export const editImageTool: Tool = {
       }
       return url;
     });
+    for (const id of ids.slice(0, 4)) ctx.noteImageUse?.(id, "ingredient");
     const sources = await Promise.all(refs.map((r) => imageRefToDataUrl(r, ctx.signal)));
     // Without an explicit aspect ratio the model keeps the source's shape.
     const aspect = typeof args.aspect_ratio === "string" && args.aspect_ratio in ASPECTS ? aspectOf(args.aspect_ratio) : null;

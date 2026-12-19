@@ -3,28 +3,34 @@
 /**
  * Saving images and files, everywhere including Pi Browser.
  *
- * Pi Browser is an in-app browser: <a download> and blob links do nothing
- * there. So inside Pi Browser:
- *   1. A stored copy (https) opens in the phone's own browser, with the
- *      storage server told to send it as a download (Supabase `download=`).
- *   2. Otherwise the system share sheet with the file, when supported
- *      (Save to Photos / Files / any app).
- *   3. Otherwise a hint: images can be long-pressed and saved.
+ * Pi Browser is an in-app (Android WebView-style) browser: its download
+ * manager only takes http(s) addresses, so <a download> with blob:/data:
+ * links does nothing there. Inside Pi Browser:
+ *   1. In-app download: an https address that answers as an attachment
+ *      (Supabase `download=`) is loaded in a hidden frame — the browser's own
+ *      downloader saves it, without leaving Zamil. Bytes that exist only in
+ *      the page are stored first (/api/files/stash) to get such an address.
+ *   2. A notice offers "Open in browser" in case nothing was saved.
+ *   3. No address possible: the share sheet, else a long-press hint.
  * Elsewhere, the normal download.
  */
 
-import { inPiBrowser, openExternal } from "./pi";
+import { inPiBrowser, openExternal, piAuthHeader } from "./pi";
 import { saveBlob } from "./files";
 import { toast } from "./toast";
 import type { UILang } from "@/lib/i18n";
 
 const MSG = {
   en: {
+    downloading: "Downloading… check your downloads.",
+    notSaved: "Not saved? Open in browser",
     external: "Opening in your phone's browser to save it…",
     hintImage: "Press and hold the image, then choose “Save image”.",
     hintFile: "Download isn't available here — open Zamil in your phone's browser to save this file.",
   },
   ar: {
+    downloading: "بيتنزل… هتلاقيه في التنزيلات.",
+    notSaved: "ما نزلش؟ افتحه في المتصفح",
     external: "بيفتح في متصفح الموبايل عشان يتحفظ…",
     hintImage: "اضغط مطولاً على الصورة واختار «حفظ الصورة».",
     hintFile: "التحميل مش متاح هنا — افتح زميل من متصفح الموبايل عشان تحفظ الملف.",
@@ -86,12 +92,40 @@ export async function saveFromApp(opts: {
     return;
   }
 
-  if (opts.url?.startsWith("https://")) {
-    toast(m.external);
-    await openExternal(attachmentUrl(opts.url, opts.name));
+  let https = opts.url?.startsWith("https://") ? opts.url : null;
+  if (!https) {
+    const blob = await getBlob();
+    if (blob) https = await stash(blob, opts.name);
+  }
+  if (https) {
+    const href = attachmentUrl(https, opts.name);
+    downloadInPlace(href);
+    toast(m.downloading, 7000, { label: m.notSaved, run: () => void openExternal(href) });
     return;
   }
   const blob = await getBlob();
   if (blob && (await shareFile(blob, opts.name))) return;
   toast(opts.kind === "image" ? m.hintImage : m.hintFile, 5000);
+}
+
+/** Load an attachment address in a hidden frame: the browser's downloader takes it, the page stays. */
+function downloadInPlace(href: string) {
+  const frame = document.createElement("iframe");
+  frame.style.display = "none";
+  frame.src = href;
+  document.body.appendChild(frame);
+  setTimeout(() => frame.remove(), 60_000);
+}
+
+/** Store bytes that exist only in the page, to get an https address (30 days). */
+async function stash(blob: Blob, name: string): Promise<string | null> {
+  try {
+    const form = new FormData();
+    form.append("file", new File([blob], name, { type: blob.type || "application/octet-stream" }));
+    const res = await fetch("/api/files/stash", { method: "POST", body: form, headers: piAuthHeader() });
+    const d = (await res.json()) as { url?: string };
+    return d.url ?? null;
+  } catch {
+    return null;
+  }
 }

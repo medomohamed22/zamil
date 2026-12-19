@@ -19,6 +19,11 @@ export async function POST(req: NextRequest) {
   if (!limit.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
   }
+  // Refuse oversized bodies before parsing the form (self-hosted servers have no body limit).
+  const declared = Number(req.headers.get("content-length"));
+  if (!Number.isFinite(declared) || declared <= 0 || declared > MAX_BYTES + 64 * 1024) {
+    return NextResponse.json({ error: "too_large", message: "Files up to 4 MB can be read." }, { status: 413 });
+  }
   let file: File | null = null;
   try {
     const form = await req.formData();

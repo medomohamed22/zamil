@@ -6,32 +6,13 @@
  */
 
 import { lookup } from "node:dns/promises";
+import { lookup as lookupCb, type LookupAddress } from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import { isIP } from "node:net";
+import { isPrivateAddress } from "./ip";
 
-function ipv4Private(ip: string): boolean {
-  const [a, b] = ip.split(".").map(Number);
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
-
-export function isPrivateAddress(ip: string): boolean {
-  if (isIP(ip) === 4) return ipv4Private(ip);
-  const v6 = ip.toLowerCase();
-  if (v6 === "::" || v6 === "::1") return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6);
-  if (mapped) return ipv4Private(mapped[1]);
-  return v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe8") || v6.startsWith("fe9") || v6.startsWith("fea") || v6.startsWith("feb");
-}
+export { isPrivateAddress, ipv6Hextets } from "./ip";
 
 export async function assertPublicUrl(raw: string): Promise<URL> {
   let url: URL;
@@ -54,10 +35,84 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
+/**
+ * DNS lookup used at CONNECT time: every resolved address is re-checked,
+ * so an answer that changes between the URL check and the connection
+ * (DNS rebinding) cannot reach a private address.
+ */
+export function pinnedLookup(
+  hostname: string,
+  options: { all?: boolean; family?: number },
+  callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void,
+): void {
+  lookupCb(hostname, { family: options.family ?? 0, all: true, verbatim: true }, (err, addrs) => {
+    if (err) return callback(err, "", 4);
+    const list = addrs as LookupAddress[];
+    if (list.length === 0 || list.some((a) => isPrivateAddress(a.address))) {
+      return callback(new Error("That address is not reachable from here."), "", 4);
+    }
+    if (options.all) return callback(null, list);
+    callback(null, list[0].address, list[0].family);
+  });
+}
+
 export interface SafeFetchResult {
   url: string;
   contentType: string;
   bytes: Uint8Array;
+}
+
+interface RawResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  bytes: Uint8Array;
+}
+
+/** One GET with the pinned lookup, a byte cap and a timeout (no redirects). */
+function getOnce(url: URL, maxBytes: number, timeoutMs: number, signal?: AbortSignal): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const mod = url.protocol === "https:" ? https : http;
+    const req = mod.request(
+      url,
+      {
+        method: "GET",
+        lookup: pinnedLookup as unknown as http.RequestOptions["lookup"],
+        timeout: timeoutMs,
+        signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; ZamilBot/1.0)",
+          Accept: "text/html,application/xhtml+xml,text/plain,application/json,application/pdf;q=0.9,*/*;q=0.5",
+          "Accept-Encoding": "identity",
+        },
+      },
+      (res) => {
+        const declared = Number(res.headers["content-length"]);
+        if (declared > maxBytes) {
+          res.destroy();
+          reject(new Error("The page is too large to read."));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on("data", (c: Buffer) => {
+          total += c.length;
+          if (total > maxBytes) {
+            // Keep what fits and stop reading.
+            chunks.push(c.subarray(0, c.length - (total - maxBytes)));
+            res.destroy();
+            resolve({ status: res.statusCode ?? 0, headers: res.headers, bytes: new Uint8Array(Buffer.concat(chunks)) });
+            return;
+          }
+          chunks.push(c);
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, bytes: new Uint8Array(Buffer.concat(chunks)) }));
+        res.on("error", reject);
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("The page took too long to answer.")));
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 /** GET a public URL with redirect checks, a byte cap and a timeout. */
@@ -69,53 +124,15 @@ export async function safeFetch(
   let current = raw;
   for (let hop = 0; hop < 5; hop++) {
     const url = await assertPublicUrl(current);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15_000);
-    opts.signal?.addEventListener("abort", () => controller.abort(), { once: true });
-    try {
-      const res = await fetch(url, {
-        redirect: "manual",
-        signal: controller.signal,
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; ZamilBot/1.0; +https://github.com)",
-          Accept: "text/html,application/xhtml+xml,text/plain,application/json,application/pdf;q=0.9,*/*;q=0.5",
-        },
-      });
-      if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get("location");
-        if (!loc) throw new Error(`Redirect without a location (${res.status}).`);
-        current = new URL(loc, url).toString();
-        continue;
-      }
-      if (!res.ok) throw new Error(`The page answered ${res.status}.`);
-      const declared = Number(res.headers.get("content-length"));
-      if (declared > maxBytes) throw new Error("The page is too large to read.");
-      const reader = res.body?.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      if (reader) {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          total += value.byteLength;
-          if (total > maxBytes) {
-            await reader.cancel();
-            break;
-          }
-          chunks.push(value);
-        }
-      }
-      const bytes = new Uint8Array(Math.min(total, maxBytes));
-      let off = 0;
-      for (const c of chunks) {
-        bytes.set(c.subarray(0, Math.min(c.byteLength, bytes.length - off)), off);
-        off += c.byteLength;
-        if (off >= bytes.length) break;
-      }
-      return { url: url.toString(), contentType: res.headers.get("content-type") ?? "", bytes };
-    } finally {
-      clearTimeout(timer);
+    const res = await getOnce(url, maxBytes, opts.timeoutMs ?? 15_000, opts.signal);
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.location;
+      if (!loc) throw new Error(`Redirect without a location (${res.status}).`);
+      current = new URL(loc, url).toString();
+      continue;
     }
+    if (res.status < 200 || res.status >= 300) throw new Error(`The page answered ${res.status}.`);
+    return { url: url.toString(), contentType: String(res.headers["content-type"] ?? ""), bytes: res.bytes };
   }
   throw new Error("Too many redirects.");
 }

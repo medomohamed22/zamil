@@ -107,23 +107,42 @@ export default function ZamilApp() {
   // IndexedDB (localStorage is too small), so it is saved there and
   // stripped from the JSON. Transient streaming state is stripped too.
   const savedImagesRef = useRef<Set<string>>(new Set());
+  const pendingSaveRef = useRef<Set<string>>(new Set());
+  // Latest chats for async callbacks (a video can finish after its chat was deleted).
+  const chatsRef = useRef<ChatConversation[]>(chats);
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
   useEffect(() => {
     const toSave: { id: string; url: string }[] = [];
     for (const c of chats) {
       for (const m of c.messages) {
         for (const i of m.images ?? []) {
-          if (i.url.startsWith("data:") && !savedImagesRef.current.has(i.id)) toSave.push({ id: i.id, url: i.url });
+          if (i.url.startsWith("data:") && !savedImagesRef.current.has(i.id) && !pendingSaveRef.current.has(i.id)) {
+            toSave.push({ id: i.id, url: i.url });
+          }
         }
         for (const a of m.attachments ?? []) {
-          if (a.dataUrl && !savedImagesRef.current.has(a.id)) toSave.push({ id: a.id, url: a.dataUrl });
+          if (a.dataUrl && !savedImagesRef.current.has(a.id) && !pendingSaveRef.current.has(a.id)) {
+            toSave.push({ id: a.id, url: a.dataUrl });
+          }
           const textKey = `text:${a.id}`;
-          if (a.text && !savedImagesRef.current.has(textKey)) toSave.push({ id: textKey, url: a.text });
+          if (a.text && !savedImagesRef.current.has(textKey) && !pendingSaveRef.current.has(textKey)) {
+            toSave.push({ id: textKey, url: a.text });
+          }
         }
       }
     }
     if (toSave.length > 0) {
-      for (const e of toSave) savedImagesRef.current.add(e.id);
-      void putBlobs(toSave);
+      // Mark as saved only once the write succeeds, so a failed write
+      // (storage full) is retried on the next change instead of lost.
+      for (const e of toSave) pendingSaveRef.current.add(e.id);
+      void putBlobs(toSave).then((ok) => {
+        for (const e of toSave) {
+          pendingSaveRef.current.delete(e.id);
+          if (ok) savedImagesRef.current.add(e.id);
+        }
+      });
     }
     try {
       const stripped = chats.map((c) => ({
@@ -275,6 +294,15 @@ export default function ZamilApp() {
     setDrawerOpen(false);
   }
 
+  /** Delete stored blobs of dropped messages, except ones still in use. */
+  function dropBlobsOf(dropped: ChatMessage[], keptMsgs: ChatMessage[]) {
+    const wrap = (messages: ChatMessage[]): ChatConversation[] => [{ id: "", title: "", messages, createdAt: 0, updatedAt: 0 }];
+    const keep = new Set(imageIdsOf(wrap(keptMsgs)));
+    const ids = imageIdsOf(wrap(dropped)).filter((k) => !keep.has(k));
+    for (const k of ids) savedImagesRef.current.delete(k);
+    void deleteBlobs(ids);
+  }
+
   function deleteChat(id: string) {
     const gone = chats.filter((c) => c.id === id);
     void deleteBlobs(imageIdsOf(gone));
@@ -366,7 +394,8 @@ export default function ZamilApp() {
       } else if (event.type === "video") {
         const video = event.video;
         void downloadVideo(video.id, apiKeyForTurn).then((blob) => {
-          if (blob) void putBlobs([{ id: `video:${video.id}`, url: blob }]);
+          const chatAlive = chatsRef.current.some((c) => c.id === chatId && c.messages.some((m) => m.id === agentId));
+          if (blob && chatAlive) void putBlobs([{ id: `video:${video.id}`, url: blob }]);
           updateAgentMessage(chatId, agentId, (m) => ({
             videos: [
               ...(m.videos ?? []).filter((v) => v.id !== video.id),
@@ -506,7 +535,13 @@ export default function ZamilApp() {
         await applyJsonReply(chatId, agentId, data);
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        fail(res.status === 429 ? "rate_limited" : (data.error as AgentErrorCode | undefined));
+        fail(
+          res.status === 429
+            ? "rate_limited"
+            : res.status === 413
+              ? "too_large"
+              : (data.error as AgentErrorCode | undefined),
+        );
       }
     } catch (err) {
       // Stopped by the user: keep whatever arrived so far.
@@ -585,6 +620,7 @@ export default function ZamilApp() {
     while (userIdx >= 0 && chat.messages[userIdx].role !== "user") userIdx -= 1;
     if (userIdx < 0) return;
     const kept = chat.messages.slice(0, userIdx + 1);
+    dropBlobsOf(chat.messages.slice(userIdx + 1), kept);
     setChats((prev) =>
       prev.map((c) =>
         c.id === activeChatId ? { ...c, messages: kept, updatedAt: Date.now() } : c,
@@ -602,7 +638,16 @@ export default function ZamilApp() {
     const idx = chat.messages.findIndex((m) => m.id === messageId);
     if (idx < 0) return;
     const kept = chat.messages.slice(0, idx);
-    const userMsg: ChatMessage = { id: uid(), role: "user", text, createdAt: Date.now() };
+    // The edited message keeps its attachments (photos, documents).
+    const original = chat.messages[idx];
+    const userMsg: ChatMessage = {
+      id: uid(),
+      role: "user",
+      text,
+      createdAt: Date.now(),
+      ...(original.attachments?.length ? { attachments: original.attachments } : {}),
+    };
+    dropBlobsOf(chat.messages.slice(idx), [...kept, userMsg]);
     setChats((prev) =>
       prev.map((c) =>
         c.id === activeChatId

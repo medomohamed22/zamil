@@ -48,6 +48,14 @@ export interface RunAgentInput {
   chat?: typeof streamChat;
 }
 
+/** Tool calls run per model step; extra ones get an error result. */
+export const MAX_CALLS_PER_STEP = 6;
+/** Slow, costly tools allowed once per step. */
+const ONCE_PER_STEP = new Set(["generate_video"]);
+/** Total characters of tool results fed back in one turn before results are cut short. */
+const TURN_RESULT_BUDGET = 120_000;
+const TIGHT_RESULT_CHARS = 2_000;
+
 export interface RunAgentResult {
   reply: AgentReply;
   steps: number;
@@ -147,6 +155,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     return result;
   };
 
+  let resultChars = 0;
   const runOne = async (call: { id: string; function: { name: string; arguments: string } }): Promise<string> => {
     const tool = byName.get(call.function.name);
     const step: ToolStep = { id: call.id, name: call.function.name, status: "running" };
@@ -185,10 +194,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         input.emit({ type: "todos", todos: result.todos });
       }
       const numbered = numberSources(sources, result.sources);
+      resultChars += Math.min(result.text.length, tool.maxResultChars ?? 8_000);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
       return JSON.stringify({
         ok: true,
-        result: truncateForModel(result.text, tool.maxResultChars),
+        // Once a turn has fed back a lot, later results are kept short so the
+        // context window does not overflow mid-task.
+        result: truncateForModel(result.text, resultChars > TURN_RESULT_BUDGET ? TIGHT_RESULT_CHARS : tool.maxResultChars),
         ...(numbered.length ? { sources: numbered } : {}),
         ...(result.files?.length ? { files: result.files.map((f) => ({ name: f.name, size: f.size })) } : {}),
         ...(result.images?.length ? { images: result.images.map((i) => ({ image_id: i.id })) } : {}),
@@ -212,7 +224,23 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       break;
     }
     messages.push({ role: "assistant", content: turn.content || null, tool_calls: turn.toolCalls });
-    const outputs = await Promise.all(turn.toolCalls.map(runOne));
+    const seenOnce = new Set<string>();
+    const outputs = await Promise.all(
+      turn.toolCalls.map((call, i) => {
+        if (i >= MAX_CALLS_PER_STEP) {
+          return Promise.resolve(
+            JSON.stringify({ ok: false, error: `Too many tool calls in one step (max ${MAX_CALLS_PER_STEP}). Call it again in the next step if still needed.` }),
+          );
+        }
+        if (ONCE_PER_STEP.has(call.function.name)) {
+          if (seenOnce.has(call.function.name)) {
+            return Promise.resolve(JSON.stringify({ ok: false, error: `${call.function.name} can run once per step.` }));
+          }
+          seenOnce.add(call.function.name);
+        }
+        return runOne(call);
+      }),
+    );
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });

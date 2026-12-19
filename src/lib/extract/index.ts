@@ -134,10 +134,50 @@ export function kindOf(name: string, mime: string): FileKind | null {
 export async function extractFile(bytes: Uint8Array, name: string, mime: string): Promise<Extracted> {
   const kind = kindOf(name, mime);
   if (kind === "pdf") return extractPdf(bytes);
+  if (kind === "docx" || kind === "xlsx") assertSafeZip(bytes);
   if (kind === "docx") return extractDocx(bytes);
   if (kind === "xlsx") return extractXlsx(bytes);
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (kind === "html") return extractHtml(text);
   if (kind === "text") return { text: text.replace(/\r/g, "").trim(), info: name.split(".").pop()?.toUpperCase() };
   throw new Error("This file type can't be read yet (supported: PDF, Word .docx, Excel .xlsx, CSV, TXT, Markdown, JSON, code).");
+}
+
+/** Max total uncompressed size of a .docx/.xlsx (zip) we agree to open. */
+export const MAX_UNZIPPED_BYTES = 60 * 1024 * 1024;
+
+/**
+ * Read a zip's central directory and return the total uncompressed size of
+ * its entries, or null when it is not a readable zip. Used to refuse
+ * "zip bombs" before mammoth/exceljs inflate the whole file into memory.
+ */
+export function zipUncompressedSize(bytes: Uint8Array): number | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const min = Math.max(0, bytes.length - 22 - 0xffff);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= min; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return null;
+  const count = view.getUint16(eocd + 10, true);
+  let off = view.getUint32(eocd + 16, true);
+  if (count === 0xffff || off === 0xffffffff) return Number.POSITIVE_INFINITY; // zip64: refuse
+  let total = 0;
+  for (let n = 0; n < count; n++) {
+    if (off + 46 > bytes.length || view.getUint32(off, true) !== 0x02014b50) return null;
+    const size = view.getUint32(off + 24, true);
+    if (size === 0xffffffff) return Number.POSITIVE_INFINITY;
+    total += size;
+    off += 46 + view.getUint16(off + 28, true) + view.getUint16(off + 30, true) + view.getUint16(off + 32, true);
+  }
+  return total;
+}
+
+function assertSafeZip(bytes: Uint8Array) {
+  const size = zipUncompressedSize(bytes);
+  if (size === null) throw new Error("The file is damaged or not a real Office file.");
+  if (size > MAX_UNZIPPED_BYTES) throw new Error("The file expands to too much data to read safely.");
 }

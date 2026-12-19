@@ -49,7 +49,7 @@ export const generateVideoTool: Tool = {
         type: "array",
         items: { type: "string" },
         maxItems: 3,
-        description: "Optional reference images to animate (upload_N or img_… ids).",
+        description: "Optional reference images to animate (upload_… or img_… ids).",
       },
     },
     required: ["prompt"],
@@ -62,7 +62,7 @@ export const generateVideoTool: Tool = {
     const ratio: Ratio = typeof args.ratio === "string" && args.ratio in RATIOS ? (args.ratio as Ratio) : "16:9";
     const duration = Math.min(MAX_SECONDS, Math.max(4, Number.isInteger(args.duration) ? (args.duration as number) : DEFAULT_SECONDS));
     const ids = Array.isArray(args.image_ids) ? args.image_ids.filter((x): x is string => typeof x === "string") : [];
-    const refs = ids.map((id) => {
+    const refs = ids.slice(0, 3).map((id) => {
       const url = ctx.imageRefs.get(id);
       if (!url) throw new Error(`Unknown image id "${id}". Known ids: ${[...ctx.imageRefs.keys()].join(", ") || "none"}.`);
       return url;

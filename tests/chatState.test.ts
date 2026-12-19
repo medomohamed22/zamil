@@ -48,3 +48,21 @@ describe("small helpers", () => {
     expect(errorKey(undefined)).toBe("cantReach");
   });
 });
+
+describe("document budget", () => {
+  it("shares one budget across documents and drops text from old turns", () => {
+    const doc = (id: string, n: number) => ({ id, name: `${id}.pdf`, mime: "application/pdf", size: 1, text: "x".repeat(n) });
+    const turns = [
+      msg({ text: "old", attachments: [doc("a", 10)] }),
+      msg({ text: "t2", attachments: [doc("b", 10)] }),
+      msg({ text: "t3", attachments: [doc("c", 10)] }),
+      msg({ text: "new", attachments: [doc("d", 60_000), doc("e", 60_000)] }),
+    ];
+    const out = messagesForApi(turns);
+    expect(out[0].content).toContain('Document "a.pdf" was shared earlier');
+    const last = out[3].content as string;
+    expect(last.length).toBeLessThan(100_000);
+    expect(last.match(/<\/document>/g)).toHaveLength(2);
+    expect(last).toContain("[document truncated]");
+  });
+});

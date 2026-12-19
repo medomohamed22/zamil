@@ -88,8 +88,13 @@ export async function POST(req: NextRequest) {
   // The user's own key (Settings) wins over the server key.
   const userKey = nonEmptyString(body.apiKey);
   const apiKey = userKey ?? process.env.META_API_KEY;
-  const model = resolveChatModel(nonEmptyString(body.model), process.env.META_MODEL);
-  const thinking = normalizeThinkingLevel(body.thinking);
+  // On the shared server key the server picks the model and caps thinking,
+  // so a client cannot spend the shared budget on the priciest settings.
+  const model = userKey
+    ? resolveChatModel(nonEmptyString(body.model), process.env.META_MODEL)
+    : resolveChatModel(process.env.META_MODEL);
+  const requestedThinking = normalizeThinkingLevel(body.thinking);
+  const thinking = !userKey && requestedThinking === "high" ? "medium" : requestedThinking;
   const webSearch = body.webSearch !== false;
   const wantsStream = body.stream === true;
   const lastText = contentText(allTurns[allTurns.length - 1].content);

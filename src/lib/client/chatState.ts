@@ -132,7 +132,10 @@ export function upsertStep(steps: ToolStep[] | undefined, step: ToolStep): ToolS
 }
 
 /** User-facing i18n key for a server error code. */
-export function errorKey(code: AgentErrorCode | undefined): "errInvalidKey" | "errModel" | "errRateLimit" | "cantReach" {
+export function errorKey(
+  code: AgentErrorCode | undefined,
+): "errInvalidKey" | "errModel" | "errRateLimit" | "errTooLarge" | "cantReach" {
+  if (code === "too_large") return "errTooLarge";
   if (code === "invalid_key") return "errInvalidKey";
   if (code === "model_not_found") return "errModel";
   if (code === "rate_limited") return "errRateLimit";
@@ -152,11 +155,17 @@ export type ApiOutMessage = {
 export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
   // The server trims the history to a token budget; this caps the upload
   // (Vercel limits request bodies to 4.5 MB): photos are sent only for the
-  // two most recent user turns that have any.
+  // two most recent user turns that have any, document text only for the
+  // three most recent user turns that have documents.
   const recent = msgs.slice(-60);
+  const isDoc = (a: { mime: string }) => !a.mime.startsWith("image/");
   const withPhotos = recent
     .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
     .slice(-2)
+    .map((m) => m.id);
+  const withDocs = recent
+    .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => isDoc(a) && a.text))
+    .slice(-3)
     .map((m) => m.id);
   return recent
     .map((m): ApiOutMessage | null => {
@@ -172,12 +181,17 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       const images = withPhotos.includes(m.id)
         ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
         : [];
-      const others = (m.attachments ?? []).filter((a) => !a.mime.startsWith("image/"));
+      const docs = (m.attachments ?? []).filter(isDoc);
+      // One shared budget per message, so several documents fit the server's text cap.
+      const perDoc = Math.floor(DOC_CHARS_PER_MESSAGE / Math.max(1, docs.filter((a) => a.text).length));
       let fullText = text;
-      for (const a of others) {
-        if (a.text) {
-          const body = a.text.length > DOC_CHARS ? `${a.text.slice(0, DOC_CHARS)}\n…[document truncated]` : a.text;
-          fullText += `\n\n<document name="${a.name.replace(/"/g, "'")}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
+      for (const a of docs) {
+        const name = a.name.replace(/"/g, "'");
+        if (a.text && withDocs.includes(m.id)) {
+          const body = a.text.length > perDoc ? `${a.text.slice(0, perDoc)}\n…[document truncated]` : a.text;
+          fullText += `\n\n<document name="${name}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
+        } else if (a.text) {
+          fullText += `\n\n[Document "${name}" was shared earlier; its text is no longer included. Ask the user to attach it again if you need it.]`;
         } else {
           fullText += `\n\n[Attached file: ${a.name} (${sizeText(a.size)}) — its content could not be read.]`;
         }
@@ -188,7 +202,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       const parts: MessageContentPart[] = [];
       if (fullText.trim() !== "") parts.push({ type: "text", text: fullText });
       for (const img of images) {
-        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string } });
+        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string }, ref: img.id });
       }
       return { role: "user", content: parts };
     })
@@ -252,4 +266,5 @@ export async function downloadVideo(id: string, apiKey: string): Promise<Blob | 
 }
 
 /** Max characters of one document sent to the model. */
-export const DOC_CHARS = 60_000;
+/** Characters of document text per message (server caps message text at 100k). */
+export const DOC_CHARS_PER_MESSAGE = 90_000;

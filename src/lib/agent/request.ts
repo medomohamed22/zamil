@@ -28,7 +28,12 @@ export function normalizeContent(raw: unknown): MessageContent | null {
     } else if (part.type === "image_url" && images < MAX_IMAGES_PER_MESSAGE && part.image_url && typeof part.image_url === "object") {
       const url = (part.image_url as { url?: unknown }).url;
       if (typeof url === "string" && IMAGE_DATA_URL.test(url) && url.length <= MAX_IMAGE_DATA_URL_CHARS) {
-        parts.push({ type: "image_url", image_url: { url } });
+        const ref = (part as { ref?: unknown }).ref;
+        parts.push({
+          type: "image_url",
+          image_url: { url },
+          ...(typeof ref === "string" && /^[a-z0-9-]{4,40}$/.test(ref) ? { ref } : {}),
+        });
         images += 1;
       }
     }
@@ -90,9 +95,11 @@ export function parseImageRefs(raw: unknown): Map<string, string> {
 }
 
 /**
- * Give every image the user attached an id (upload_1, upload_2, … in
- * conversation order), label it in the text the model sees, and add it to
- * the refs so edit_image can use it.
+ * Give every image the user attached an id, label it in the text the model
+ * sees, and add it to the refs so edit_image can use it. The id comes from
+ * the client's stable attachment id (upload_<ref>), so it never changes
+ * between turns; images without one get a positional id. The `ref` field
+ * is removed here, before anything is sent to Meta.
  */
 export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): ChatTurn[] {
   let n = 0;
@@ -102,9 +109,11 @@ export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): Chat
     for (const p of t.content) {
       if (p.type === "image_url") {
         n += 1;
-        const id = `upload_${n}`;
+        const id = p.ref ? `upload_${p.ref}` : `upload_${n}`;
         refs.set(id, p.image_url.url);
         parts.push({ type: "text", text: `[attached image id: ${id}]` });
+        parts.push({ type: "image_url", image_url: { url: p.image_url.url } });
+        continue;
       }
       parts.push(p);
     }

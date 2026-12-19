@@ -37,9 +37,9 @@ function newImageId(): string {
   return `img_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 }
 
-function checkQuota(ctx: ToolContext) {
+function checkQuota(ctx: ToolContext, count = 1) {
   if (!ctx.serverKey) return;
-  const r = rateLimit(`img:${ctx.clientId}`, SERVER_KEY_IMAGES_PER_DAY, 24 * 60 * 60 * 1000);
+  const r = rateLimit(`img:${ctx.clientId}`, SERVER_KEY_IMAGES_PER_DAY, 24 * 60 * 60 * 1000, Date.now(), count);
   if (!r.ok) {
     throw new Error(
       "Daily image limit reached on the shared key. Tell the user to add their own Meta API key in Settings to make more images.",
@@ -91,7 +91,7 @@ export const generateImageTool: Tool = {
     const prompt = promptOf(args);
     const { width, height } = ASPECTS[aspectOf(args.aspect_ratio)];
     const count = args.count === 2 ? 2 : 1;
-    checkQuota(ctx);
+    checkQuota(ctx, count);
     const ids = Array.from({ length: count }, newImageId);
     for (const id of ids) ctx.emit({ type: "image_pending", id, width, height });
     const data = await generateImages(
@@ -114,7 +114,7 @@ export const editImageTool: Tool = {
   name: "edit_image",
   description:
     "Edit or transform existing images: change colors, style, background, add or remove objects, combine images, " +
-    "or make a variation. Use the image ids you were given (upload_N for images the user attached, img_... for images you made). " +
+    "or make a variation. Use the image ids you were given (upload_… for images the user attached, img_… for images you made). " +
     "If the user says 'it' or 'the image', use the most recent relevant image. Write the instruction in ENGLISH, describing the desired result.",
   parameters: {
     type: "object",

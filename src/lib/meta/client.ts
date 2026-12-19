@@ -6,6 +6,7 @@
  * own key from Settings, or META_API_KEY) and is never logged.
  */
 
+import { randomUUID } from "node:crypto";
 import type { AgentErrorCode, MessageContent } from "@/lib/agent/types";
 import { isChatModel } from "./models";
 
@@ -280,8 +281,8 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
     .sort(([a], [b]) => a - b)
     .map(([, c]) => c)
     .filter((c) => c.name !== "")
-    .map((c, i) => ({
-      id: c.id || `call_${i}`,
+    .map((c) => ({
+      id: c.id || `call_${randomUUID()}`,
       type: "function" as const,
       function: { name: c.name, arguments: c.args || "{}" },
     }));

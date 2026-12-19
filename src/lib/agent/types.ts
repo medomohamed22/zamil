@@ -78,7 +78,8 @@ export interface ToolResult {
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
 export type MessageContentPart =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } };
+  /** `ref` is the client's stable attachment id (stripped before Meta). */
+  | { type: "image_url"; image_url: { url: string }; ref?: string };
 export type MessageContent = string | MessageContentPart[];
 
 export interface ChatTurn {
@@ -127,6 +128,7 @@ export type AgentErrorCode =
   | "rate_limited"
   | "upstream_error"
   | "bad_request"
+  | "too_large"
   | "aborted";
 
 export interface ToolContext {

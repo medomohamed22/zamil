@@ -26,3 +26,26 @@ describe("clientIp", () => {
     expect(clientIp(new Headers())).toBe("unknown");
   });
 });
+
+describe("rateLimit hardening", () => {
+  beforeEach(() => resetRateLimits());
+  it("charges by cost and does not count refused requests", () => {
+    expect(rateLimit("c", 3, 1000, 0, 2).ok).toBe(true);
+    expect(rateLimit("c", 3, 1000, 0, 2).ok).toBe(false);
+    expect(rateLimit("c", 3, 1000, 0, 1).ok).toBe(true);
+  });
+  it("evicts the oldest buckets instead of resetting everyone", () => {
+    rateLimit("oldest", 1, 60_000, 0);
+    rateLimit("keep", 1, 60_000, 0);
+    for (let i = 0; i < 9_998; i++) rateLimit(`flood-${i}`, 1, 60_000, 1); // store is now full
+    rateLimit("one-more", 1, 60_000, 1); // evicts only "oldest"
+    expect(rateLimit("keep", 1, 60_000, 2).ok).toBe(false);
+    expect(rateLimit("oldest", 1, 60_000, 2).ok).toBe(true);
+  });
+  it("keys IPv6 clients by /64", () => {
+    const a = clientIp(new Headers({ "x-forwarded-for": "2001:db8:1:2:aaaa::1" }));
+    const b = clientIp(new Headers({ "x-forwarded-for": "2001:db8:1:2:bbbb::9" }));
+    expect(a).toBe(b);
+    expect(a).toBe("2001:db8:1:2::/64");
+  });
+});

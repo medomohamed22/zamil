@@ -22,14 +22,28 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
   tan: Math.tan,
 };
 
+/** Drop thousands separators ("1,250") only outside parentheses, where a
+ * comma can never separate function arguments. */
+function stripGrouping(src: string): string {
+  let depth = 0;
+  let out = "";
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    if (c === "," && depth === 0 && /\d/.test(src[i - 1] ?? "") && /^\d{3}(?!\d)/.test(src.slice(i + 1))) continue;
+    out += c;
+  }
+  return out;
+}
+
 export function evaluate(expr: string): number {
   // Accept Arabic-Indic digits and common symbols.
-  const src = expr
+  const src = stripGrouping(expr)
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/×/g, "*")
     .replace(/(\d)\s*[xX]\s*(?=[\d(])/g, "$1*")
     .replace(/÷/g, "/")
-    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
     .replace(/٫/g, ".");
   let i = 0;
   const peek = () => src[i];
@@ -131,7 +145,8 @@ export const calculateTool: Tool = {
   name: "calculate",
   description:
     "Evaluate an arithmetic expression exactly (money, percentages, unit math, totals, averages). " +
-    "Use it instead of doing non-trivial arithmetic in your head. Example: (1250*12)*1.14 or round(4800/7, 2).",
+    "Use it instead of doing non-trivial arithmetic in your head. Example: (1250*12)*1.14 or round(4800/7, 2). " +
+    "Write numbers without digit grouping (1250, not 1,250).",
   parameters: {
     type: "object",
     properties: { expression: { type: "string", description: "Expression using numbers, + - * / % ^ ( ) and functions." } },

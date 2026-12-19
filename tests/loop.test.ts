@@ -109,3 +109,17 @@ describe("runAgent", () => {
     expect(r.reply.text).toBe("Summary.");
   });
 });
+
+describe("per-step limits", () => {
+  it("runs at most 6 calls per step and rejects the rest", async () => {
+    const events: AgentEvent[] = [];
+    const calls = Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, type: "function" as const, function: { name: "echo", arguments: `{"v":"${i}"}` } }));
+    const { chat, requests } = fakeChat((_r, n) =>
+      n === 0 ? { content: "", toolCalls: calls, finishReason: "tool_calls" } : { content: "ok", toolCalls: [], finishReason: "stop" },
+    );
+    await runAgent(base([echoTool], chat, events));
+    const results = requests[1].messages.filter((m) => m.role === "tool").map((m) => JSON.parse((m as { content: string }).content));
+    expect(results.filter((r) => r.ok)).toHaveLength(6);
+    expect(results[7].error).toMatch(/Too many tool calls/);
+  });
+});

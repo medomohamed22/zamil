@@ -112,3 +112,15 @@ describe("image refs", () => {
     expect(parseSize(undefined)).toBeNull();
   });
 });
+
+describe("stable upload ids", () => {
+  it("uses the client's attachment id and strips it before Meta", () => {
+    const refs = new Map<string, string>();
+    const out = labelUploads([{ role: "user", content: [{ type: "image_url", image_url: { url: PNG }, ref: "lq3k2-ab12cd" }] }], refs);
+    expect([...refs.keys()]).toEqual(["upload_lq3k2-ab12cd"]);
+    expect(out[0].content).toEqual([
+      { type: "text", text: "[attached image id: upload_lq3k2-ab12cd]" },
+      { type: "image_url", image_url: { url: PNG } },
+    ]);
+  });
+});

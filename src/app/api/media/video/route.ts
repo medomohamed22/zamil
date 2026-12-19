@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { nonEmptyString } from "@/lib/agent/request";
 import { baseUrlFromEnv, MetaApiError, videoContent } from "@/lib/meta/client";
+import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 
 export const maxDuration = 60;
 
@@ -20,8 +21,15 @@ export async function POST(req: NextRequest) {
   }
   const id = typeof body.id === "string" ? body.id : "";
   if (!VIDEO_ID.test(id)) return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  const apiKey = nonEmptyString(body.apiKey) ?? process.env.META_API_KEY;
+  const userKey = nonEmptyString(body.apiKey);
+  const apiKey = userKey ?? process.env.META_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "invalid_key" }, { status: 401 });
+  if (!userKey) {
+    const limit = rateLimit(`video-dl:${clientIp(req.headers)}`, 20, 60 * 60 * 1000);
+    if (!limit.ok) {
+      return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
+    }
+  }
   try {
     const res = await videoContent({ apiKey, baseURL: baseUrlFromEnv() }, id, req.signal);
     return new Response(res.body, {

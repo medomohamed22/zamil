@@ -46,11 +46,15 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 
 export type BlobValue = string | Blob;
 
-export async function putBlobs(entries: { id: string; url: BlobValue }[]): Promise<void> {
-  if (entries.length === 0) return;
-  await tx("readwrite", (store) => {
+/** Save entries; resolves false when the write failed (e.g. storage full). */
+export async function putBlobs(entries: { id: string; url: BlobValue }[]): Promise<boolean> {
+  if (entries.length === 0) return true;
+  return tx("readwrite", (store) => {
     for (const e of entries) store.put(e.url, e.id);
-  }).catch(() => {});
+  }).then(
+    () => true,
+    () => false,
+  );
 }
 
 export async function getBlobs(ids: string[]): Promise<Map<string, BlobValue>> {

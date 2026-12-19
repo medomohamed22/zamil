@@ -17,6 +17,9 @@ describe("calculate", () => {
     expect(evaluate("١٢٠٠ × ١٫٥")).toBe(1800);
     expect(evaluate("1,250 * 12")).toBe(15000);
     expect(evaluate("max(3, sqrt(16), 2)")).toBe(4);
+    expect(evaluate("min(5,100)")).toBe(5);
+    expect(evaluate("max(1,000)")).toBe(1);
+    expect(evaluate("1,250,000 / 2")).toBe(625000);
   });
   it("rejects code and bad input", () => {
     expect(() => evaluate("process.exit()")).toThrow();
@@ -120,5 +123,22 @@ describe("todo_write", () => {
       { content: "Write", status: "pending" },
     ]);
     expect(r.text).toContain("1/2");
+  });
+});
+
+describe("zip bomb guard", () => {
+  it("measures real Office files and refuses a forged huge one", async () => {
+    const { zipUncompressedSize } = await import("@/lib/extract");
+    const f = (await createDocx({ title: "x" })).files![0];
+    const bytes = new Uint8Array(Buffer.from(f.base64, "base64"));
+    const size = zipUncompressedSize(bytes)!;
+    expect(size).toBeGreaterThan(1000);
+    expect(size).toBeLessThan(5_000_000);
+    // Forge every entry's uncompressed size to 1 GB.
+    const forged = bytes.slice();
+    const v = new DataView(forged.buffer);
+    for (let i = 0; i < forged.length - 46; i++) if (v.getUint32(i, true) === 0x02014b50) v.setUint32(i + 24, 1 << 30, true);
+    await expect(extractFile(forged, "a.docx", "")).rejects.toThrow(/too much data/);
+    await expect(extractFile(new Uint8Array([1, 2, 3]), "a.xlsx", "")).rejects.toThrow(/damaged/);
   });
 });

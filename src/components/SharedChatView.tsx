@@ -32,8 +32,8 @@ export function SharedChatView({ chat }: { chat: SharedChat | null }) {
           <ul className="mt-6 space-y-6">
             {chat.messages.map((m, i) =>
               m.role === "user" ? (
-                <li key={i} className="flex justify-end">
-                  <p dir="auto" className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black px-4 py-2.5 text-[15px] text-white dark:bg-white dark:text-black">
+                <li key={i} className="flex">
+                  <p dir="auto" className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black px-4 py-2.5 text-[15px] text-white dark:bg-white dark:text-black">
                     {m.text}
                   </p>
                 </li>

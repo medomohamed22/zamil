@@ -208,16 +208,20 @@ export function Landing({ lang }: { lang: Lang }) {
                         </div>
                       ))}
                     </div>
-                    <div className="flex items-center gap-3 border-t border-black/10 px-3 py-2.5 dark:border-white/10">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black">
-                        <Icon name="file" className="h-4 w-4" />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-black/10 px-3 py-2.5 dark:border-white/10">
+                      <span className="flex min-w-[9rem] flex-1 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black">
+                          <Icon name="file" className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span dir="auto" className="block truncate text-sm font-semibold">{c.sample.file}</span>
+                          <span className="block whitespace-nowrap text-xs text-neutral-500">{c.sample.fileMeta}</span>
+                        </span>
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span dir="auto" className="block truncate text-sm font-semibold">{c.sample.file}</span>
-                        <span className="text-xs text-neutral-500">{c.sample.fileMeta}</span>
+                      <span className="ms-auto flex shrink-0 gap-1.5">
+                        <span className="rounded-full border border-black/15 px-2.5 py-1 text-[11px] font-semibold dark:border-white/20">{c.sample.preview}</span>
+                        <span className="rounded-full bg-black px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-white dark:text-black">{c.sample.download}</span>
                       </span>
-                      <span className="hidden shrink-0 rounded-full border border-black/15 px-2.5 py-1 text-[11px] font-semibold min-[380px]:inline dark:border-white/20">{c.sample.preview}</span>
-                      <span className="shrink-0 rounded-full bg-black px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-white dark:text-black">{c.sample.download}</span>
                     </div>
                   </div>
                 </div>

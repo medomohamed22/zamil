@@ -383,14 +383,24 @@ export function ChatPanel({
                       )
                     )}
                     {editingId !== msg.id && msg.text && (
-                      <button
-                        type="button"
-                        onClick={() => startEdit(msg)}
-                        className="mt-1 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-neutral-400 transition hover:text-black dark:text-neutral-500 dark:hover:text-white"
-                      >
-                        <Icon name="edit" className="h-3.5 w-3.5" />
-                        {t(lang, "edit")}
-                      </button>
+                      <div className="mt-1 flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(msg)}
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-neutral-400 transition hover:text-black dark:text-neutral-500 dark:hover:text-white"
+                        >
+                          <Icon name={copiedId === msg.id ? "check" : "copy"} className="h-3.5 w-3.5" />
+                          {t(lang, copiedId === msg.id ? "copied" : "copy")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(msg)}
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-neutral-400 transition hover:text-black dark:text-neutral-500 dark:hover:text-white"
+                        >
+                          <Icon name="edit" className="h-3.5 w-3.5" />
+                          {t(lang, "edit")}
+                        </button>
+                      </div>
                     )}
                   </li>
                 );

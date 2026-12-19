@@ -132,11 +132,13 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
         },
         async run(args, ctx): Promise<ToolResult> {
           if (COUNTED.has(t.function.name)) await beforeAction();
+          // Arabic emails go out as right-to-left HTML (see rtlEmailArgs).
+          const sent = rtlEmailArgs(args);
           let r;
           try {
-            r = await session.execute(t.function.name, args);
+            r = await session.execute(t.function.name, sent);
           } catch (err) {
-            if (err instanceof ComposioToolInputRequiredError) return askApproval(t.function.name, args, err, ctx, uidOf(session));
+            if (err instanceof ComposioToolInputRequiredError) return askApproval(t.function.name, sent, err, ctx, uidOf(session), args);
             throw err;
           }
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
@@ -235,11 +237,13 @@ async function askApproval(
   err: ComposioToolInputRequiredError,
   ctx: ToolContext,
   uid: string,
+  shown: Record<string, unknown> = args,
 ): Promise<ToolResult> {
   const id = `ap_${randomBytes(9).toString("hex")}`;
   const requestIds = Object.keys(err.inputRequests ?? {});
   const message = Object.values(err.inputRequests ?? {})[0]?.message ?? "Approve this action?";
-  const card = approvalCard(id, message, args);
+  // The card shows what the model wrote; the stored call is the one that will run.
+  const card = approvalCard(id, message, shown);
   const stored: StoredApproval = { uid, slug, args, requestState: err.requestState, requestIds, createdAt: Date.now(), card };
   await piDb("kv_put", { key: `approval:${id}`, value: stored });
   ctx.emit({ type: "approval", approval: card });
@@ -275,4 +279,48 @@ export async function decideApproval(
   console.info(JSON.stringify({ event: "app_tool_approved", tool: a.slug, result: r.resultType, logId: r.logId }));
   if (r.resultType !== "completed") return { status: "failed", result: (r.error || "The app call failed.").slice(0, 300) };
   return { status: "approved" };
+}
+
+/* ------------------------------ Arabic emails ------------------------------ */
+
+/** Gmail actions whose `body` can be sent as HTML (`is_html`). */
+const GMAIL_HTML_TOOLS = new Set(["GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD", "GMAIL_CREATE_EMAIL_DRAFT"]);
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Plain text → right-to-left HTML: paragraphs on blank lines, <br> on single ones. */
+export function rtlEmailHtml(text: string): string {
+  const paras = text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => `<p style="margin:0 0 12px">${escapeHtml(p.trim()).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  return `<div dir="rtl" style="direction:rtl;text-align:right;font-family:Tahoma,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.8">${paras}</div>`;
+}
+
+/**
+ * Gmail shows a plain-text body left to right, which scrambles an Arabic
+ * sentence that contains English words. For Gmail send/reply/draft calls
+ * whose body has Arabic and isn't HTML yet, send it as RTL HTML instead.
+ * Works on a direct call and on COMPOSIO_MULTI_EXECUTE_TOOL's `tools` list.
+ */
+export function rtlEmailArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const fix = (slug: string, a: Record<string, unknown>): Record<string, unknown> => {
+    const body = a.body;
+    if (!GMAIL_HTML_TOOLS.has(slug) || typeof body !== "string" || a.is_html === true) return a;
+    if (!ARABIC.test(body) || /<\/?(p|div|br|html|body)\b/i.test(body)) return a;
+    return { ...a, body: rtlEmailHtml(body), is_html: true };
+  };
+  if (Array.isArray(args.tools)) {
+    return {
+      ...args,
+      tools: (args.tools as Record<string, unknown>[]).map((c) =>
+        c && typeof c === "object" && c.arguments && typeof c.arguments === "object"
+          ? { ...c, arguments: fix(String(c.tool_slug ?? ""), c.arguments as Record<string, unknown>) }
+          : c,
+      ),
+    };
+  }
+  return args;
 }

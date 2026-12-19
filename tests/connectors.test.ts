@@ -56,3 +56,25 @@ describe("approval cards", () => {
     ]);
   });
 });
+
+describe("Arabic emails", () => {
+  it("sends an Arabic Gmail body as right-to-left HTML", async () => {
+    const { rtlEmailArgs } = await import("@/lib/server/connectors");
+    const out = rtlEmailArgs({
+      tools: [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { recipient_email: "a@b.com", subject: "أهلاً", body: "أهلاً، أنا Zamil <المساعد>\n\nمع التحية" } }],
+    }) as { tools: { arguments: { body: string; is_html: boolean } }[] };
+    const a = out.tools[0].arguments;
+    expect(a.is_html).toBe(true);
+    expect(a.body).toContain('dir="rtl"');
+    expect(a.body).toContain("&lt;المساعد&gt;");
+    expect(a.body.match(/<p /g)).toHaveLength(2);
+  });
+
+  it("leaves English emails and other tools alone", async () => {
+    const { rtlEmailArgs } = await import("@/lib/server/connectors");
+    const en = { tools: [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { body: "Hello there" } }] };
+    expect(rtlEmailArgs(en)).toEqual(en);
+    const other = { tools: [{ tool_slug: "SLACK_SEND_MESSAGE", arguments: { body: "أهلاً" } }] };
+    expect(rtlEmailArgs(other)).toEqual(other);
+  });
+});

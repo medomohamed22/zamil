@@ -241,3 +241,22 @@ body {
 .animate-zamil-fade {
   animation: zamil-fade 0.18s ease-out both;
 }
+
+/* Reply typography: a little larger, with Arabic-friendly line height. */
+.zamil-md p,
+.zamil-md li {
+  font-size: 15.5px;
+  line-height: 1.8;
+}
+.zamil-md p[dir="auto"]:lang(ar),
+:lang(ar) .zamil-md p,
+:lang(ar) .zamil-md li {
+  line-height: 1.95;
+}
+.zamil-md li + li {
+  margin-top: 0.25rem;
+}
+/* Arabic letters must stay joined: never letter-space them. */
+:lang(ar) .uppercase {
+  letter-spacing: 0;
+}

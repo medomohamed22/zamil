@@ -25,6 +25,7 @@ import { StartScreen } from "./StartScreen";
 import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
 import { TodayCard } from "./TodayCard";
+import { VoiceMode } from "./VoiceMode";
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
 import type { Rewrite } from "@/lib/agent/request";
@@ -143,6 +144,7 @@ export function ChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [hint, setHint] = useState<ToolHint | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // A new chat starts at the bottom of its history.
@@ -530,6 +532,15 @@ export function ChatPanel({
         )}
       </div>
 
+      {voiceOpen && (
+        <VoiceMode
+          lang={lang}
+          sending={sending}
+          lastReply={lastAgent && !lastAgent.streaming && lastAgent.text ? { id: lastAgent.id, text: lastAgent.text } : null}
+          onSend={(text) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined })}
+          onClose={() => setVoiceOpen(false)}
+        />
+      )}
       {showJump && messages.length > 0 && (
         <button
           type="button"
@@ -663,6 +674,17 @@ export function ChatPanel({
                 </span>
               )}
               <div className="flex-1" />
+              {speech.supported && !sending && !speech.listening && input.trim() === "" && attachments.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceOpen(true)}
+                  aria-label={t(lang, "voiceMode")}
+                  title={t(lang, "voiceMode")}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black"
+                >
+                  <Icon name="wave" className="h-5 w-5" />
+                </button>
+              )}
               {sending ? (
                 <button
                   type="button"

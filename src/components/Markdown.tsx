@@ -309,7 +309,7 @@ export function MarkdownText({
     }
   }
 
-  return <div>{blocks}</div>;
+  return <div className="zamil-md">{blocks}</div>;
 }
 
 /** The Zamil avatar: a black circle with a white serif "Z" (Playfair Display,

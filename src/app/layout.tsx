@@ -26,12 +26,21 @@ export const metadata: Metadata = {
   title: "Zamil — Your AI teammate, always working",
   description:
     "Zamil is your always-on AI teammate: one agent that chats, plans, writes and works in your language.",
+  applicationName: "Zamil",
+  appleWebApp: { capable: true, title: "Zamil", statusBarStyle: "default" },
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // The on-screen keyboard shrinks the layout (composer stays visible above it).
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

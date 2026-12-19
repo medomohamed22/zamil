@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, disconnectApp, userSession } from "@/lib/server/connectors";
-import { piDb, sessionFromHeaders, tierLimits, type Tier } from "@/lib/server/pi";
+import { isAdminUsername } from "@/lib/admin";
+import { appLimitsFor, piDb, sessionFromHeaders, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 /**
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as { op?: string; toolkit?: string };
   const user = await piDb<{ tier?: Tier } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
   const tier: Tier = user?.tier ?? "free";
-  const limit = tierLimits()[tier].app;
+  const limit = appLimitsFor(session.username, (u) => isAdminUsername(u))[tier].app;
   if (limit <= 0) {
     return body.op === "connect" || body.op === "disconnect"
       ? NextResponse.json({ error: "plan_required" }, { status: 403 })

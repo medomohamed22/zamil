@@ -27,7 +27,8 @@ import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
-import { notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
+import { isAdminUsername } from "@/lib/admin";
+import { appLimitsFor, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -170,12 +171,14 @@ export async function POST(req: NextRequest) {
   let appsReady = false;
   const appsAsked = connectorsEnabled() && APP_WORDS.test(lastText);
   // Connected apps are a paid-plan feature.
-  if (appsAsked && msgQuota.tier !== "free") {
+  const appLimits = appLimitsFor(session.username, (u) => isAdminUsername(u));
+  const appsAllowed = appLimits[msgQuota.tier].app > 0;
+  if (appsAsked && appsAllowed) {
     try {
       const host = req.headers.get("host") ?? "zamil-two.vercel.app";
       const appSession = await userSession(session.uid, `https://${host}/connected`);
       const tools = await appTools(appSession, async () => {
-        const q = await piQuota(session.uid, "app", 1, req.signal);
+        const q = await piQuota(session.uid, "app", 1, req.signal, appLimits);
         if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
       });
       if (tools.length) {
@@ -224,7 +227,7 @@ export async function POST(req: NextRequest) {
       thinking,
       systemPrompt:
         buildSystemPrompt(tools, loadSkills(), new Date(), memories) +
-        (appsAsked && msgQuota.tier === "free"
+        (appsAsked && !appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
           : ""),
       turns,

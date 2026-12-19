@@ -336,8 +336,14 @@ export interface PiQuota {
 }
 
 /** Count `amount` of `kind` for a Pi user against their tier's daily limit (atomic, in Supabase). */
-export async function piQuota(uid: string, kind: LimitKind, amount = 1, signal?: AbortSignal): Promise<PiQuota> {
-  const r = await piDb<Partial<PiQuota>>("quota_use", { uid, kind, amount, limits: tierLimits() }, signal);
+export async function piQuota(
+  uid: string,
+  kind: LimitKind,
+  amount = 1,
+  signal?: AbortSignal,
+  limits: Record<Tier, Record<LimitKind, number>> = tierLimits(),
+): Promise<PiQuota> {
+  const r = await piDb<Partial<PiQuota>>("quota_use", { uid, kind, amount, limits }, signal);
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
   return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error };
 }
@@ -372,6 +378,14 @@ export function chatCaps(): Record<Tier, number> {
     return Number.isInteger(v) && v > 0 ? v : d;
   };
   return { free: n("FREE", 30), weekly: n("WEEKLY", 100), plus: n("PLUS", 200), pro: n("PRO", 300) };
+}
+
+/** The app owner (admin) gets Pro's app allowance on any plan, to test connected apps. */
+export function appLimitsFor(username: string, isAdmin: (u: string) => boolean): Record<Tier, Record<LimitKind, number>> {
+  const l = tierLimits();
+  if (!isAdmin(username)) return l;
+  const pro = l.pro.app;
+  return { free: { ...l.free, app: pro }, weekly: { ...l.weekly, app: pro }, plus: { ...l.plus, app: pro }, pro: l.pro };
 }
 
 /** Message the model sees when a tool hits a limit, so it can tell the user plainly. */

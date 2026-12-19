@@ -207,7 +207,14 @@ export async function POST(req: NextRequest) {
       clientId,
       memories,
       toolGroups,
-      preloadGroups: [...new Set([...routeGroups(lastText, imageRefs.size > 0), ...hintGroups(toolHint)])],
+      preloadGroups: [
+        ...new Set([
+          ...routeGroups(lastText, imageRefs.size > 0),
+          ...hintGroups(toolHint),
+          // A file made earlier in this chat can be edited: keep the file tools ready.
+          ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
+        ]),
+      ],
       fallbackModel: FALLBACK_MODEL,
       // One cache key per conversation: its prefix (system + tools + history)
       // grows append-only, so every step and every turn reuses the cache.

@@ -20,6 +20,8 @@ describe("router and tool sets", () => {
     expect(routeGroups("حول 5 فدان الى متر", false)).toContain("extras");
     expect(routeGroups("خلي الخلفية زرقا", true)).toContain("image_editing");
     expect(routeGroups("مرحبا", false)).toEqual([]);
+    expect(routeGroups("كام سعر الـ Pi النهارده؟", false)).toContain("live_info");
+    expect(routeGroups("100 π كام دولار", false)).toContain("live_info");
   });
 
   it("escalates only for hard requests or regenerate", () => {

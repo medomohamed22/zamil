@@ -317,4 +317,47 @@ export const prayerTimesTool: Tool = {
   },
 };
 
+/** Pi (π) ↔ money at the live PI-USDT price (OKX), then other currencies via today's rates. */
+export const piPriceTool: Tool = {
+  name: "pi_price",
+  description:
+    "Live Pi Network coin (π, PI) price and conversions: how much X Pi is in USD/EGP/SAR…, or how many Pi a money amount buys. " +
+    "Uses the PI-USDT market price on OKX (USDT ≈ USD) and today's exchange rates. Use it for any Pi price question instead of guessing. " +
+    'Examples: {"amount": 100, "from": "PI", "to": ["USD", "EGP"]} · {"amount": 50, "from": "USD", "to": ["PI"]}.',
+  parameters: {
+    type: "object",
+    properties: {
+      amount: { type: "number", description: "Amount (default 1)." },
+      from: { type: "string", description: "PI, or a 3-letter currency code such as USD." },
+      to: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 6, description: "PI and/or currency codes." },
+    },
+    required: ["from", "to"],
+    additionalProperties: false,
+  },
+  preview: (a) => `${a.amount ?? 1} ${str(a.from)} → ${Array.isArray(a.to) ? a.to.join(", ") : ""}`,
+  async run(a, ctx) {
+    const from = str(a.from).toUpperCase();
+    const to = (Array.isArray(a.to) ? a.to : []).map((x) => String(x).trim().toUpperCase()).filter(Boolean);
+    const amount = typeof a.amount === "number" && Number.isFinite(a.amount) && a.amount >= 0 ? a.amount : 1;
+    if (from !== "PI" && !/^[A-Z]{3}$/.test(from)) throw new Error('from must be "PI" or a 3-letter currency code.');
+    const { piPriceUsd } = await import("@/lib/server/pi");
+    const { price } = await piPriceUsd(ctx.signal);
+    const fx = await cached("fx:USD", 3600_000, () =>
+      getJson<{ result: string; rates?: Record<string, number> }>("https://open.er-api.com/v6/latest/USD", ctx.signal),
+    );
+    // Everything goes through USD: 1 PI = price USD.
+    const usdPer = (code: string): number | null => (code === "PI" ? price : code === "USD" ? 1 : fx.rates?.[code] ? 1 / fx.rates[code] : null);
+    const fromUsd = usdPer(from);
+    if (fromUsd === null) throw new Error(`Unknown currency "${from}".`);
+    const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 2 });
+    const lines = to.map((code) => {
+      const per = usdPer(code);
+      return per === null ? `${code}: unknown currency` : `${fmt(amount)} ${from} = ${fmt((amount * fromUsd) / per)} ${code}`;
+    });
+    return {
+      text: `${lines.join("\n")}\n1 PI = ${fmt(price)} USD (OKX PI-USDT, live). Market prices move quickly; other exchanges can differ slightly.`,
+    };
+  },
+};
+
 export const infoTools: Tool[] = [weatherTool, currencyTool, wikipediaTool, newsTool, prayerTimesTool];

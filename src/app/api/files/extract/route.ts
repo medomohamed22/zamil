@@ -5,8 +5,9 @@ import { sessionFromHeaders } from "@/lib/server/pi";
 
 /** Vercel caps request bodies at 4.5 MB. */
 const MAX_BYTES = 4 * 1024 * 1024;
-/** Characters of text returned (≈ 25k tokens). */
-const MAX_CHARS = 80_000;
+/** Characters of text returned. Long documents are kept whole; the chat then
+ * sends only the parts relevant to each question (see lib/client/docSearch). */
+const MAX_CHARS = 1_000_000;
 
 export const maxDuration = 60;
 

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { isAdminUsername } from "@/lib/admin";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Attachment,
@@ -1167,7 +1169,22 @@ export default function ZamilApp() {
                 onToggleMemory={() => setMemoryOn((v) => !v)}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
-                extra={account ? <PlansCard lang={lang} authHeader={authHeader} /> : null}
+                extra={
+                  account ? (
+                    <>
+                      {isAdminUsername(account.name, "") && (
+                        <Link
+                          href="/admin"
+                          className="mt-5 flex min-h-12 items-center justify-between rounded-2xl border border-black/10 bg-white px-4 text-sm font-semibold dark:border-white/10 dark:bg-black"
+                        >
+                          {lang === "ar" ? "لوحة تحكم الأدمن" : "Admin dashboard"}
+                          <span aria-hidden="true">{lang === "ar" ? "←" : "→"}</span>
+                        </Link>
+                      )}
+                      <PlansCard lang={lang} authHeader={authHeader} />
+                    </>
+                  ) : null
+                }
               />
             </div>
           )}

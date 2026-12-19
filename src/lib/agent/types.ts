@@ -19,6 +19,9 @@ export interface ProducedFile {
   size: number;
   /** Headings / slide titles / sheets, shown on the file card. */
   outline?: string[];
+  /** How it was made: {tool, args} as JSON, so the model can change it later
+   *  by calling the same tool again with edited arguments. */
+  spec?: string;
   /** Stored copy (Supabase, 30 days) so the file survives a reload. */
   id?: string;
   url?: string;

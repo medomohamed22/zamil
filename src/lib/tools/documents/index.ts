@@ -57,7 +57,7 @@ const COMMON =
 const titlePreview = (args: Record<string, unknown>) => (typeof args.title === "string" ? args.title : undefined);
 const opts = (args: Record<string, unknown>, ctx: ToolContext) => docOptions(args, (id) => loadImageBuffer(ctx, id));
 
-export const documentTools: Tool[] = [
+const baseDocumentTools: Tool[] = [
   {
     name: "create_pdf",
     description: `Create a real PDF for the user to download (reports, letters, summaries, CVs). Supports Arabic, a cover page, an accent color, pictures per section, header and page numbers. ${COMMON}`,
@@ -162,3 +162,21 @@ export const documentTools: Tool[] = [
     run: (args, ctx) => createPptx(args, opts(args, ctx)),
   },
 ];
+
+/** Longest spec kept with a file (bigger specs are not offered for editing). */
+export const MAX_SPEC_CHARS = 16_000;
+
+/** Attach {tool, args} to every file a document tool makes (see ProducedFile.spec). */
+function withSpec(tool: Tool): Tool {
+  return {
+    ...tool,
+    async run(args, ctx) {
+      const result = await tool.run(args, ctx);
+      const spec = JSON.stringify({ tool: tool.name, args });
+      if (spec.length <= MAX_SPEC_CHARS && result.files) result.files = result.files.map((f) => ({ ...f, spec }));
+      return result;
+    },
+  };
+}
+
+export const documentTools: Tool[] = baseDocumentTools.map(withSpec);

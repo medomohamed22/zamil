@@ -4,6 +4,7 @@
  * functions (no React), so ZamilApp stays about UI and effects.
  */
 
+import { relevantExcerpt } from "./docSearch";
 import type { ChatConversation, ChatMessage, ThinkingLevel, ReplyVersion } from "@/lib/agents";
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
 import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ToolStep } from "@/lib/agent/types";
@@ -183,6 +184,16 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
   // two most recent user turns that have any, document text only for the
   // three most recent user turns that have documents.
   const recent = msgs.slice(-60);
+  // Long documents: send the parts that answer the latest question.
+  const lastUser = [...recent].reverse().find((m) => m.role === "user");
+  const question = lastUser?.text ?? "";
+  // Files Zamil made: the two newest carry their spec so they can be edited.
+  const editable = new Set(
+    recent
+      .flatMap((m) => (m.role === "agent" ? (m.files ?? []) : []))
+      .filter((f) => f.spec)
+      .slice(-2),
+  );
   const isDoc = (a: { mime: string }) => !a.mime.startsWith("image/");
   const withPhotos = recent
     .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
@@ -203,6 +214,11 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
             .map((i) => `[image id: ${i.id}]${i.design ? ` [design spec of ${i.id}: ${JSON.stringify(i.design).slice(0, 3000)}]` : ""}`)
             .join(" ")}`;
         }
+        for (const f of m.files ?? []) {
+          content += editable.has(f)
+            ? `\n\n[file made: ${f.name} — file spec (to change it, call spec.tool again with spec.args edited): ${f.spec}]`
+            : `\n\n[file made: ${f.name}]`;
+        }
         return content.trim() === "" ? null : { role: "assistant", content, id: m.id };
       }
       const text = m.text ?? "";
@@ -216,7 +232,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       for (const a of docs) {
         const name = a.name.replace(/"/g, "'");
         if (a.text && withDocs.includes(m.id)) {
-          const body = a.text.length > perDoc ? `${a.text.slice(0, perDoc)}\n…[document truncated]` : a.text;
+          const body = relevantExcerpt(a.text, question, perDoc).text;
           fullText += `\n\n<document name="${name}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
         } else if (a.text) {
           fullText += `\n\n[Document "${name}" was shared earlier; its text is no longer included. Ask the user to attach it again if you need it.]`;

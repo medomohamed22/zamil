@@ -63,7 +63,7 @@ describe("document budget", () => {
     const last = out[3].content as string;
     expect(last.length).toBeLessThan(100_000);
     expect(last.match(/<\/document>/g)).toHaveLength(2);
-    expect(last).toContain("[document truncated]");
+    expect(last).toContain("[Long document: showing");
   });
 });
 
@@ -79,5 +79,20 @@ describe("visibleText and summaries", () => {
     const h = [{ role: "user" as const, content: "1", id: "a" }, { role: "assistant" as const, content: "2", id: "b" }, { role: "user" as const, content: "3", id: "c" }];
     expect(afterSummary(h, { upToId: "b" }).map((m) => m.id)).toEqual(["c"]);
     expect(afterSummary(h, { upToId: "zz" })).toHaveLength(3);
+  });
+});
+
+describe("editable files in the history", () => {
+  it("sends the spec of the newest files so the model can change them", async () => {
+    const { messagesForApi } = await import("@/lib/client/chatState");
+    const spec = JSON.stringify({ tool: "create_pptx", args: { title: "Deck", slides: [] } });
+    const out = messagesForApi([
+      { id: "u1", role: "user", text: "make a deck", createdAt: 1 },
+      { id: "a1", role: "agent", text: "Done.", createdAt: 2, files: [{ name: "deck.pptx", mime: "x", base64: "", size: 1, spec }] },
+      { id: "u2", role: "user", text: "make the title red", createdAt: 3 },
+    ] as never);
+    const agent = out.find((m) => m.role === "assistant");
+    expect(String(agent?.content)).toContain("file spec");
+    expect(String(agent?.content)).toContain('"tool":"create_pptx"');
   });
 });

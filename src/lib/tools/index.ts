@@ -13,7 +13,7 @@ import { documentTools } from "./documents";
 import { draftEmailTool } from "./draftEmail";
 import { imageEditTools } from "./imageEdit";
 import { editImageTool, generateImageTool } from "./images";
-import { infoTools } from "./info";
+import { infoTools, piPriceTool } from "./info";
 import { loadSkillTool } from "./loadSkill";
 import { memoryForgetTool, memorySaveTool } from "./memory";
 import { todoTool } from "./todo";
@@ -58,8 +58,8 @@ export function buildToolGroups(): ToolGroup[] {
     },
     {
       name: "live_info",
-      description: "real data without web search: weather forecast, currency exchange rates, Wikipedia summaries, latest news headlines, prayer times + Hijri date",
-      tools: infoTools,
+      description: "real data without web search: live Pi (π) price and conversions, weather forecast, currency exchange rates, Wikipedia summaries, latest news headlines, prayer times + Hijri date",
+      tools: [piPriceTool, ...infoTools],
     },
     {
       name: "extras",
@@ -84,7 +84,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   {
     group: "live_info",
-    re: /طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines|صلاة|الصلاة|مواقيت|أذان|اذان|الفجر|المغرب|العشاء|prayer|salah|adhan/,
+    re: /\bpi\b|π|باي ?نتورك|عمل(ة|ات) باي|سعر باي|\bkyc\b|ماين ?نت|mainnet|طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines|صلاة|الصلاة|مواقيت|أذان|اذان|الفجر|المغرب|العشاء|prayer|salah|adhan/,
   },
   {
     group: "extras",

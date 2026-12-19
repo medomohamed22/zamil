@@ -10,14 +10,6 @@ import { randomBytes } from "node:crypto";
  * the app keeps working: media then travels inline as data URLs.
  */
 
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
-
 export const MEDIA_TTL_DAYS = 30;
 
 function functionUrl(): string | null {
@@ -75,43 +67,13 @@ export async function compressImage(input: Buffer): Promise<CompressedImage> {
   }
 }
 
-async function ffmpegPath(): Promise<string | null> {
-  try {
-    const mod = (await import("ffmpeg-static")) as unknown as { default?: string | null };
-    return mod.default ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** Re-encode an MP4; returns the original bytes if ffmpeg is unavailable or fails. */
+/**
+ * Videos are stored as Meta returns them. (They used to be re-encoded with
+ * ffmpeg, but its 80 MB binary went into every function bundle and filled
+ * the free plan's function storage; an 8-second clip is small anyway.)
+ */
 export async function compressVideo(input: Buffer): Promise<Buffer> {
-  const bin = await ffmpegPath();
-  if (!bin) return input;
-  const dir = await mkdtemp(path.join(tmpdir(), "zamil-v-"));
-  try {
-    const src = path.join(dir, "in.mp4");
-    const out = path.join(dir, "out.mp4");
-    await writeFile(src, input);
-    await run(
-      bin,
-      [
-        "-y", "-loglevel", "error", "-i", src,
-        "-vf", "scale='min(1280,iw)':-2",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        "-c:a", "aac", "-b:a", "64k",
-        out,
-      ],
-      { timeout: 90_000 },
-    );
-    const result = await readFile(out);
-    return result.length > 0 && result.length < input.length ? result : input;
-  } catch {
-    return input;
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
+  return input;
 }
 
 /* ------------------------------ Storage ------------------------------ */

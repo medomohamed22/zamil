@@ -5,11 +5,22 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Skills are read from disk at runtime by the chat route.
   outputFileTracingIncludes: {
-    // Skills are read at runtime; ffmpeg compresses generated videos.
-    "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*", "./node_modules/ffmpeg-static/ffmpeg"],
+    // Skills and fonts are read from disk at runtime.
+    "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*"],
     "/api/health/render": ["./assets/fonts/**/*"],
   },
-  serverExternalPackages: ["sharp", "ffmpeg-static"],
+  // Vercel functions run on Linux x64 (glibc): sharp's musl and WebAssembly
+  // builds are never used there, but would add ~27 MB to every function.
+  outputFileTracingExcludes: {
+    "*": [
+      "./node_modules/@img/sharp-libvips-linuxmusl-*/**/*",
+      "./node_modules/@img/sharp-linuxmusl-*/**/*",
+      "./node_modules/@img/sharp-wasm32/**/*",
+      "./node_modules/@img/sharp-*-arm64/**/*",
+      "./node_modules/@img/sharp-*-arm/**/*",
+    ],
+  },
+  serverExternalPackages: ["sharp"],
   partialPrefetching: true,
   turbopack: {
     // The in-browser TTS (Piper/emscripten) has a Node-only branch that requires fs/path.

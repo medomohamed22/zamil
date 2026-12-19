@@ -167,8 +167,8 @@ export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const e = process.env;
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
-    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 1), code: t("FREE", "CODE", 2), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 5) },
-    weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2), app: t("WEEKLY", "APP", 20) },
+    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 1), code: t("FREE", "CODE", 2), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0) },
+    weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2), app: t("WEEKLY", "APP", 15) },
     plus: { message: t("PLUS", "MESSAGE", 50), image: t("PLUS", "IMAGE", 5), code: t("PLUS", "CODE", 10), smart: t("PLUS", "SMART", 3), app: t("PLUS", "APP", 30) },
     pro: { message: t("PRO", "MESSAGE", 120), image: t("PRO", "IMAGE", 10), code: t("PRO", "CODE", 30), smart: t("PRO", "SMART", 5), app: t("PRO", "APP", 60) },
   };

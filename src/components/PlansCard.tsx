@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 
 type Tier = "free" | "weekly" | "plus" | "pro";
 type Item = "weekly" | "plus" | "pro" | "images";
-type Kind = "message" | "image" | "code" | "smart";
+type Kind = "message" | "image" | "code" | "smart" | "app";
 
 interface Me {
   user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number; extra_images_until: string | null };
@@ -76,6 +76,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
     ["image", t(lang, "usageImages")],
     ["smart", t(lang, "usageSmart")],
     ["code", t(lang, "usageCode")],
+    ...(me.limits.app > 0 ? [["app", t(lang, "usageApps")] as [Kind, string]] : []),
   ];
 
   return (
@@ -142,6 +143,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
                     <li>{t(lang, "featMessages").replace("{n}", String(lim.message))}</li>
                     <li>{t(lang, "featImages").replace("{n}", String(lim.image))}</li>
                     <li>{t(lang, "featSmart").replace("{n}", String(lim.smart))}</li>
+                    {lim.app > 0 && <li>{t(lang, "featApps").replace("{n}", String(lim.app))}</li>}
                     {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideo").replace("{s}", String(me.videoSeconds))}</li>}
                   </>
                 ) : (

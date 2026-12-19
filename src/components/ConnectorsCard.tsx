@@ -23,6 +23,8 @@ const L = {
     refresh: "Refresh",
     error: "Couldn't load your apps. Try again.",
     off: "Apps aren't available right now.",
+    locked: "Connecting apps is part of the paid passes (Weekly, Plus, Pro). Get one in Plans above.",
+    perDay: "{n} app actions a day on your plan",
   },
   ar: {
     title: "التطبيقات",
@@ -35,6 +37,8 @@ const L = {
     refresh: "تحديث",
     error: "مقدرتش أجيب التطبيقات. جرّب تاني.",
     off: "التطبيقات مش متاحة دلوقتي.",
+    locked: "توصيل التطبيقات متاح في الباقات المدفوعة (أسبوعي، Plus، Pro). تقدر تشترك من الباقات اللي فوق.",
+    perDay: "{n} عملية على التطبيقات يوميًا في باقتك",
   },
 } as const;
 
@@ -53,6 +57,8 @@ export function ConnectorsCard({ lang }: { lang: UILang }) {
   const s = L[lang];
   const [apps, setApps] = useState<App[] | null>(null);
   const [enabled, setEnabled] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [limit, setLimit] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
   const [error, setError] = useState(false);
@@ -60,8 +66,10 @@ export function ConnectorsCard({ lang }: { lang: UILang }) {
   const load = useCallback(async () => {
     setError(false);
     try {
-      const d = await call<{ enabled: boolean; apps: App[] }>({ op: "list" });
+      const d = await call<{ enabled: boolean; locked?: boolean; limit?: number; apps: App[] }>({ op: "list" });
       setEnabled(d.enabled);
+      setLocked(d.locked === true);
+      setLimit(d.limit ?? 0);
       setApps(d.apps);
     } catch {
       setError(true);
@@ -115,6 +123,8 @@ export function ConnectorsCard({ lang }: { lang: UILang }) {
         </button>
       </div>
       <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{s.note}</p>
+      {locked && <p className="mt-3 rounded-xl bg-neutral-100 px-3 py-2.5 text-sm font-medium dark:bg-neutral-900">{s.locked}</p>}
+      {!locked && limit > 0 && <p className="mt-1 text-xs text-neutral-500">{s.perDay.replace("{n}", String(limit))}</p>}
       {error && <p className="mt-2 text-sm text-red-600">{s.error}</p>}
       {hint && <p className="mt-2 text-sm font-medium">{s.back}</p>}
       {apps && (

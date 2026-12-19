@@ -168,7 +168,9 @@ export async function POST(req: NextRequest) {
   // Connected apps (Composio): only when the message is about the user's apps,
   // so other messages don't wait on Composio.
   let appsReady = false;
-  if (connectorsEnabled() && APP_WORDS.test(lastText)) {
+  const appsAsked = connectorsEnabled() && APP_WORDS.test(lastText);
+  // Connected apps are a paid-plan feature.
+  if (appsAsked && msgQuota.tier !== "free") {
     try {
       const host = req.headers.get("host") ?? "zamil-two.vercel.app";
       const appSession = await userSession(session.uid, `https://${host}/connected`);
@@ -220,7 +222,11 @@ export async function POST(req: NextRequest) {
       auth,
       model,
       thinking,
-      systemPrompt: buildSystemPrompt(tools, loadSkills(), new Date(), memories),
+      systemPrompt:
+        buildSystemPrompt(tools, loadSkills(), new Date(), memories) +
+        (appsAsked && msgQuota.tier === "free"
+          ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
+          : ""),
       turns,
       tools,
       emit,

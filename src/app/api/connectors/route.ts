@@ -1,11 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, disconnectApp, userSession } from "@/lib/server/connectors";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { piDb, sessionFromHeaders, tierLimits, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 /**
  * POST /api/connectors { op: "list" | "connect" | "disconnect", toolkit? }
- *   list       → { enabled, apps: [{ slug, name, logo, connected }] }
+ *   list       → { enabled, locked, limit, apps: [{ slug, name, logo, connected }] }
+ * Paid plans only: on the free plan, list answers { locked: true } and the
+ * other ops are refused (no Composio session is created).
  *   connect    → { url }  (Composio Connect Link; open it, sign in, come back)
  *   disconnect → { ok }
  */
@@ -15,6 +17,14 @@ export async function POST(req: NextRequest) {
   if (!connectorsEnabled()) return NextResponse.json({ enabled: false, apps: [] });
   if (!rateLimit(`connectors:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const body = (await req.json().catch(() => ({}))) as { op?: string; toolkit?: string };
+  const user = await piDb<{ tier?: Tier } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
+  const tier: Tier = user?.tier ?? "free";
+  const limit = tierLimits()[tier].app;
+  if (limit <= 0) {
+    return body.op === "connect" || body.op === "disconnect"
+      ? NextResponse.json({ error: "plan_required" }, { status: 403 })
+      : NextResponse.json({ enabled: true, locked: true, limit: 0, apps: [] });
+  }
   const host = req.headers.get("host") ?? "zamil-two.vercel.app";
   const callbackUrl = `https://${host}/connected`;
   try {
@@ -25,7 +35,7 @@ export async function POST(req: NextRequest) {
     if (body.op === "disconnect" && typeof body.toolkit === "string" && CONNECTOR_TOOLKITS.includes(body.toolkit)) {
       return NextResponse.json({ ok: await disconnectApp(s, body.toolkit) });
     }
-    return NextResponse.json({ enabled: true, apps: await appStates(s) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ enabled: true, locked: false, limit, apps: await appStates(s) }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error(JSON.stringify({ event: "connectors_error", op: body.op, message: err instanceof Error ? err.message : String(err) }));
     return NextResponse.json({ error: "upstream_error" }, { status: 502 });

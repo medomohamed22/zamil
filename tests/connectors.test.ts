@@ -15,10 +15,11 @@ describe("connected apps", () => {
     expect(CONNECTOR_TOOLKITS).toContain("gmail");
   });
 
-  it("has a daily app allowance for every plan", () => {
+  it("keeps apps for paid plans, with a daily allowance", () => {
     const l = tierLimits();
-    expect(l.free.app).toBeGreaterThan(0);
-    expect(l.pro.app).toBeGreaterThan(l.free.app);
+    expect(l.free.app).toBe(0);
+    expect(l.weekly.app).toBeGreaterThan(0);
+    expect(l.pro.app).toBeGreaterThan(l.weekly.app);
   });
 
   it("is off without a Composio key", () => {

@@ -167,7 +167,10 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
           }
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
           if (r.resultType !== "completed") {
-            throw new Error(`${r.error || "The app call failed."} (Composio log ${r.logId})`);
+            // Why each action failed (from Composio's result), for the model and the logs. No content, just errors.
+            const why = failureReasons(r.data).slice(0, 3).join(" | ").slice(0, 600);
+            console.error(JSON.stringify({ event: "app_tool_failed", tool: t.function.name, logId: r.logId, error: r.error, why }));
+            throw new Error(`${r.error || "The app call failed."}${why ? ` — ${why}` : ""} (Composio log ${r.logId})`);
           }
           return { text: JSON.stringify(r.data) };
         },
@@ -364,4 +367,19 @@ export function appPreview(name: string, args: Record<string, unknown>): string 
     return q ? (q.length > 70 ? `${q.slice(0, 69)}…` : q) : undefined;
   }
   return undefined;
+}
+
+/** Error texts inside a Composio result (multi-execute keeps one per action). */
+export function failureReasons(data: unknown, depth = 0): string[] {
+  if (!data || typeof data !== "object" || depth > 4) return [];
+  const out: string[] = [];
+  const d = data as Record<string, unknown>;
+  for (const key of ["error", "message", "reason"]) {
+    if (typeof d[key] === "string" && d[key]) out.push(String(d[key]));
+  }
+  for (const v of Object.values(d)) {
+    if (Array.isArray(v)) for (const item of v) out.push(...failureReasons(item, depth + 1));
+    else if (v && typeof v === "object") out.push(...failureReasons(v, depth + 1));
+  }
+  return [...new Set(out)];
 }

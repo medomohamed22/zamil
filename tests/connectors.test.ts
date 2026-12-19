@@ -81,3 +81,13 @@ describe("Arabic emails", () => {
     expect(rtlEmailArgs(other)).toEqual(other);
   });
 });
+
+describe("failureReasons", () => {
+  it("collects nested action errors", async () => {
+    const { failureReasons } = await import("@/lib/server/connectors");
+    expect(failureReasons({ results: [{ error: "Forbidden: captions" }, { response: { message: "video not found" } }] })).toEqual([
+      "Forbidden: captions",
+      "video not found",
+    ]);
+  });
+});

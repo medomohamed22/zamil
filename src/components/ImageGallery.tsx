@@ -6,11 +6,12 @@ import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
 import { MarkupCanvas } from "./MarkupCanvas";
 import { ImageViewer } from "./Lightbox";
+import { saveFromApp } from "@/lib/client/download";
 
 export type ImageAction = "edit" | "reference" | "variations" | "markup";
 export type OnImageAction = (img: ProducedImage, action: ImageAction, file?: File) => void;
 
-async function shareImage(img: ProducedImage) {
+async function shareImage(img: ProducedImage, lang: UILang) {
   try {
     const blob = await (await fetch(img.url)).blob();
     const file = new File([blob], `zamil-${img.id}.${extOf(img.mime)}`, { type: img.mime });
@@ -21,7 +22,7 @@ async function shareImage(img: ProducedImage) {
   } catch {
     // Cancelled or unsupported: fall back to download.
   }
-  download(img);
+  download(img, lang);
 }
 
 interface Pending {
@@ -34,30 +35,9 @@ function extOf(mime: string): string {
   return mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
 }
 
-/** Save a file; cross-origin (stored) URLs are fetched first so the browser downloads instead of navigating. */
-async function saveUrl(url: string, name: string) {
-  let href = url;
-  let revoke = false;
-  if (!url.startsWith("data:") && !url.startsWith("blob:")) {
-    try {
-      href = URL.createObjectURL(await (await fetch(url)).blob());
-      revoke = true;
-    } catch {
-      window.open(url, "_blank", "noopener");
-      return;
-    }
-  }
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  if (revoke) setTimeout(() => URL.revokeObjectURL(href), 10_000);
-}
-
-function download(img: ProducedImage) {
-  void saveUrl(img.url, `zamil-${img.id}.${extOf(img.mime)}`);
+/** Save an image (works in Pi Browser too, see lib/client/download). */
+function download(img: ProducedImage, lang: UILang) {
+  void saveFromApp({ name: `zamil-${img.id}.${extOf(img.mime)}`, url: img.url, lang, kind: "image" });
 }
 
 /** Full-screen viewer with actions (see ImageViewer for zoom and close). */
@@ -104,12 +84,12 @@ function Lightbox({
       }
       actions={
         <>
-          {btn("download", t(lang, "download"), () => download(img), true)}
+          {btn("download", t(lang, "download"), () => download(img, lang), true)}
           {onAction && btn("pen", t(lang, "editImage"), () => act("edit"))}
           {onAction && btn("brush", t(lang, "markArea"), () => setMarking(true))}
           {onAction && btn("image", t(lang, "useAsReference"), () => act("reference"))}
           {onAction && btn("sparkle", t(lang, "variations"), () => act("variations"))}
-          {btn("share", t(lang, "share"), () => void shareImage(img))}
+          {btn("share", t(lang, "share"), () => void shareImage(img, lang))}
         </>
       }
     />
@@ -201,7 +181,7 @@ export function ImageGallery({
             </button>
             <button
               type="button"
-              onClick={() => download(img)}
+              onClick={() => download(img, lang)}
               aria-label={t(lang, "download")}
               className="absolute end-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100"
             >
@@ -279,7 +259,7 @@ export function VideoGallery({
                 </span>
                 <button
                   type="button"
-                  onClick={() => void saveUrl(v.url as string, `zamil-${v.id}.mp4`)}
+                  onClick={() => void saveFromApp({ name: `zamil-${v.id}.mp4`, url: v.url as string, lang, kind: "file" })}
                   className="flex shrink-0 items-center gap-1 font-semibold hover:text-black dark:hover:text-white"
                 >
                   <Icon name="download" className="h-3.5 w-3.5" />

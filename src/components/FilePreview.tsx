@@ -4,7 +4,8 @@ import { piAuthHeader } from "@/lib/client/pi";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ProducedFile } from "@/lib/agent/types";
-import { fileBlob, saveBlob } from "@/lib/client/files";
+import { fileBlob } from "@/lib/client/files";
+import { saveFromApp } from "@/lib/client/download";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -74,7 +75,7 @@ export function FilePreview({ file, lang, onClose }: { file: ProducedFile; lang:
         </p>
         <button
           type="button"
-          onClick={() => void fileBlob(file).then((b) => b && saveBlob(b, file.name))}
+          onClick={() => void saveFromApp({ name: file.name, url: file.base64 ? undefined : file.url, blob: () => fileBlob(file), lang, kind: "file" })}
           className="flex min-h-9 items-center gap-1.5 rounded-full bg-black px-3.5 text-xs font-semibold text-white dark:bg-white dark:text-black"
         >
           <Icon name="download" className="h-4 w-4" />

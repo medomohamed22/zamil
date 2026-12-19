@@ -1,5 +1,6 @@
 "use client";
 
+import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
 import { ConnectorsCard } from "@/components/ConnectorsCard";
 import { applyMemoryOps, fetchMemoryOps, memoriesFor } from "@/lib/client/memory";
@@ -1298,6 +1299,7 @@ export default function ZamilApp() {
           )}
         </main>
       </div>
+      <Toaster />
       {pendingApproval && (
         <ApprovalSheet
           key={pendingApproval.card.id}

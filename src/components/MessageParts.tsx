@@ -7,7 +7,8 @@ import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { speak, stopSpeaking } from "@/lib/client/tts";
 import { FilePreview } from "./FilePreview";
-import { fileBlob, fileExpired, saveBlob } from "@/lib/client/files";
+import { fileBlob, fileExpired } from "@/lib/client/files";
+import { saveFromApp } from "@/lib/client/download";
 
 
 /** Files the agent made: name, size, outline, Preview and Download. A
@@ -15,7 +16,7 @@ import { fileBlob, fileExpired, saveBlob } from "@/lib/client/files";
 export function FileAttachments({ files, lang }: { files: ChatFile[]; lang: UILang }) {
   const [preview, setPreview] = useState<ChatFile | null>(null);
   function download(file: ChatFile) {
-    void fileBlob(file).then((blob) => blob && saveBlob(blob, file.name));
+    void saveFromApp({ name: file.name, url: file.base64 ? undefined : file.url, blob: () => fileBlob(file), lang, kind: "file" });
   }
 
   return (

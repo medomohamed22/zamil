@@ -1,0 +1,97 @@
+"use client";
+
+/**
+ * Saving images and files, everywhere including Pi Browser.
+ *
+ * Pi Browser is an in-app browser: <a download> and blob links do nothing
+ * there. So inside Pi Browser:
+ *   1. A stored copy (https) opens in the phone's own browser, with the
+ *      storage server told to send it as a download (Supabase `download=`).
+ *   2. Otherwise the system share sheet with the file, when supported
+ *      (Save to Photos / Files / any app).
+ *   3. Otherwise a hint: images can be long-pressed and saved.
+ * Elsewhere, the normal download.
+ */
+
+import { inPiBrowser, openExternal } from "./pi";
+import { saveBlob } from "./files";
+import { toast } from "./toast";
+import type { UILang } from "@/lib/i18n";
+
+const MSG = {
+  en: {
+    external: "Opening in your phone's browser to save it…",
+    hintImage: "Press and hold the image, then choose “Save image”.",
+    hintFile: "Download isn't available here — open Zamil in your phone's browser to save this file.",
+  },
+  ar: {
+    external: "بيفتح في متصفح الموبايل عشان يتحفظ…",
+    hintImage: "اضغط مطولاً على الصورة واختار «حفظ الصورة».",
+    hintFile: "التحميل مش متاح هنا — افتح زميل من متصفح الموبايل عشان تحفظ الملف.",
+  },
+} as const;
+
+/** A stored (Supabase signed) URL that the server sends as an attachment named `name`. */
+export function attachmentUrl(url: string, name: string): string {
+  try {
+    const u = new URL(url);
+    if (u.pathname.includes("/storage/v1/object/sign/") || u.pathname.includes("/storage/v1/object/public/")) {
+      u.searchParams.set("download", name);
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+async function shareFile(blob: Blob, name: string): Promise<boolean> {
+  try {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Zamil" });
+      return true;
+    }
+  } catch {
+    // Cancelled or unsupported.
+  }
+  return false;
+}
+
+export async function saveFromApp(opts: {
+  name: string;
+  lang: UILang;
+  /** Stored copy or data/blob URL. */
+  url?: string;
+  /** Bytes, when there's no URL (or to share). */
+  blob?: () => Promise<Blob | null>;
+  kind: "image" | "file";
+}): Promise<void> {
+  const m = MSG[opts.lang];
+  const getBlob = async () => {
+    if (opts.blob) return opts.blob();
+    if (opts.url) {
+      try {
+        return await (await fetch(opts.url)).blob();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  if (!inPiBrowser()) {
+    const blob = await getBlob();
+    if (blob) saveBlob(blob, opts.name);
+    else if (opts.url) window.open(opts.url, "_blank", "noopener");
+    return;
+  }
+
+  if (opts.url?.startsWith("https://")) {
+    toast(m.external);
+    await openExternal(attachmentUrl(opts.url, opts.name));
+    return;
+  }
+  const blob = await getBlob();
+  if (blob && (await shareFile(blob, opts.name))) return;
+  toast(opts.kind === "image" ? m.hintImage : m.hintFile, 5000);
+}

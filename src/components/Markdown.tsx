@@ -17,17 +17,61 @@ type Source = { title: string; url: string };
  * takes one direction (textDir): an Arabic reply reads right to left even
  * when a line starts with an English word, and lists and tables follow it.
  */
+/** [label](https://…) — the label is shown, never the long address. */
+const MD_LINK = /\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/;
+/** The same pattern without capture groups (for splitting text). */
+const MD_LINK_SPLIT = /\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]+\)/;
+/** A bare address in the text (trailing punctuation stays outside). */
+const BARE_URL = /https?:\/\/[^\s<>()\[\]]*[^\s<>()\[\].,!?؟،:;"']/;
+
+/** Short, readable form of a URL: host + a hint of the path. */
+export function shortUrl(href: string): string {
+  try {
+    const u = new URL(href);
+    const host = u.hostname.replace(/^www\./, "");
+    const path = u.pathname.replace(/\/$/, "");
+    return path && path !== "/" ? `${host}/…` : host;
+  } catch {
+    return href.length > 40 ? `${href.slice(0, 39)}…` : href;
+  }
+}
+
+/** A link that never breaks the layout: label (or short address), opens in a new tab. */
+function LinkOut({ href, label }: { href: string; label?: string }) {
+  if (!/^https?:\/\//i.test(href)) return <>{label ?? href}</>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      title={href}
+      className="inline-flex max-w-full items-baseline gap-1 rounded font-semibold underline decoration-black/30 underline-offset-[3px] transition hover:decoration-black dark:decoration-white/40 dark:hover:decoration-white"
+    >
+      <bdi className="min-w-0 break-words">{label ?? shortUrl(href)}</bdi>
+      <Icon name="link" className="h-3 w-3 shrink-0 self-center opacity-60" />
+    </a>
+  );
+}
+
 function renderInline(
   text: string,
   keyPrefix: string,
   sources?: Source[],
 ): React.ReactNode[] {
   const out: React.ReactNode[] = [];
-  // Split on **bold**, `code`, and citation markers [n], keeping delimiters.
-  const parts = text.split(new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|\\[\\d+\\]|${INLINE_MATH.source.slice(1, -1)})`, "g"));
+  // Split on [links](url), bare URLs, **bold**, `code`, citation markers [n]
+  // and inline math, keeping the delimiters.
+  const parts = text.split(
+    new RegExp(`(${MD_LINK_SPLIT.source}|${BARE_URL.source}|\\*\\*[^*]+\\*\\*|\`[^\`]+\`|\\[\\d+\\]|${INLINE_MATH.source.slice(1, -1)})`, "g"),
+  );
   parts.forEach((part, i) => {
     const tex = part && (part[0] === "$" || part.startsWith("\\(")) ? inlineMathTex(part) : null;
-    if (tex !== null) {
+    const md = part ? new RegExp(`^${MD_LINK.source}$`).exec(part) : null;
+    if (md) {
+      out.push(<LinkOut key={`${keyPrefix}-l${i}`} href={md[2]} label={md[1]} />);
+    } else if (part && new RegExp(`^${BARE_URL.source}$`).test(part)) {
+      out.push(<LinkOut key={`${keyPrefix}-u${i}`} href={part} />);
+    } else if (tex !== null) {
       out.push(<MathTex key={`${keyPrefix}-m${i}`} tex={tex} />);
     } else if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       out.push(<strong key={`${keyPrefix}-b${i}`}>{part.slice(2, -2)}</strong>);

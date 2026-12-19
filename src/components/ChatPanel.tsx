@@ -375,7 +375,7 @@ export function ChatPanel({
                     ) : (
                       msg.text && (
                         <div
-                          className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-black px-4 py-3 text-sm leading-relaxed text-white dark:bg-white dark:text-black sm:max-w-[75%]"
+                          className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-black px-4 py-3 text-sm leading-relaxed text-white [overflow-wrap:anywhere] dark:bg-white dark:text-black sm:max-w-[75%]"
                           dir={textDir(msg.text, lang)}
                         >
                           {msg.text}

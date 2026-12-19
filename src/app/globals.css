@@ -264,6 +264,21 @@ body {
   }
 }
 
+/* Nothing may push the page sideways: long words, emails and addresses wrap. */
+html,
+body {
+  overflow-x: clip;
+}
+.zamil-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.zamil-md pre,
+.zamil-md code {
+  overflow-wrap: anywhere;
+}
+
 /* Reply typography: a little larger, with Arabic-friendly line height. */
 .zamil-md p,
 .zamil-md li {

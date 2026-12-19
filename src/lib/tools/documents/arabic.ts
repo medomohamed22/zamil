@@ -64,11 +64,27 @@ export interface DrawPiece {
  * full stop / comma comes after the number, i.e. to its left on the page).
  * LTR lines: words in logical order.
  */
+/**
+ * Word order for an RTL line, left to right on the page: the words are
+ * reversed, except that a run of consecutive Latin words ("Pi Network",
+ * "Next.js App Router") keeps its own left-to-right order inside the line.
+ */
+function visualOrderRtl(words: string[]): string[] {
+  const isLtr = (w: string) => LATIN_RE.test(w) && !ARABIC_RE.test(w);
+  const runs: string[][] = [];
+  for (const w of words) {
+    const prev = runs[runs.length - 1];
+    if (prev && isLtr(w) && isLtr(prev[prev.length - 1])) prev.push(w);
+    else runs.push([w]);
+  }
+  return runs.reverse().flat();
+}
+
 export function linePieces(logical: string): DrawPiece[] {
   const words = logical.split(/\s+/).filter((w) => w !== "");
   if (words.length === 0) return [];
   const rtl = lineDirection(logical) === "rtl";
-  const ordered = rtl ? [...words].reverse() : words;
+  const ordered = rtl ? visualOrderRtl(words) : words;
   const pieces: DrawPiece[] = [];
   ordered.forEach((word, i) => {
     const last = i === ordered.length - 1;

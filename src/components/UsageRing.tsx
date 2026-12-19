@@ -111,7 +111,7 @@ export function UsageRing({
         <div
           role="dialog"
           aria-label={t(lang, "usageToday")}
-          className="animate-zamil-fade absolute end-0 top-12 z-40 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-black/10 bg-white p-4 shadow-xl dark:border-white/15 dark:bg-neutral-950"
+          className="animate-zamil-fade fixed inset-x-3 top-14 z-40 mx-auto max-w-xs rounded-2xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:mx-0 sm:w-72 sm:max-w-none border border-black/10 bg-white p-4 shadow-xl dark:border-white/15 dark:bg-neutral-950"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold">{t(lang, "usageToday")}</p>

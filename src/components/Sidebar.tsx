@@ -103,9 +103,9 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
             props.onNewChat();
             props.onAfterNavigate();
           }}
-          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-black px-3.5 text-sm font-semibold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold transition hover:bg-black/5 dark:hover:bg-white/10"
         >
-          <Icon name="plus" className="h-4 w-4 shrink-0" />
+          <Icon name="compose" className="h-5 w-5 shrink-0" />
           {t(lang, "newChat")}
         </button>
         <label className="relative block">

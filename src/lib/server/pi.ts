@@ -326,6 +326,6 @@ export function piQuotaToolError(kind: LimitKind | "video", tier: Tier, limit?: 
       ? "This month's video is already used (Zamil Pro includes one 8-second video per 30-day pass). Tell the user it renews with their next Pro pass."
       : "Video generation is only in Zamil Pro (one 8-second video per 30-day pass). Tell the user they can get Pro from Settings → Plans.";
   }
-  const what = kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "smarter answers" : "messages";
+  const what = kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : "messages";
   return `Daily limit for ${what} reached on the ${tier} plan (${limit ?? 0}/day). It resets tomorrow. Tell the user plainly; a bigger pass is in Settings → Plans.`;
 }

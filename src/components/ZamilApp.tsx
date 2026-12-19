@@ -5,7 +5,6 @@ import type {
   Attachment,
   ChatConversation,
   ChatMessage,
-  ThinkingLevel,
 } from "@/lib/agents";
 import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
@@ -17,6 +16,7 @@ import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { PlansCard } from "@/components/PlansCard";
+import { UsageRing } from "@/components/UsageRing";
 import { SignInGate } from "@/components/SignInGate";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
@@ -44,8 +44,6 @@ import { clearBlobs, deleteBlobs, getBlobs, putBlobs } from "@/lib/client/blobSt
 import {
   AI_KEY_STORAGE,
   AI_MODEL_STORAGE,
-  AI_THINKING_STORAGE,
-  AI_WEBSEARCH_STORAGE,
   CHATS_KEY,
   downloadVideo,
   errorKey,
@@ -65,8 +63,6 @@ import {
   readMemories,
   readMemoryOn,
   readTheme,
-  readThinking,
-  readWebSearch,
   replyPatch,
   THEME_STORAGE,
   titleFrom,
@@ -103,8 +99,6 @@ export default function ZamilApp() {
   const [, setMode] = useState<"live" | "demo" | null>(null);
   // The AI key and model are server-side only (Vercel env); nothing is sent from here.
   const ai = { key: "", model: "" };
-  const [thinking, setThinking] = useState<ThinkingLevel>(() => readThinking());
-  const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
   const [memories, setMemories] = useState<MemoryItem[]>(() => readMemories());
   const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
   const [projects, setProjects] = useState<Project[]>(() => readProjects());
@@ -210,6 +204,13 @@ export default function ZamilApp() {
   }, [memories, projects, account, syncReady]);
 
   const signedIn = account !== null;
+  // Bumped when a reply finishes, so the usage ring refreshes.
+  const [usageTick, setUsageTick] = useState(0);
+  useEffect(() => {
+    // Refresh usage after each finished reply.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!sending) setUsageTick((n) => n + 1);
+  }, [sending]);
   const authHeader = useCallback(async (): Promise<Record<string, string>> => {
     const token = signedIn ? await accessToken() : null;
     return token ? { Authorization: `Bearer ${token}` } : {};
@@ -412,27 +413,6 @@ export default function ZamilApp() {
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
   const messages: ChatMessage[] = activeChat?.messages ?? [];
-
-  function setThinkingAndPersist(level: ThinkingLevel) {
-    setThinking(level);
-    try {
-      localStorage.setItem(AI_THINKING_STORAGE, level);
-    } catch {
-      // Storage unavailable — the setting still applies in memory.
-    }
-  }
-
-  function toggleWebSearch() {
-    setWebSearch((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(AI_WEBSEARCH_STORAGE, next ? "1" : "0");
-      } catch {
-        // Storage unavailable — the setting still applies in memory.
-      }
-      return next;
-    });
-  }
 
   // The AI key and model live on the server only: forget any key an older version stored here.
   useEffect(() => {
@@ -730,8 +710,6 @@ export default function ZamilApp() {
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
-          thinking,
-          webSearch,
           memory: memoryOn && !isTemp,
           ...(memoryOn && !isTemp ? { memories } : {}),
           stream: true,
@@ -846,15 +824,7 @@ export default function ZamilApp() {
     setView("chat");
   }
 
-  /** Show another version of a reply (index into versions; the last index = latest). */
-  function selectVersion(messageId: string, index: number) {
-    if (!activeChatId) return;
-    updateChatMessages(activeChatId, (msgs) =>
-      msgs.map((m) =>
-        m.id === messageId && m.versions ? { ...m, versionView: index >= m.versions.length ? undefined : index } : m,
-      ),
-    );
-  }
+
 
   /** Create a read-only share link for the current chat (text + stored media). */
   async function shareChat(): Promise<string | null> {
@@ -983,16 +953,7 @@ export default function ZamilApp() {
   }
 
   /** Like / dislike a reply (tap again to clear). Stored with the chat. */
-  function setFeedback(messageId: string, value: "like" | "dislike") {
-    if (!activeChatId) return;
-    updateChatMessages(activeChatId, (msgs) =>
-      msgs.map((m) =>
-        m.id === messageId
-          ? { ...m, feedback: m.feedback === value ? undefined : value }
-          : m,
-      ),
-    );
-  }
+
 
   function approveDraft(messageId: string) {
     if (!activeChatId) return;
@@ -1091,6 +1052,9 @@ export default function ZamilApp() {
               Zamil
             </span>
           )}
+          {account && view === "chat" && (
+            <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
+          )}
           {view === "chat" && (!activeChat || activeChat.messages.length === 0) && (
             <button
               type="button"
@@ -1117,7 +1081,7 @@ export default function ZamilApp() {
             title={t(lang, "newChat")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
           >
-            <Icon name="pen" className="h-5 w-5" />
+            <Icon name="compose" className="h-[22px] w-[22px]" />
           </button>
         </header>
 
@@ -1147,10 +1111,7 @@ export default function ZamilApp() {
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}
-              onRewrite={(id, kind) => void regenerateMessage(id, kind)}
-              onSelectVersion={selectVersion}
               onEditMessage={editMessage}
-              onFeedback={setFeedback}
               needsKey={needsKey}
               userName={userName}
               onOpenSettings={() => go("settings")}
@@ -1177,10 +1138,6 @@ export default function ZamilApp() {
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
               <SettingsView
                 lang={lang}
-                thinking={thinking}
-                onSetThinking={setThinkingAndPersist}
-                webSearch={webSearch}
-                onToggleWebSearch={toggleWebSearch}
                 onClearHistory={clearHistory}
                 onSetLang={setLangAndClose}
                 theme={theme}

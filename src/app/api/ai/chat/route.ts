@@ -1,5 +1,4 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { normalizeThinkingLevel } from "@/lib/agents";
 import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
@@ -25,7 +24,7 @@ import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { buildToolGroups, buildTools, routeGroups } from "@/lib/tools";
+import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { notifyPi, piAppForHost, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
@@ -102,11 +101,16 @@ export async function POST(req: NextRequest) {
 
   // The AI key and model are server-side only (Vercel env).
   const apiKey = process.env.META_API_KEY?.trim() || undefined;
-  const requestedThinking = normalizeThinkingLevel(body.thinking);
-  const thinking = requestedThinking === "high" ? "medium" : requestedThinking;
-  const webSearch = body.webSearch !== false;
+  // Web search is always available (the model decides); reasoning is chosen
+  // automatically from how hard the request is — minimal by default.
+  const webSearch = true;
   const wantsStream = body.stream === true;
   const lastText = contentText(allTurns[allTurns.length - 1].content);
+  const docChars = (lastText.match(/<document[\s\S]*?<\/document>/g) ?? []).reduce((n, d) => n + d.length, 0);
+  const lastContent = allTurns[allTurns.length - 1].content;
+  const imageCount = typeof lastContent === "string" ? 0 : lastContent.filter((p) => p.type === "image_url").length;
+  const difficulty = assessDifficulty(lastText, { docChars, images: imageCount });
+  const thinking = effortFor(difficulty);
 
   // Pi account required (session token from /api/pi/login).
   const session = sessionFromHeaders(req.headers);
@@ -134,8 +138,8 @@ export async function POST(req: NextRequest) {
   if (!msgQuota.ok) {
     return NextResponse.json({ error: "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit }, { status: 429 });
   }
-  // "Smarter" (regenerate / adjust → smarter) uses the stronger model while the plan allows it.
-  const wantsSmart = body.regenerate === true || body.rewrite === "smarter";
+  // Hard requests use the stronger model while the plan allows it (paid plans).
+  const wantsSmart = difficulty === "hard" || body.regenerate === true || body.rewrite === "smarter";
   let model = resolveChatModel(process.env.META_MODEL);
   let smart = false;
   if (wantsSmart) {

@@ -260,3 +260,23 @@ body {
 :lang(ar) .uppercase {
   letter-spacing: 0;
 }
+
+/* No scrollbars on touch screens (Pi Browser, phones): content still scrolls. */
+@media (pointer: coarse) {
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+/* Thin, quiet scrollbars elsewhere. */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0 0 0 / 0.15) transparent;
+  }
+  .dark * {
+    scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  }
+}

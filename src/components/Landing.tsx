@@ -42,7 +42,7 @@ const COPY = {
     plansTitle: "Plans, paid in Pi",
     plansSub: "Start free. Passes are paid in Pi at the live market rate, locked for 10 minutes when you buy.",
     plan: { free: "Free", weekly: "Weekly", plus: "Plus", pro: "Pro", forever: "forever", d7: "7 days", d30: "30 days" },
-    perDay: { msg: "messages a day", img: "images a day", smart: "smarter answers a day" },
+    perDay: { msg: "messages a day", img: "images a day", smart: "advanced answers a day" },
     video: `1 video (${VIDEO_SECONDS}s) per pass`,
     faqTitle: "Questions",
     faq: [
@@ -96,7 +96,7 @@ const COPY = {
     plansTitle: "الباقات، والدفع بعملة Pi",
     plansSub: "ابدأ مجانًا. الباقات تُدفع بـ Pi بسعر السوق الحالي، ويُثبَّت السعر 10 دقائق عند الشراء.",
     plan: { free: "مجاني", weekly: "أسبوعي", plus: "بلس", pro: "برو", forever: "دائمًا", d7: "7 أيام", d30: "30 يومًا" },
-    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود أذكى يوميًا" },
+    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود متقدمة يوميًا" },
     video: `فيديو واحد (${VIDEO_SECONDS} ثوانٍ) لكل باقة`,
     faqTitle: "أسئلة شائعة",
     faq: [

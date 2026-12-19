@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp", "ffmpeg-static"],
   partialPrefetching: true,
   turbopack: {
+    // The in-browser TTS (Piper/emscripten) has a Node-only branch that requires fs/path.
+    resolveAlias: {
+      fs: { browser: "./src/lib/empty-module.ts" },
+      path: { browser: "./src/lib/empty-module.ts" },
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

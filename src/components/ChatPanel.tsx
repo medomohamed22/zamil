@@ -29,7 +29,6 @@ import { PiSignInButton } from "./PiSignInButton";
 import { VoiceMode } from "./VoiceMode";
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
-import type { Rewrite } from "@/lib/agent/request";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
 import type React from "react";
 
@@ -89,26 +88,10 @@ interface ChatPanelProps {
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
   onRegenerate: (messageId: string) => void;
-  onRewrite: (messageId: string, kind: Rewrite) => void;
-  onSelectVersion: (messageId: string, index: number) => void;
   onEditMessage: (messageId: string, text: string) => void;
-  onFeedback: (messageId: string, value: "like" | "dislike") => void;
 }
 
 /** Small token line under a reply: total tokens and how much came from cache. */
-function UsageLine({ usage, lang }: { usage: NonNullable<ChatMessage["usage"]>; lang: UILang }) {
-  const total = usage.prompt + usage.completion;
-  if (total <= 0) return null;
-  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-  const cachedPct = usage.prompt > 0 ? Math.round((100 * usage.cached) / usage.prompt) : 0;
-  return (
-    <p className="mt-1 text-[11px] text-neutral-400 dark:text-neutral-500" dir="auto" title={usage.model}>
-      {lang === "ar"
-        ? `${k(total)} توكن · ${cachedPct}% من الكاش · ${usage.steps} ${usage.steps === 1 ? "خطوة" : "خطوات"}`
-        : `${k(total)} tokens · ${cachedPct}% cached · ${usage.steps} step${usage.steps === 1 ? "" : "s"}`}
-    </p>
-  );
-}
 
 export function ChatPanel({
   lang,
@@ -121,10 +104,7 @@ export function ChatPanel({
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
-  onRewrite,
-  onSelectVersion,
   onEditMessage,
-  onFeedback,
   needsKey,
   userName,
   onOpenSettings,
@@ -522,15 +502,9 @@ export function ChatPanel({
                         message={msg}
                         lang={lang}
                         copied={copiedId === msg.id}
-                        sending={sending}
                         onCopy={() => copyMessage(msg)}
-                        onRegenerate={() => onRegenerate(msg.id)}
-                        onRewrite={(kind) => onRewrite(msg.id, kind)}
-                        onSelectVersion={(i) => onSelectVersion(msg.id, i)}
-                        onFeedback={(value) => onFeedback(msg.id, value)}
                       />
                     )}
-                    {!msg.streaming && msg.usage && <UsageLine usage={msg.usage} lang={lang} />}
                   </div>
                 </li>
               );

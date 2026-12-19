@@ -135,3 +135,39 @@ export function chooseModel(opts: {
             : undefined;
   return reason ? { model: opts.strongModel, escalated: true, reason } : { model: opts.defaultModel, escalated: false };
 }
+
+export type Difficulty = "easy" | "medium" | "hard";
+
+/**
+ * How hard a request is, from the text alone (no model call):
+ *  - hard: long documents/requests, proofs, full plans, debugging, deep analysis
+ *  - medium: math, code, comparisons, multi-step "how to", attachments
+ *  - easy: everything else (greetings, quick facts, short writing)
+ * Used to pick the reasoning effort (minimal by default) and, for hard
+ * requests on paid plans, the stronger model.
+ */
+export function assessDifficulty(text: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
+  const t = text.toLowerCase();
+  const docChars = opts.docChars ?? 0;
+  if (
+    docChars > 30_000 ||
+    text.length > 2_500 ||
+    /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|proof|prove|اثبت|أثبت|debug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/.test(t)
+  ) {
+    return "hard";
+  }
+  if (
+    docChars > 0 ||
+    (opts.images ?? 0) > 0 ||
+    text.length > 600 ||
+    /```|\bcode\b|كود|برمج|معادلة|equation|calculate|احسب|حل المسألة|solve|قارن|compare|الفرق بين|difference between|خطوات|steps|اشرح|explain|why|ليه|لماذا|كيف|how (do|to|can)|translate|ترجم|summar|لخص|تلخيص/.test(t)
+  ) {
+    return "medium";
+  }
+  return "easy";
+}
+
+/** Reasoning effort per difficulty: as little thinking as the request allows. */
+export function effortFor(d: Difficulty): "minimal" | "low" | "medium" {
+  return d === "hard" ? "medium" : d === "medium" ? "low" : "minimal";
+}

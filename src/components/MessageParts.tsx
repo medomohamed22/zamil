@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Rewrite } from "@/lib/agent/request";
 import type { ChatFile, ChatMessage } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
+import { speak, stopSpeaking } from "@/lib/client/tts";
 import { FilePreview } from "./FilePreview";
 import { fileBlob, fileExpired, saveBlob } from "@/lib/client/files";
 
@@ -277,179 +277,56 @@ export function MessageActions({
   message,
   lang,
   copied,
-  sending,
   onCopy,
-  onRegenerate,
-  onRewrite,
-  onSelectVersion,
-  onFeedback,
 }: {
   message: ChatMessage;
   lang: UILang;
   copied: boolean;
-  sending: boolean;
   onCopy: () => void;
-  onRegenerate: () => void;
-  onRewrite: (kind: Rewrite) => void;
-  onSelectVersion?: (index: number) => void;
-  onFeedback: (value: "like" | "dislike") => void;
 }) {
-  const [speaking, setSpeaking] = useState(false);
-  const [adjustOpen, setAdjustOpen] = useState(false);
-  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
-  useEffect(() => () => {
-    if (speaking) window.speechSynthesis.cancel();
-  }, [speaking]);
+  const [voice, setVoice] = useState<"idle" | "loading" | "speaking">("idle");
+  const [progress, setProgress] = useState<number | null>(null);
+  useEffect(() => () => stopSpeaking(), []);
   function toggleSpeak() {
-    const synth = window.speechSynthesis;
-    if (speaking) {
-      synth.cancel();
-      setSpeaking(false);
+    if (voice !== "idle") {
+      stopSpeaking();
+      setVoice("idle");
       return;
     }
-    synth.cancel();
-    const plain = (message.text ?? "")
-      .replace(/```[\s\S]*?```/g, " ")
-      .replace(/\[(\d+)\]/g, "")
-      .replace(/[*_`#>|]/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const u = new SpeechSynthesisUtterance(plain);
-    const ar = /[\u0600-\u06FF]/.test(plain);
-    u.lang = ar ? "ar-EG" : "en-US";
-    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(ar ? "ar" : "en"));
-    if (voice) u.voice = voice;
-    u.onend = () => setSpeaking(false);
-    u.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    synth.speak(u);
+    setVoice("loading");
+    void speak(message.text ?? "", {
+      onLoading: (p) => setProgress(p),
+      onStart: () => setVoice("speaking"),
+      onEnd: () => {
+        setVoice("idle");
+        setProgress(null);
+      },
+    }).catch(() => setVoice("idle"));
   }
-  const base =
-    "flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition";
+  const base = "flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition";
   const idle = "text-neutral-500 hover:bg-black/5 hover:text-black dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white";
   return (
-    <div className="mt-2.5 flex items-center gap-1 border-t border-black/10 pt-1.5 dark:border-white/10">
-      {message.versions && message.versions.length > 0 && onSelectVersion && (
-        <span dir="ltr" className="me-1 flex items-center rounded-lg text-xs font-semibold tabular-nums text-neutral-500 dark:text-neutral-400">
-          {(() => {
-            const total = message.versions.length + 1;
-            const cur = message.versionView ?? total - 1;
-            return (
-              <>
-                <button
-                  type="button"
-                  disabled={cur === 0 || sending}
-                  onClick={() => onSelectVersion(cur - 1)}
-                  aria-label={t(lang, "prevVersion")}
-                  className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
-                >
-                  <Icon name="chevron-left" className="h-4 w-4" />
-                </button>
-                <span aria-label={t(lang, "version")}>{cur + 1}/{total}</span>
-                <button
-                  type="button"
-                  disabled={cur === total - 1 || sending}
-                  onClick={() => onSelectVersion(cur + 1)}
-                  aria-label={t(lang, "nextVersion")}
-                  className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
-                >
-                  <Icon name="chevron-right" className="h-4 w-4" />
-                </button>
-              </>
-            );
-          })()}
-        </span>
-      )}
-      <button type="button" onClick={onCopy} title={t(lang, "copy")} className={`${base} ${idle}`}>
-        <Icon name={copied ? "check" : "copy"} className="h-3.5 w-3.5" />
-        {copied ? t(lang, "copied") : t(lang, "copy")}
+    <div className="mt-1.5 flex items-center gap-0.5">
+      <button type="button" onClick={onCopy} title={t(lang, "copy")} aria-label={t(lang, "copy")} className={`${base} ${idle}`}>
+        <Icon name={copied ? "check" : "copy"} className="h-4 w-4" />
       </button>
       <button
         type="button"
-        onClick={onRegenerate}
-        disabled={sending}
-        title={t(lang, "regenerate")}
-        className={`${base} ${idle} disabled:cursor-default disabled:opacity-40`}
+        onClick={toggleSpeak}
+        aria-pressed={voice !== "idle"}
+        title={t(lang, voice === "idle" ? "readAloud" : "stopReading")}
+        aria-label={t(lang, voice === "idle" ? "readAloud" : "stopReading")}
+        className={`${base} ${voice === "idle" ? idle : "bg-black text-white dark:bg-white dark:text-black"}`}
       >
-        <Icon name="refresh" className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">{t(lang, "regenerate")}</span>
-      </button>
-      <span className="relative">
-        <button
-          type="button"
-          onClick={() => setAdjustOpen((v) => !v)}
-          disabled={sending}
-          aria-haspopup="menu"
-          aria-expanded={adjustOpen}
-          className={`${base} ${idle} disabled:cursor-default disabled:opacity-40`}
-        >
-          <Icon name="sparkle" className="h-3.5 w-3.5" />
-          {t(lang, "adjustReply")}
-        </button>
-        {adjustOpen && (
+        {voice === "loading" ? (
           <>
-            <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setAdjustOpen(false)} />
-            <span role="menu" className="absolute bottom-full start-0 z-20 mb-1 flex w-36 flex-col rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/15 dark:bg-neutral-900">
-              {(["shorter", "longer", "simpler", "smarter"] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAdjustOpen(false);
-                    onRewrite(k);
-                  }}
-                  className="min-h-9 rounded-lg px-3 text-start text-sm font-medium transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  {t(lang, k)}
-                </button>
-              ))}
-            </span>
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            {progress !== null && <span className="tabular-nums">{progress}%</span>}
           </>
+        ) : (
+          <Icon name={voice === "speaking" ? "stop" : "volume"} className="h-4 w-4" />
         )}
-      </span>
-      {canSpeak && (
-        <button
-          type="button"
-          onClick={toggleSpeak}
-          aria-pressed={speaking}
-          title={t(lang, speaking ? "stopReading" : "readAloud")}
-          aria-label={t(lang, speaking ? "stopReading" : "readAloud")}
-          className={`${base} ${speaking ? "bg-black text-white dark:bg-white dark:text-black" : idle}`}
-        >
-          <Icon name={speaking ? "stop" : "volume"} className="h-3.5 w-3.5" />
-        </button>
-      )}
-      <span className="ms-auto flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onFeedback("like")}
-          aria-pressed={message.feedback === "like"}
-          title={t(lang, "like")}
-          aria-label={t(lang, "like")}
-          className={`${base} ${
-            message.feedback === "like"
-              ? "bg-black text-white dark:bg-white dark:text-black"
-              : idle
-          }`}
-        >
-          <Icon name="thumb-up" className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onFeedback("dislike")}
-          aria-pressed={message.feedback === "dislike"}
-          title={t(lang, "dislike")}
-          aria-label={t(lang, "dislike")}
-          className={`${base} ${
-            message.feedback === "dislike"
-              ? "bg-black text-white dark:bg-white dark:text-black"
-              : idle
-          }`}
-        >
-          <Icon name="thumb-down" className="h-3.5 w-3.5" />
-        </button>
-      </span>
+      </button>
     </div>
   );
 }

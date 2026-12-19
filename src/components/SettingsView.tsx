@@ -2,7 +2,6 @@
 
 import type React from "react";
 
-import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import type { MemoryItem } from "@/lib/agent/types";
 import { Icon } from "./icons";
@@ -11,10 +10,6 @@ interface SettingsViewProps {
   /** Extra sections shown under the title (e.g. usage). */
   extra?: React.ReactNode;
   lang: UILang;
-  thinking: ThinkingLevel;
-  onSetThinking: (level: ThinkingLevel) => void;
-  webSearch: boolean;
-  onToggleWebSearch: () => void;
   onClearHistory: () => void;
   onSetLang: (lang: UILang) => void;
   theme: "light" | "dark";
@@ -25,26 +20,8 @@ interface SettingsViewProps {
   onDeleteMemory: (id: string) => void;
 }
 
-const THINKING_LABEL_KEY: Record<ThinkingLevel, "thinkingMinimal" | "thinkingLow" | "thinkingMedium" | "thinkingHigh"> = {
-  minimal: "thinkingMinimal",
-  low: "thinkingLow",
-  medium: "thinkingMedium",
-  high: "thinkingHigh",
-};
-
-const THINKING_DESC_KEY: Record<ThinkingLevel, "thinkingMinimalDesc" | "thinkingLowDesc" | "thinkingMediumDesc" | "thinkingHighDesc"> = {
-  minimal: "thinkingMinimalDesc",
-  low: "thinkingLowDesc",
-  medium: "thinkingMediumDesc",
-  high: "thinkingHighDesc",
-};
-
 export function SettingsView({
   lang,
-  thinking,
-  onSetThinking,
-  webSearch,
-  onToggleWebSearch,
   onClearHistory,
   onSetLang,
   theme,
@@ -111,63 +88,7 @@ export function SettingsView({
         </div>
       </section>
 
-      <section
-        aria-label={t(lang, "replySettings")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
-      >
-        <h3 className="text-base font-bold">{t(lang, "replySettings")}</h3>
 
-        <p className="mt-4 text-sm font-semibold">{t(lang, "thinkingLevel")}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "thinkingSub")}</p>
-        <div
-          className="mt-2 grid grid-cols-4 gap-1.5"
-          role="group"
-          aria-label={t(lang, "thinkingLevel")}
-        >
-          {THINKING_LEVELS.map((level) => (
-            <button
-              key={level}
-              type="button"
-              onClick={() => onSetThinking(level)}
-              aria-pressed={thinking === level}
-              className={`min-h-11 rounded-lg px-1 text-xs font-semibold transition sm:text-sm ${
-                thinking === level
-                  ? "bg-black text-white dark:bg-white dark:text-black"
-                  : "border border-black/20 bg-white dark:border-white/20 dark:bg-black hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              }`}
-            >
-              {t(lang, THINKING_LABEL_KEY[level])}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">{t(lang, THINKING_DESC_KEY[thinking])}</p>
-
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">{t(lang, "webSearch")}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-              {t(lang, "webSearchSub")}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={webSearch}
-            aria-label={t(lang, "webSearch")}
-            onClick={onToggleWebSearch}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-              webSearch ? "bg-black" : "bg-neutral-300 dark:bg-neutral-700"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                webSearch ? "start-[22px]" : "start-0.5"
-              }`}
-            />
-          </button>
-        </div>
-
-      </section>
 
       <section
         aria-label={t(lang, "memorySection")}

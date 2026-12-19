@@ -77,6 +77,8 @@ export interface RunAgentInput {
   preloadGroups?: string[];
   /** Stop calling tools once a turn has used this many tokens (cost guardrail). */
   maxTurnTokens?: number;
+  /** Longest reply per model call (tokens), e.g. for the free trial. */
+  maxReplyTokens?: number;
   /** Same key for requests that share the system prompt + tools prefix. */
   promptCacheKey?: string;
   /** Model to retry with when the main model fails twice in a row. */
@@ -282,6 +284,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           messages,
           tools: withTools ? toWireTools(active) : undefined,
           reasoningEffort: input.thinking,
+          ...(input.maxReplyTokens ? { maxTokens: input.maxReplyTokens } : {}),
           promptCacheKey: input.promptCacheKey,
           signal: input.signal,
           onDelta: (d) => {

@@ -31,12 +31,14 @@ export interface ToolOptions {
   webSearch: boolean;
   /** Memory tools are offered only when the user has memory turned on. */
   memory?: boolean;
+  /** Image tools (off for the free trial). */
+  images?: boolean;
 }
 
 export function buildTools(opts: ToolOptions): Tool[] {
   return [
     ...(opts.webSearch ? [webSearchTool, webFetchTool] : []),
-    generateImageTool,
+    ...(opts.images === false ? [] : [generateImageTool]),
     draftEmailTool,
     calculateTool,
     datetimeTool,

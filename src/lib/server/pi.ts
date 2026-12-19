@@ -167,7 +167,8 @@ export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const e = process.env;
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
-    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 1), code: t("FREE", "CODE", 2), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0) },
+    // Free = a one-time trial of a few short messages (lifetime, not daily): no images, web search, code or apps.
+    free: { message: t("FREE", "MESSAGE", 5), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0) },
     weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2), app: t("WEEKLY", "APP", 15) },
     plus: { message: t("PLUS", "MESSAGE", 50), image: t("PLUS", "IMAGE", 5), code: t("PLUS", "CODE", 10), smart: t("PLUS", "SMART", 3), app: t("PLUS", "APP", 30) },
     pro: { message: t("PRO", "MESSAGE", 120), image: t("PRO", "IMAGE", 10), code: t("PRO", "CODE", 30), smart: t("PRO", "SMART", 5), app: t("PRO", "APP", 60) },
@@ -372,6 +373,12 @@ export async function piChatGate(uid: string, wantSmart: boolean, signal?: Abort
 }
 
 /** How many chats each plan keeps synced (older chats stay on the device). Env: ZAMIL_CHATS_<TIER>. */
+/** Free trial: longest message the user can send, and the longest reply (tokens). */
+export const FREE_TRIAL = {
+  inputChars: Number(process.env.ZAMIL_FREE_INPUT_CHARS) || 500,
+  replyTokens: Number(process.env.ZAMIL_FREE_REPLY_TOKENS) || 400,
+};
+
 export function chatCaps(): Record<Tier, number> {
   const n = (name: string, d: number) => {
     const v = Number(process.env[`ZAMIL_CHATS_${name}`]);

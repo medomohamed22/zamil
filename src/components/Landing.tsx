@@ -11,7 +11,7 @@ const COPY = {
     h1a: "Your AI teammate",
     h1b: "writes, searches, designs and makes your files.",
     lead: "Ask anything, get an image or a PDF report, work with your Gmail and Calendar, check the live Pi price and study with a clear plan — in English or Arabic, signed in with your Pi account.",
-    cta: "Start chatting free →",
+    cta: "Try it free →",
     ctaNote: "Sign in with Pi · works in Pi Browser and any browser",
     sample: {
       q1: "Make an Eid greeting card for the Ahmed family",
@@ -43,13 +43,14 @@ const COPY = {
       ["Ask for anything", "Get an answer, an image or a file to download and share."],
     ],
     plansTitle: "Plans, paid in Pi",
-    plansSub: "Start free. Passes are paid in Pi at the live market rate, locked for 10 minutes when you buy.",
-    plan: { free: "Free", weekly: "Weekly", plus: "Plus", pro: "Pro", forever: "forever", d7: "7 days", d30: "30 days" },
+    plansSub: "Try Zamil free, then pick a pass. Passes are paid in Pi at the live market rate, locked for 10 minutes when you buy.",
+    plan: { free: "Free trial", weekly: "Weekly", plus: "Plus", pro: "Pro", forever: "one time", d7: "7 days", d30: "30 days" },
+    trial: ["short trial messages", "Short messages and answers", "No images, web search or apps"],
     perDay: { msg: "messages a day", img: "images a day", smart: "advanced answers a day", app: "app actions a day (Gmail, Calendar…)" },
     video: "Video generation — coming soon",
     faqTitle: "Questions",
     faq: [
-      ["Is Zamil free?", "Yes. The free plan has daily limits that renew every day. Weekly, Plus and Pro passes raise them and are paid in Pi."],
+      ["Is Zamil free?", "You can try it free: every new account gets a few short trial messages. After that, Weekly, Plus and Pro passes unlock everything — images, web search, files, apps — and are paid once in Pi."],
       ["How do I pay?", "In the Pi Browser, open Settings → Plans and pay from your Pi wallet. The price in Pi follows the live market rate."],
       ["Can I use it outside the Pi Browser?", "Yes — sign in with Pi from any browser and chat. Buying a pass needs the Pi Browser."],
       ["Are my chats private?", "Your chats are tied to your Pi account and nobody else can see them. We don't sell data. Generated images and files are deleted after 30 days."],
@@ -70,7 +71,7 @@ const COPY = {
     h1a: "زميلك الذكي",
     h1b: "يكتب، يبحث، يرسم، ويصنع ملفاتك.",
     lead: "اسأل أي سؤال، اطلب صورة أو تقرير PDF، اشتغل على إيميلك وتقويمك، اعرف سعر Pi لحظيًا، وذاكر بخطة مرتبة. كل ده بالعربي أو الإنجليزي، وبحسابك في Pi.",
-    cta: "ابدأ المحادثة مجانًا ←",
+    cta: "جرّب مجانًا ←",
     ctaNote: "تسجيل الدخول بحساب Pi · يعمل في متصفح Pi وأي متصفح",
     sample: {
       q1: "اعمل لي كارت تهنئة بالعيد باسم عيلة أحمد",
@@ -102,13 +103,14 @@ const COPY = {
       ["اطلب أي شيء", "رد، أو صورة، أو ملف جاهز للتحميل والمشاركة."],
     ],
     plansTitle: "الباقات، والدفع بعملة Pi",
-    plansSub: "ابدأ مجانًا. الباقات تُدفع بـ Pi بسعر السوق الحالي، ويُثبَّت السعر 10 دقائق عند الشراء.",
-    plan: { free: "مجاني", weekly: "أسبوعي", plus: "بلس", pro: "برو", forever: "دائمًا", d7: "7 أيام", d30: "30 يومًا" },
+    plansSub: "جرّب زميل مجانًا، وبعدها اختار باقة. الباقات تُدفع بـ Pi بسعر السوق الحالي، ويُثبَّت السعر 10 دقائق عند الشراء.",
+    plan: { free: "تجربة مجانية", weekly: "أسبوعي", plus: "بلس", pro: "برو", forever: "مرة واحدة", d7: "7 أيام", d30: "30 يومًا" },
+    trial: ["رسائل تجربة قصيرة", "رسائل وردود قصيرة", "بدون صور أو بحث أو تطبيقات"],
     perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود متقدمة يوميًا", app: "عملية على تطبيقاتك يوميًا (Gmail، التقويم…)" },
     video: "إنشاء الفيديو — قريبًا",
     faqTitle: "أسئلة شائعة",
     faq: [
-      ["هل زميل مجاني؟", "نعم. الباقة المجانية لها حدود يومية تتجدد كل يوم، والباقات الأسبوعية وبلس وبرو ترفعها وتُدفع بـ Pi."],
+      ["هل زميل مجاني؟", "تقدر تجربه مجانًا: كل حساب جديد له رسائل تجربة قصيرة. بعدها الباقات الأسبوعية وبلس وبرو بتفتح كل حاجة — الصور والبحث والملفات والتطبيقات — وتُدفع مرة واحدة بـ Pi."],
       ["كيف أدفع؟", "في متصفح Pi افتح الإعدادات ← الباقات وادفع من محفظة Pi. سعر الباقة بالـ Pi يتبع سعر السوق الحالي."],
       ["هل يعمل خارج متصفح Pi؟", "نعم، سجّل الدخول بحساب Pi من أي متصفح وتحدث مع زميل. شراء الباقات فقط يحتاج متصفح Pi."],
       ["هل محادثاتي آمنة؟", "محادثاتك مرتبطة بحسابك في Pi ولا يراها غيرك، ولا نبيع بياناتك. الصور والملفات المولدة تُحذف بعد 30 يومًا."],
@@ -252,8 +254,18 @@ export function Landing({ lang }: { lang: Lang }) {
                   <p className="text-lg font-bold">{p.name}</p>
                   <p className="mt-1 text-sm opacity-70">{p.period}</p>
                   <ul className="mt-5 flex-1 space-y-2.5 text-[15px]">
-                    <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.message} {c.perDay.msg}</li>
-                    <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.image} {c.perDay.img}</li>
+                    {p.key === "free" ? (
+                      <>
+                        <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.message} {c.trial[0]}</li>
+                        <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{c.trial[1]}</li>
+                        <li className="flex items-center gap-2 opacity-60"><Icon name="close" className="h-4 w-4 shrink-0" />{c.trial[2]}</li>
+                      </>
+                    ) : (
+                      <>
+                        <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.message} {c.perDay.msg}</li>
+                        <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.image} {c.perDay.img}</li>
+                      </>
+                    )}
                     {p.lim.smart > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.smart} {c.perDay.smart}</li>}
                     {p.lim.app > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.app} {c.perDay.app}</li>}
                     {p.video && <li className="flex items-center gap-2 opacity-70"><Icon name="video" className="h-4 w-4 shrink-0" />{c.video}</li>}

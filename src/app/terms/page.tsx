@@ -22,7 +22,7 @@ export default function TermsPage() {
         {
           title: "Plans and payments in Pi",
           body: [
-            "The free plan has daily limits. Weekly, Plus and Pro passes and the image pack raise them for a fixed time (7 or 30 days) and are paid once in Pi through the Pi Wallet — they don't renew automatically. Connected apps are included only in paid passes, with a daily number of app actions.",
+            "Every new account gets a one-time free trial of a few short messages (no images, web search or connected apps). Weekly, Plus and Pro passes and the image pack raise them for a fixed time (7 or 30 days) and are paid once in Pi through the Pi Wallet — they don't renew automatically. Connected apps are included only in paid passes, with a daily number of app actions.",
             "The price in Pi is calculated from the live market rate when you start a purchase and is locked for 10 minutes. The amount shown in your Pi Wallet is the amount you pay.",
             "A pass starts when the payment is confirmed on the Pi blockchain. Buying the same pass again extends it; a higher pass starts immediately.",
             "Blockchain payments can't be reversed. If something went wrong with a payment, contact us through the Pi app and we'll help.",
@@ -58,7 +58,7 @@ export default function TermsPage() {
         {
           title: "الباقات والدفع بعملة Pi",
           body: [
-            "الباقة المجانية لها حدود يومية. الباقات الأسبوعية وبلس وبرو وباقة الصور ترفع الحدود لمدة محددة (7 أو 30 يومًا) وتُدفع مرة واحدة بعملة Pi عبر محفظة Pi، ولا تتجدد تلقائيًا. التطبيقات المتصلة متاحة في الباقات المدفوعة فقط، بعدد يومي من العمليات.",
+            "كل حساب جديد له تجربة مجانية لمرة واحدة من رسائل قصيرة قليلة (بدون صور أو بحث في الويب أو تطبيقات متصلة). الباقات الأسبوعية وبلس وبرو وباقة الصور ترفع الحدود لمدة محددة (7 أو 30 يومًا) وتُدفع مرة واحدة بعملة Pi عبر محفظة Pi، ولا تتجدد تلقائيًا. التطبيقات المتصلة متاحة في الباقات المدفوعة فقط، بعدد يومي من العمليات.",
             "يُحسب السعر بالـ Pi من سعر السوق الحالي عند بدء الشراء، ويُثبَّت لمدة 10 دقائق. المبلغ الظاهر في محفظة Pi هو ما تدفعه.",
             "تبدأ الباقة عند تأكيد الدفعة على بلوكتشين Pi. شراء نفس الباقة مرة أخرى يمددها، والباقة الأعلى تبدأ فورًا.",
             "مدفوعات البلوكتشين لا يمكن عكسها. إذا حدثت مشكلة في الدفع تواصل معنا عبر تطبيق Pi وسنساعدك.",

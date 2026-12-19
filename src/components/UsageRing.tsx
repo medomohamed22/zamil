@@ -75,12 +75,17 @@ export function UsageRing({
   const until = me.user.plan_until
     ? new Date(me.user.plan_until).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short" })
     : "";
-  const rows: [Kind, string][] = [
-    ["message", t(lang, "usageMessages")],
-    ["image", t(lang, "usageImages")],
-    ["smart", t(lang, "usageSmart")],
-    ["code", t(lang, "usageCode")],
-  ];
+  // Free trial: one lifetime count of messages; paid plans: today's usage.
+  const trial = me.user.tier === "free";
+  const rows: [Kind, string][] = trial
+    ? [["message", t(lang, "trialMessages")]]
+    : [
+        ["message", t(lang, "usageMessages")],
+        ["image", t(lang, "usageImages")],
+        ["smart", t(lang, "usageSmart")],
+        ["code", t(lang, "usageCode")],
+      ];
+  const title = t(lang, trial ? "trialTitle" : "usageToday");
 
   return (
     <div ref={ref} className="relative shrink-0">
@@ -88,8 +93,8 @@ export function UsageRing({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={t(lang, "usageToday")}
-        title={t(lang, "usageToday")}
+        aria-label={title}
+        title={title}
         className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
       >
         <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90" aria-hidden="true">
@@ -111,11 +116,11 @@ export function UsageRing({
       {open && (
         <div
           role="dialog"
-          aria-label={t(lang, "usageToday")}
+          aria-label={title}
           className="animate-zamil-pop fixed inset-x-3 top-14 z-40 mx-auto max-w-xs rounded-2xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:mx-0 sm:w-72 sm:max-w-none border border-black/10 bg-white p-4 shadow-xl dark:border-white/15 dark:bg-neutral-950"
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold">{t(lang, "usageToday")}</p>
+            <p className="text-sm font-bold">{title}</p>
             <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${me.user.tier === "free" ? "bg-neutral-100 dark:bg-neutral-900" : "bg-black text-white dark:bg-white dark:text-black"}`}>
               {tierName}
             </span>

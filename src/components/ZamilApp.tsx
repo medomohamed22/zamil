@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchMe } from "@/lib/client/me";
 import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
 import { ConnectorsCard } from "@/components/ConnectorsCard";
@@ -232,6 +233,8 @@ export default function ZamilApp() {
   const signedIn = account !== null;
   // Bumped when a reply finishes, so the usage ring refreshes.
   const [usageTick, setUsageTick] = useState(0);
+  // Free trial: the message box has a length limit (the server enforces it too).
+  const [trialChars, setTrialChars] = useState<number | null>(null);
   useEffect(() => {
     // Refresh usage after each finished reply.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -711,6 +714,18 @@ export default function ZamilApp() {
     // A stream cut mid-reply keeps its partial text.
   }
 
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    void (async () => {
+      const me = await fetchMe<{ user?: { tier?: string }; trialInputChars?: number }>(await authHeader());
+      if (alive) setTrialChars(me?.user?.tier === "free" ? (me.trialInputChars ?? 500) : null);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [account, usageTick, authHeader]);
+
   /** The user's answer on an approval card: the server runs the action only on Approve. */
   async function decideApproval(chatId: string, msgId: string, id: string, approve: boolean) {
     const set = (patch: Partial<PendingApproval>) =>
@@ -854,6 +869,15 @@ export default function ZamilApp() {
         const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
         if (data.error === "auth_required") {
           updateAgentMessage(chatId, agentId, { text: t(lang, "authExpired"), error: true, quota: "guest" });
+          return;
+        }
+        if (data.error === "trial_over" || data.error === "trial_too_long") {
+          updateAgentMessage(chatId, agentId, {
+            text: t(lang, data.error === "trial_over" ? "trialOver" : "trialTooLong").replace("{n}", String(data.limit ?? "")),
+            error: true,
+            quota: "user",
+          });
+          setUsageTick((v) => v + 1);
           return;
         }
         if (data.error === "quota_exceeded") {
@@ -1246,6 +1270,7 @@ export default function ZamilApp() {
               onOpenSettings={() => go("settings")}
               onSignIn={!account ? () => void startSignIn() : undefined}
               onOpenPlans={() => go("settings")}
+              maxChars={trialChars ?? undefined}
             />
           ) : view === "projects" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">

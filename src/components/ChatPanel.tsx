@@ -82,6 +82,8 @@ interface ChatPanelProps {
   onSignIn?: () => void;
   /** Offered when the daily limit is reached (opens Settings → Plans). */
   onOpenPlans?: () => void;
+  /** Free trial: longest message allowed (shows a counter). */
+  maxChars?: number;
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
@@ -110,6 +112,7 @@ export function ChatPanel({
   onOpenSettings,
   onSignIn,
   onOpenPlans,
+  maxChars,
   startExtra,
 }: ChatPanelProps) {
   // Show the selected version of each reply.
@@ -676,10 +679,16 @@ export function ChatPanel({
                 }
               }}
               placeholder={hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
+              maxLength={maxChars}
               autoComplete="off"
               dir={input.trim() ? textDir(input, lang) : lang === "ar" ? "rtl" : "ltr"}
               className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2.5 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-neutral-500"
             />
+            {maxChars !== undefined && input.length > maxChars * 0.6 && (
+              <p className={`px-2.5 text-end text-[11px] tabular-nums ${input.length >= maxChars ? "font-semibold text-red-600" : "text-neutral-400"}`}>
+                {input.length} / {maxChars}
+              </p>
+            )}
             <div className="flex items-center gap-1.5">
               <ToolMenu
                 lang={lang}

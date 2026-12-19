@@ -28,7 +28,7 @@ import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups }
 import { logRun } from "@/lib/server/media";
 import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
-import { appLimitsFor, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
+import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -129,6 +129,14 @@ export async function POST(req: NextRequest) {
       { status: 429, headers: { "Retry-After": String(burst.retryAfter) } },
     );
   }
+  // Free trial: short messages only. Checked before the gate so a too-long
+  // message doesn't use up a trial message (the extra lookup runs only then).
+  if (lastText.length > FREE_TRIAL.inputChars) {
+    const u = await piDb<{ tier?: string } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
+    if (!u || u.tier === "free") {
+      return NextResponse.json({ error: "trial_too_long", limit: FREE_TRIAL.inputChars }, { status: 413 });
+    }
+  }
   // One database call: shared burst limit + daily message quota (+ an advanced
   // answer for hard requests, on plans that include them).
   const wantsSmart = difficulty === "hard" || body.regenerate === true || body.rewrite === "smarter";
@@ -146,7 +154,10 @@ export async function POST(req: NextRequest) {
     );
   }
   if (!msgQuota.ok) {
-    return NextResponse.json({ error: "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit }, { status: 429 });
+    return NextResponse.json(
+      { error: msgQuota.tier === "free" ? "trial_over" : "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit },
+      { status: 429 },
+    );
   }
   const smart = msgQuota.smart;
   const model = smart ? FALLBACK_MODEL : resolveChatModel(process.env.META_MODEL);
@@ -164,8 +175,10 @@ export async function POST(req: NextRequest) {
 
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
-  const tools = buildTools({ webSearch, memory: memoryOn });
-  const toolGroups = buildToolGroups();
+  // Free trial: no web search, images, code or apps — files, calculations and quick info only.
+  const trial = msgQuota.tier === "free";
+  const tools = buildTools({ webSearch: webSearch && !trial, memory: memoryOn, images: !trial });
+  const toolGroups = trial ? buildToolGroups().filter((g) => g.name === "files" || g.name === "extras" || g.name === "live_info") : buildToolGroups();
   // Connected apps (Composio): only when the message is about the user's apps,
   // so other messages don't wait on Composio.
   let appsReady = false;
@@ -234,6 +247,9 @@ export async function POST(req: NextRequest) {
         buildSystemPrompt(tools, loadSkills(), new Date(), memories) +
         (appsAsked && !appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
+          : "") +
+        (trial
+          ? `\n\n# Free trial\nThis user is trying Zamil (message ${msgQuota.used} of ${msgQuota.limit}). Answer well but briefly (under 120 words). Images, web search, code and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
           : ""),
       turns,
       tools,
@@ -245,6 +261,7 @@ export async function POST(req: NextRequest) {
       clientId,
       memories,
       projectId: project?.id,
+      ...(trial ? { maxReplyTokens: FREE_TRIAL.replyTokens } : {}),
       toolGroups,
       preloadGroups: [
         ...new Set([

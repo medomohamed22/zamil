@@ -90,7 +90,8 @@ export async function consumeQuota(caller: Caller, kind: QuotaKind, amount = 1, 
   // Store unreachable: fall back to a per-instance cap at guest level.
   const limit = limits.guest[kind];
   const r = rateLimit(`q:${kind}:${caller.token ? caller.token.slice(-24) : caller.ipHash}`, Math.max(limit, 1), 86_400_000, Date.now(), amount);
-  return { ok: r.ok && limit > 0, used: 0, limit, tier: caller.token ? "user" : "guest" };
+  const verified = caller.token ? await verifyToken(caller.token, signal) : false;
+  return { ok: r.ok && limit > 0, used: 0, limit, tier: verified ? "user" : "guest" };
 }
 
 export async function quotaStatus(caller: Caller, signal?: AbortSignal): Promise<{ tier: Tier; used: Partial<Record<QuotaKind, number>>; limits: Record<QuotaKind, number> } | null> {
@@ -107,4 +108,19 @@ export function quotaToolError(kind: QuotaKind, r: QuotaResult): string {
   return r.tier === "guest"
     ? `Daily limit for ${what} reached for guests (${r.limit}/day). Tell the user to sign in with Google (bottom of the menu) to get more, or add their own Meta key in Settings.`
     : `Daily limit for ${what} reached (${r.limit}/day). It resets tomorrow. Tell the user plainly; they can also add their own Meta key in Settings for unlimited use.`;
+}
+
+/** Fallback check of a Supabase access token directly against Supabase Auth. */
+async function verifyToken(token: string, signal?: AbortSignal): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return false;
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` }, signal, cache: "no-store" });
+    if (!res.ok) return false;
+    const u = (await res.json()) as { id?: string; is_anonymous?: boolean };
+    return Boolean(u.id) && !u.is_anonymous;
+  } catch {
+    return false;
+  }
 }

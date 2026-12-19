@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Arabic, Inter, Playfair_Display } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 const inter = Inter({
@@ -46,7 +47,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${arabic.variable} ${playfair.variable} h-full`}>
-      <body className="min-h-full bg-white text-black antialiased dark:bg-black dark:text-white">{children}</body>
+      <body className="min-h-full bg-white text-black antialiased dark:bg-black dark:text-white">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

@@ -100,9 +100,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "A user message is required" }, { status: 400 });
   }
 
-  // The user's own key (Settings) wins over the server key.
-  const userKey = nonEmptyString(body.apiKey);
-  const apiKey = userKey ?? process.env.META_API_KEY;
+  // The AI key and model are server-side only (Vercel env). Keys sent by
+  // clients are ignored.
+  const userKey: string | undefined = undefined;
+  const apiKey = process.env.META_API_KEY?.trim() || undefined;
   // On the shared server key the server picks the model and caps thinking,
   // so a client cannot spend the shared budget on the priciest settings.
   const requestedModel = userKey
@@ -144,10 +145,16 @@ export async function POST(req: NextRequest) {
       );
     }
   }
-  // Daily limits on the shared key: per account when signed in, per IP for guests.
+  // Signed-in Google accounts only; daily limits per account.
   const caller = callerOf(req.headers, clientId);
+  if (!caller.token) {
+    return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  }
   if (!userKey) {
     const q = await consumeQuota(caller, "message", 1, req.signal);
+    if (q.tier !== "user") {
+      return NextResponse.json({ error: "auth_required" }, { status: 401 });
+    }
     if (!q.ok) {
       return NextResponse.json(
         { error: "quota_exceeded", kind: "message", tier: q.tier, limit: q.limit },

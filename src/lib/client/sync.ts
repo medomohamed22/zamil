@@ -44,7 +44,7 @@ export async function signInWithGoogle(): Promise<string | null> {
   if (!sb) return "not_configured";
   const { error } = await sb.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/`, queryParams: { prompt: "select_account" } },
+    options: { redirectTo: `${window.location.origin}/chat`, queryParams: { prompt: "select_account" } },
   });
   return error ? error.message : null;
 }

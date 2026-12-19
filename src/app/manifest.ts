@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Zamil — زميل",
     short_name: "Zamil",
     description: "مساعدك الذكي: يكتب ويبحث ويرسم ويصنع الملفات بالعربي.",
-    start_url: "/",
+    start_url: "/chat",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",

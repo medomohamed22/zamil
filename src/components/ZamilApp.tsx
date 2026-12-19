@@ -17,6 +17,7 @@ import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { UsageCard } from "@/components/UsageCard";
+import { SignInGate } from "@/components/SignInGate";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
   accessToken,
@@ -48,7 +49,6 @@ import {
   AI_THINKING_STORAGE,
   AI_WEBSEARCH_STORAGE,
   CHATS_KEY,
-  DEFAULT_AI_MODEL,
   downloadVideo,
   errorKey,
   imageIdsOf,
@@ -63,7 +63,6 @@ import {
   newConversation,
   afterSummary,
   visibleText,
-  readAiSettings,
   readChats,
   readMemories,
   readMemoryOn,
@@ -103,9 +102,9 @@ export default function ZamilApp() {
   // Whether the server has a shared key (null until known).
   const [serverKey, setServerKey] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
-  const [mode, setMode] = useState<"live" | "demo" | null>(null);
-  // The user's own Meta API key + model, stored only in this browser.
-  const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
+  const [, setMode] = useState<"live" | "demo" | null>(null);
+  // The AI key and model are server-side only (Vercel env); nothing is sent from here.
+  const ai = { key: "", model: "" };
   const [thinking, setThinking] = useState<ThinkingLevel>(() => readThinking());
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
   const [memories, setMemories] = useState<MemoryItem[]>(() => readMemories());
@@ -116,6 +115,7 @@ export default function ZamilApp() {
   /* ---------------- Account (Google via Supabase) + cloud sync ---------------- */
   const authAvailable = supabaseBrowser() !== null;
   const [account, setAccount] = useState<Account | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const syncedRef = useRef(new Map<string, number>());
@@ -124,6 +124,7 @@ export default function ZamilApp() {
     if (!sb) return;
     void sb.auth.getSession().then(({ data }) => {
       setAccount(accountOf(data.session?.user));
+      setAuthChecked(true);
       // Drop the OAuth code/error from the address bar after the redirect.
       const url = new URL(window.location.href);
       if (url.searchParams.has("code") || url.searchParams.has("error")) {
@@ -409,27 +410,15 @@ export default function ZamilApp() {
     });
   }
 
-  function saveAi(key: string, model: string) {
-    const next = { key, model: model || DEFAULT_AI_MODEL };
-    setAi(next);
-    try {
-      if (next.key) localStorage.setItem(AI_KEY_STORAGE, next.key);
-      else localStorage.removeItem(AI_KEY_STORAGE);
-      localStorage.setItem(AI_MODEL_STORAGE, next.model);
-    } catch {
-      // Storage unavailable — the app keeps working in memory.
-    }
-  }
-
-  function clearAi() {
-    setAi({ key: "", model: DEFAULT_AI_MODEL });
+  // The AI key and model live on the server only: forget any key an older version stored here.
+  useEffect(() => {
     try {
       localStorage.removeItem(AI_KEY_STORAGE);
       localStorage.removeItem(AI_MODEL_STORAGE);
     } catch {
       // Ignore storage errors.
     }
-  }
+  }, []);
 
   /** Start a fresh chat. If the current one is still empty, just keep it. */
   function newChat() {
@@ -734,6 +723,10 @@ export default function ZamilApp() {
         await applyJsonReply(chatId, agentId, data);
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
+        if (data.error === "auth_required") {
+          updateAgentMessage(chatId, agentId, { text: t(lang, "authExpired"), error: true, quota: "guest" });
+          return;
+        }
         if (data.error === "quota_exceeded") {
           const key = data.tier === "user" ? "quotaUser" : "quotaGuest";
           updateAgentMessage(chatId, agentId, {
@@ -1114,7 +1107,9 @@ export default function ZamilApp() {
           <p className="shrink-0 text-center text-xs text-neutral-500 dark:text-neutral-400">{t(lang, "tempChatHint")}</p>
         )}
         <main className="min-h-0 flex-1 bg-white dark:bg-black">
-          {view === "chat" ? (
+          {authAvailable && !account && view !== "settings" ? (
+            authChecked ? <SignInGate lang={lang} onSignIn={() => void signInWithGoogle()} /> : null
+          ) : view === "chat" ? (
             <ChatPanel
               lang={lang}
               messages={messages}
@@ -1155,16 +1150,10 @@ export default function ZamilApp() {
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
               <SettingsView
                 lang={lang}
-                mode={mode}
-                model={ai.model}
-                aiKey={ai.key}
-                aiModel={ai.model}
                 thinking={thinking}
                 onSetThinking={setThinkingAndPersist}
                 webSearch={webSearch}
                 onToggleWebSearch={toggleWebSearch}
-                onSaveAi={saveAi}
-                onClearAi={clearAi}
                 onClearHistory={clearHistory}
                 onSetLang={setLangAndClose}
                 theme={theme}
@@ -1173,7 +1162,7 @@ export default function ZamilApp() {
                 onToggleMemory={() => setMemoryOn((v) => !v)}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
-                extra={<UsageCard lang={lang} authHeader={authHeader} ownKey={!!ai.key} />}
+                extra={<UsageCard lang={lang} authHeader={authHeader} ownKey={false} />}
               />
             </div>
           )}

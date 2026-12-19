@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { currencyTool, newsTool, weatherTool, wikipediaTool } from "@/lib/tools/info";
+import { currencyTool, newsTool, prayerTimesTool, weatherTool, wikipediaTool } from "@/lib/tools/info";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import type { Tool, ToolContext } from "@/lib/agent/types";
 
@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
     ["currency", currencyTool, { amount: 1, from: "USD", to: ["EGP"] }],
     ["wikipedia", wikipediaTool, { query: "نجيب محفوظ" }],
     ["news", newsTool, { topic: "technology" }],
+    ["prayer", prayerTimesTool, { city: "Cairo" }],
   ];
   const results = await Promise.all(
     checks.map(async ([name, tool, args]) => {

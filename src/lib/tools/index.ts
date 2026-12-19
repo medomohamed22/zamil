@@ -58,7 +58,7 @@ export function buildToolGroups(): ToolGroup[] {
     },
     {
       name: "live_info",
-      description: "real data without web search: weather forecast, currency exchange rates, Wikipedia summaries, latest news headlines",
+      description: "real data without web search: weather forecast, currency exchange rates, Wikipedia summaries, latest news headlines, prayer times + Hijri date",
       tools: infoTools,
     },
     {
@@ -84,7 +84,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   {
     group: "live_info",
-    re: /طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines/,
+    re: /طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines|صلاة|الصلاة|مواقيت|أذان|اذان|الفجر|المغرب|العشاء|prayer|salah|adhan/,
   },
   {
     group: "extras",

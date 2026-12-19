@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { t, type UILang } from "@/lib/i18n";
 import { copyText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
+import { INLINE_MATH, inlineMathTex, MathTex } from "./MathTex";
 
 type Source = { title: string; url: string };
 
@@ -22,9 +23,12 @@ function renderInline(
 ): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   // Split on **bold**, `code`, and citation markers [n], keeping delimiters.
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g);
+  const parts = text.split(new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|\\[\\d+\\]|${INLINE_MATH.source.slice(1, -1)})`, "g"));
   parts.forEach((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+    const tex = part && (part[0] === "$" || part.startsWith("\\(")) ? inlineMathTex(part) : null;
+    if (tex !== null) {
+      out.push(<MathTex key={`${keyPrefix}-m${i}`} tex={tex} />);
+    } else if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       out.push(<strong key={`${keyPrefix}-b${i}`}>{part.slice(2, -2)}</strong>);
     } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       out.push(
@@ -129,6 +133,28 @@ export function MarkdownText({
     const trimmed = line.trim();
     if (trimmed === "") {
       i += 1;
+      continue;
+    }
+    // Display math: $$ … $$ or \[ … \] (one or more lines).
+    if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) {
+      const close = trimmed.startsWith("$$") ? "$$" : "\\]";
+      let body = trimmed.slice(2);
+      if (body.trimEnd().endsWith(close) && body.trim().length >= close.length) {
+        body = body.trimEnd().slice(0, -close.length);
+        i += 1;
+      } else {
+        const acc = [body];
+        i += 1;
+        while (i < lines.length && !lines[i].trimEnd().endsWith(close)) {
+          acc.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) acc.push(lines[i].trimEnd().slice(0, -close.length));
+        i += 1;
+        body = acc.join("\n");
+      }
+      if (body.trim()) blocks.push(<MathTex key={key} tex={body.trim()} display />);
+      key += 1;
       continue;
     }
     // Fenced code block.

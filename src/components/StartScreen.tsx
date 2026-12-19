@@ -19,7 +19,7 @@ export const STARTERS: StarterCard[] = [
   { icon: "graduation", title: { en: "Study with me", ar: "ذاكر معايا" }, prompt: { en: "Explain step by step: ", ar: "اشرح لي خطوة بخطوة: " }, hint: "study" },
   { icon: "heart", title: { en: "Health question", ar: "سؤال صحي" }, prompt: { en: "I have a health question: ", ar: "عندي سؤال صحي: " } },
   { icon: "file", title: { en: "Make a file", ar: "اعمل ملف" }, prompt: { en: "Make a PDF report about ", ar: "اعمل تقرير PDF عن " }, hint: "file" },
-  { icon: "globe", title: { en: "What's new today", ar: "أخبار النهاردة" }, prompt: { en: "What's the latest news about ", ar: "إيه آخر أخبار " }, hint: "search" },
+  { icon: "camera", title: { en: "Translate a photo", ar: "ترجم صورة" }, prompt: { en: "Translate the text in this photo: ", ar: "ترجم الكلام اللي في الصورة دي: " } },
 ];
 
 export function StartScreen({

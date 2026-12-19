@@ -23,6 +23,7 @@ import { TodoList, ToolSteps } from "./ToolSteps";
 import { useSpeech } from "./useSpeech";
 import { StartScreen } from "./StartScreen";
 import { SourcesBar } from "./SourcesBar";
+import { TodayCard } from "./TodayCard";
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
 import type { Rewrite } from "@/lib/agent/request";
@@ -309,6 +310,9 @@ export function ChatPanel({
             }}
           >
             {startExtra}
+            {!needsKey && (
+              <TodayCard lang={lang} onAsk={(text) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined })} />
+            )}
           </StartScreen>
         ) : (
           <ul className="mx-auto w-full max-w-3xl space-y-4">

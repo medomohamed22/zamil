@@ -173,7 +173,7 @@ const HINT_LINES: Record<ToolHint, string> = {
   image: "The user picked: create an image. Use generate_image (then the image tools for any text).",
   search: "The user picked: search the web. Call web_search once, then answer with sources.",
   file: "The user picked: make a file. Create the requested file with the files tools.",
-  study: "The user picked: study mode. Teach step by step: explain simply, give one example, then ask one short question to check understanding. Do not just give final answers to homework.",
+  study: "The user picked: study mode. Load the study-tutor skill. Teach step by step: explain simply, give one example, then ask one short question to check understanding. Do not just give final answers to homework.",
   video: "The user picked: make a video. Use the video tools.",
   code: "The user picked: run code. Use run_code to compute or check the answer.",
 };

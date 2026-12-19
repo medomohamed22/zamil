@@ -242,4 +242,79 @@ export const newsTool: Tool = {
   },
 };
 
-export const infoTools: Tool[] = [weatherTool, currencyTool, wikipediaTool, newsTool];
+
+/* ---------------------------- Prayer times ---------------------------- */
+
+/** Calculation method per country (Aladhan ids); others use Aladhan's nearest default. */
+const PRAYER_METHOD: Record<string, number> = {
+  EG: 5, SA: 4, AE: 16, KW: 9, QA: 10, JO: 23, TR: 13, MA: 21, DZ: 19, TN: 18, SG: 11, FR: 12, RU: 14, US: 2, CA: 2, GB: 15,
+};
+
+export const prayerTimesTool: Tool = {
+  name: "prayer_times",
+  description:
+    "Islamic prayer times (Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha) for a city and date, plus the Hijri date, from Aladhan. " +
+    "Uses the official method of the country (e.g. Egyptian General Authority, Umm al-Qura). " +
+    'Example: {"city": "الإسكندرية"} or {"city": "Riyadh", "date": "2026-12-25"}.',
+  parameters: {
+    type: "object",
+    properties: {
+      city: { type: "string", description: "City name in any language." },
+      date: { type: "string", description: "YYYY-MM-DD (default: today in that city)." },
+    },
+    required: ["city"],
+    additionalProperties: false,
+  },
+  preview: (a) => str(a.city),
+  async run(a, ctx) {
+    const city = str(a.city);
+    if (!city) throw new Error("city is required.");
+    const ar = /[\u0600-\u06FF]/.test(city);
+    const geo = await cached(`geo:${city}`, 7 * 86400_000, () =>
+      getJson<{ results?: { name: string; country?: string; country_code?: string; latitude: number; longitude: number; timezone?: string }[] }>(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=${ar ? "ar" : "en"}`,
+        ctx.signal,
+      ),
+    );
+    const place = geo.results?.[0];
+    if (!place) throw new Error(`City "${city}" not found. Try the English name or a bigger nearby city.`);
+    const raw = str(a.date);
+    let day: string;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const [y, m, d] = raw.split("-");
+      day = `${d}-${m}-${y}`;
+    } else {
+      // Today in the city's own time zone.
+      const parts = new Intl.DateTimeFormat("en-GB", { timeZone: place.timezone || "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date());
+      day = parts.replace(/\//g, "-");
+    }
+    const method = PRAYER_METHOD[(place.country_code ?? "").toUpperCase()];
+    const url =
+      `https://api.aladhan.com/v1/timings/${day}?latitude=${place.latitude}&longitude=${place.longitude}` +
+      (method !== undefined ? `&method=${method}` : "") +
+      (place.timezone ? `&timezonestring=${encodeURIComponent(place.timezone)}` : "");
+    const data = await cached(`pray:${url}`, 6 * 3600_000, () =>
+      getJson<{
+        data: {
+          timings: Record<string, string>;
+          date: { readable: string; hijri: { day: string; month: { en: string; ar: string }; year: string } };
+          meta: { method?: { name?: string } };
+        };
+      }>(url, ctx.signal),
+    );
+    const t = data.data.timings;
+    const h = data.data.date.hijri;
+    const names: [string, string, string][] = [
+      ["Fajr", "الفجر", t.Fajr], ["Sunrise", "الشروق", t.Sunrise], ["Dhuhr", "الظهر", t.Dhuhr],
+      ["Asr", "العصر", t.Asr], ["Maghrib", "المغرب", t.Maghrib], ["Isha", "العشاء", t.Isha],
+    ];
+    const lines = [
+      `${place.name}${place.country ? `, ${place.country}` : ""} — ${data.data.date.readable} (${h.day} ${ar ? h.month.ar : h.month.en} ${h.year} AH)`,
+      ...names.map(([en, arName, time]) => `${ar ? arName : en}: ${(time ?? "").slice(0, 5)}`),
+      `Method: ${data.data.meta.method?.name ?? "default"}. Times are local (${place.timezone ?? "local"}).`,
+    ];
+    return { text: lines.join("\n"), sources: [{ title: "Aladhan prayer times", url: "https://aladhan.com" }] };
+  },
+};
+
+export const infoTools: Tool[] = [weatherTool, currencyTool, wikipediaTool, newsTool, prayerTimesTool];

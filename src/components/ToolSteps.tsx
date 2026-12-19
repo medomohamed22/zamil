@@ -30,6 +30,7 @@ const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
   design_compose: { icon: "sparkle", en: "Composed a design", ar: "تصميم بطبقات" },
   view_image: { icon: "eye", en: "Checked the image", ar: "مراجعة الصورة" },
   weather: { icon: "globe", en: "Checked the weather", ar: "حالة الطقس" },
+  prayer_times: { icon: "clock", en: "Prayer times", ar: "مواقيت الصلاة" },
   currency_convert: { icon: "globe", en: "Converted currency", ar: "تحويل العملات" },
   wikipedia: { icon: "book", en: "Looked up Wikipedia", ar: "البحث في ويكيبيديا" },
   news: { icon: "globe", en: "Read the news", ar: "قراءة الأخبار" },

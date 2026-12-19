@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Attachment, ChatMessage } from "@/lib/agents";
-import { greeting, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { UILang } from "@/lib/i18n";
 import { copyText, sizeText, uid } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
@@ -21,6 +21,9 @@ import {
 } from "./MessageParts";
 import { TodoList, ToolSteps } from "./ToolSteps";
 import { useSpeech } from "./useSpeech";
+import { StartScreen } from "./StartScreen";
+import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
+import type React from "react";
 
 
 function downscaleImage(file: File): Promise<string> {
@@ -62,7 +65,14 @@ interface ChatPanelProps {
   sending: boolean;
   aiKey: string;
   aiModel: string;
-  onSend: (text: string, ai?: { apiKey?: string; model?: string }, attachments?: Attachment[]) => void;
+  onSend: (text: string, ai?: { apiKey?: string; model?: string }, attachments?: Attachment[], hint?: ToolHint) => void;
+  /** No key anywhere: show the connect card on the start screen. */
+  needsKey: boolean;
+  /** User's name (from memory) for the greeting. */
+  userName?: string;
+  onOpenSettings: () => void;
+  /** Extra start-screen content (e.g. the Today card). */
+  startExtra?: React.ReactNode;
   onStop: () => void;
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
@@ -99,6 +109,10 @@ export function ChatPanel({
   onRegenerate,
   onEditMessage,
   onFeedback,
+  needsKey,
+  userName,
+  onOpenSettings,
+  startExtra,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   // Voice input appends to whatever was typed before the mic was opened.
@@ -115,6 +129,8 @@ export function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [hint, setHint] = useState<ToolHint | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // A new chat starts at the bottom of its history.
@@ -212,7 +228,9 @@ export function ChatPanel({
     setInput("");
     setAttachments([]);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
-    onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined }, atts);
+    const h = hint;
+    setHint(null);
+    onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined }, atts, h ?? undefined);
   }
 
   async function copyMessage(message: ChatMessage) {
@@ -249,10 +267,26 @@ export function ChatPanel({
     <section aria-label="Chat with Zamil" className="relative flex h-full min-h-0 flex-col bg-white dark:bg-black">
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center justify-center px-2 text-center">
-            <p className="text-[26px] font-bold leading-tight sm:text-3xl">{greeting(lang)}</p>
-            <p className="mt-2 text-base text-neutral-500 dark:text-neutral-400">{t(lang, "greetingSub")}</p>
-          </div>
+          <StartScreen
+            lang={lang}
+            name={userName}
+            needsKey={needsKey}
+            onOpenSettings={onOpenSettings}
+            onPick={(card) => {
+              setInput(lang === "ar" ? card.prompt.ar : card.prompt.en);
+              setHint(card.hint ?? null);
+              requestAnimationFrame(() => {
+                const el = textareaRef.current;
+                if (el) {
+                  el.focus();
+                  el.setSelectionRange(el.value.length, el.value.length);
+                  autoGrow(el);
+                }
+              });
+            }}
+          >
+            {startExtra}
+          </StartScreen>
         ) : (
           <ul className="mx-auto w-full max-w-3xl space-y-4">
             {messages.map((msg) => {
@@ -339,18 +373,16 @@ export function ChatPanel({
                   </li>
                 );
               }
-              // dir="ltr" pins the agent row to the LEFT in both RTL and LTR modes:
-              // avatar on the left, bubble anchored left — user bubbles stay right.
               const hasValidMarkers =
                 !!msg.sources &&
                 msg.sources.length > 0 &&
                 /\[\d+\]/.test(msg.text ?? "") &&
                 msg.sources.some((_, idx) => (msg.text ?? "").includes(`[${idx + 1}]`));
               return (
-                <li key={msg.id} dir="ltr" className="animate-zamil-rise flex items-start gap-2.5">
+                <li key={msg.id} className="animate-zamil-rise flex items-start gap-3">
                   <ZAvatar />
-                  <div className="min-w-0 max-w-[85%] rounded-2xl rounded-tl-md border border-black/10 bg-neutral-100 px-4 py-3 dark:border-white/10 dark:bg-neutral-900 sm:max-w-[80%]">
-                    <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">Zamil</p>
+                  {/* Replies are full-width text (no bubble): easier to read long answers and tables. */}
+                  <div className="min-w-0 flex-1 pt-0.5">
                     {msg.steps && msg.steps.length > 0 && (
                       <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming} />
                     )}
@@ -471,7 +503,7 @@ export function ChatPanel({
         </button>
       )}
 
-      <footer className="shrink-0 border-t border-black/10 bg-white px-4 pb-3 pt-2.5 dark:border-white/10 dark:bg-black">
+      <footer className="shrink-0 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 dark:bg-black sm:px-4">
         <div className="mx-auto w-full max-w-3xl">
           {attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
@@ -517,7 +549,8 @@ export function ChatPanel({
               ))}
             </div>
           )}
-          <div className="flex items-end gap-2">
+          {/* One rounded box: text on top, tools row below (ChatGPT-style). */}
+          <div className="rounded-3xl border border-black/15 bg-white px-2 pb-2 pt-1.5 shadow-sm transition focus-within:border-black/40 dark:border-white/20 dark:bg-neutral-950 dark:focus-within:border-white/40">
             <input
               ref={fileInputRef}
               type="file"
@@ -528,16 +561,16 @@ export function ChatPanel({
               tabIndex={-1}
               onChange={(e) => void handleFiles(e.target.files)}
             />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={sending}
-              aria-label={t(lang, "attachFile")}
-              title={t(lang, "attachFile")}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-black/15 bg-white text-black transition hover:bg-neutral-100 disabled:cursor-default disabled:opacity-40 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-neutral-900"
-            >
-              <Icon name="paperclip" className="h-5 w-5" />
-            </button>
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => void handleFiles(e.target.files)}
+            />
             <label htmlFor="chat-input" className="sr-only">
               {t(lang, "composerPlaceholder")}
             </label>
@@ -551,59 +584,89 @@ export function ChatPanel({
                 autoGrow(e.currentTarget);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   submit();
                 }
               }}
-              placeholder={t(lang, "composerPlaceholder")}
+              onPaste={(e) => {
+                if (e.clipboardData.files.length) {
+                  e.preventDefault();
+                  void handleFiles(e.clipboardData.files);
+                }
+              }}
+              placeholder={hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
               autoComplete="off"
               dir="auto"
-              className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-transparent bg-neutral-100 px-4 py-3 text-sm leading-relaxed outline-none transition placeholder:text-neutral-500 focus:border-black/20 focus:bg-white focus:ring-2 focus:ring-black dark:bg-neutral-900 dark:focus:bg-black dark:focus:ring-white"
+              className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2.5 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-neutral-500"
             />
-            {sending ? (
-              <button
-                type="button"
-                onClick={onStop}
-                aria-label={t(lang, "stopGeneration")}
-                title={t(lang, "stopGeneration")}
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-black text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
-              >
-                <Icon name="stop" className="h-5 w-5" />
-              </button>
-            ) : speech.supported && (speech.listening || (input.trim() === "" && attachments.length === 0)) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (speech.listening) {
-                    speech.stop();
-                  } else {
-                    typedBeforeVoice.current = input.trim();
-                    speech.start();
-                  }
+            <div className="flex items-center gap-1.5">
+              <ToolMenu
+                lang={lang}
+                disabled={sending}
+                onAttach={() => fileInputRef.current?.click()}
+                onCamera={() => cameraInputRef.current?.click()}
+                onPick={(h) => {
+                  setHint(h);
+                  textareaRef.current?.focus();
                 }}
-                aria-label={speech.listening ? t(lang, "voiceStop") : t(lang, "voiceInput")}
-                title={speech.listening ? t(lang, "listening") : t(lang, "voiceInput")}
-                aria-pressed={speech.listening}
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition ${
-                  speech.listening
-                    ? "animate-pulse bg-red-600 text-white"
-                    : "border border-black/15 bg-white text-black hover:bg-neutral-100 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-neutral-900"
-                }`}
-              >
-                <Icon name={speech.listening ? "stop" : "mic"} className="h-5 w-5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={submit}
-                disabled={(input.trim() === "" && attachments.length === 0) || stillReading}
-                aria-label={t(lang, "sendMessage")}
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-black text-white transition hover:bg-neutral-800 disabled:cursor-default disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
-              >
-                <Icon name="send" className="h-5 w-5" />
-              </button>
-            )}
+              />
+              {hint && (
+                <span className="flex min-h-8 items-center gap-1 rounded-full bg-neutral-100 ps-3 pe-1 text-xs font-semibold dark:bg-neutral-800">
+                  <span dir="auto">{hintLabel(lang, hint)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setHint(null)}
+                    aria-label={t(lang, "removeHint")}
+                    className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10"
+                  >
+                    <Icon name="close" className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              )}
+              <div className="flex-1" />
+              {sending ? (
+                <button
+                  type="button"
+                  onClick={onStop}
+                  aria-label={t(lang, "stopGeneration")}
+                  title={t(lang, "stopGeneration")}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+                >
+                  <Icon name="stop" className="h-4 w-4" />
+                </button>
+              ) : speech.supported && (speech.listening || (input.trim() === "" && attachments.length === 0)) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (speech.listening) {
+                      speech.stop();
+                    } else {
+                      typedBeforeVoice.current = input.trim();
+                      speech.start();
+                    }
+                  }}
+                  aria-label={speech.listening ? t(lang, "voiceStop") : t(lang, "voiceInput")}
+                  title={speech.listening ? t(lang, "listening") : t(lang, "voiceInput")}
+                  aria-pressed={speech.listening}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                    speech.listening ? "animate-pulse bg-red-600 text-white" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  <Icon name={speech.listening ? "stop" : "mic"} className="h-5 w-5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={(input.trim() === "" && attachments.length === 0) || stillReading}
+                  aria-label={t(lang, "sendMessage")}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition hover:bg-neutral-800 disabled:cursor-default disabled:opacity-30 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+                >
+                  <Icon name="send" className="h-4 w-4 rtl:-scale-x-100" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </footer>

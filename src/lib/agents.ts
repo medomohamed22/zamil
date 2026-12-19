@@ -95,6 +95,12 @@ export interface ChatConversation {
   id: string;
   title: string;
   messages: ChatMessage[];
+  /** Pinned to the top of the sidebar. */
+  pinned?: boolean;
+  /** Project (folder with instructions) this chat belongs to. */
+  projectId?: string;
+  /** Temporary chat: not saved and no memory. */
+  temporary?: boolean;
   /** Server-made summary of the oldest messages (up to and including upToId). */
   summary?: { text: string; upToId: string };
   createdAt: number;

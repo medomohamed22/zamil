@@ -12,6 +12,9 @@ import {
   parseImageRefs,
   parseMemories,
   parseSummary,
+  applyToolHint,
+  hintGroups,
+  parseToolHint,
 } from "@/lib/agent/request";
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
@@ -142,7 +145,8 @@ export async function POST(req: NextRequest) {
   const tools = buildTools({ webSearch, memory: memoryOn });
   const toolGroups = buildToolGroups();
   const imageRefs = parseImageRefs(body.imageRefs);
-  const labeled = labelUploads(allTurns, imageRefs);
+  const toolHint = parseToolHint(body.toolHint);
+  const labeled = applyToolHint(labelUploads(allTurns, imageRefs), toolHint);
   const prevSummary = parseSummary(body.summary);
   const kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
   const dropped = labeled.slice(0, labeled.length - kept.length);
@@ -179,7 +183,7 @@ export async function POST(req: NextRequest) {
       clientId,
       memories,
       toolGroups,
-      preloadGroups: routeGroups(lastText, imageRefs.size > 0),
+      preloadGroups: [...new Set([...routeGroups(lastText, imageRefs.size > 0), ...hintGroups(toolHint)])],
       fallbackModel: FALLBACK_MODEL,
       // One cache key per conversation: its prefix (system + tools + history)
       // grows append-only, so every step and every turn reuses the cache.

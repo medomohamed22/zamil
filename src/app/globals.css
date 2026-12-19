@@ -220,3 +220,8 @@ body {
     animation: none;
   }
 }
+
+/* The composer box shows focus itself (focus-within border). */
+#chat-input:focus-visible {
+  outline: none;
+}

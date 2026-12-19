@@ -144,3 +144,49 @@ export function parseSummary(raw: unknown): string | null {
   const t = raw.trim();
   return t ? t.slice(0, 4_000) : null;
 }
+
+/** Tool hints the "+" menu can attach to a message. */
+export const TOOL_HINTS = ["image", "search", "file", "study", "video", "code"] as const;
+export type ToolHint = (typeof TOOL_HINTS)[number];
+
+export function parseToolHint(raw: unknown): ToolHint | undefined {
+  return typeof raw === "string" && (TOOL_HINTS as readonly string[]).includes(raw) ? (raw as ToolHint) : undefined;
+}
+
+/** Tool groups to preload for a hint (core tools need no group). */
+export function hintGroups(hint: ToolHint | undefined): string[] {
+  switch (hint) {
+    case "image":
+      return ["image_editing"];
+    case "file":
+      return ["files"];
+    case "video":
+      return ["video"];
+    case "code":
+      return ["code"];
+    default:
+      return [];
+  }
+}
+
+const HINT_LINES: Record<ToolHint, string> = {
+  image: "The user picked: create an image. Use generate_image (then the image tools for any text).",
+  search: "The user picked: search the web. Call web_search once, then answer with sources.",
+  file: "The user picked: make a file. Create the requested file with the files tools.",
+  study: "The user picked: study mode. Teach step by step: explain simply, give one example, then ask one short question to check understanding. Do not just give final answers to homework.",
+  video: "The user picked: make a video. Use the video tools.",
+  code: "The user picked: run code. Use run_code to compute or check the answer.",
+};
+
+/** Append the hint as a short note to the last user turn (keeps the cached prefix intact). */
+export function applyToolHint(turns: ChatTurn[], hint: ToolHint | undefined): ChatTurn[] {
+  if (!hint || turns.length === 0) return turns;
+  const last = turns[turns.length - 1];
+  if (last.role !== "user") return turns;
+  const note = `\n\n[${HINT_LINES[hint]}]`;
+  const content: MessageContent =
+    typeof last.content === "string"
+      ? last.content + note
+      : [...last.content, { type: "text", text: note.trim() }];
+  return [...turns.slice(0, -1), { ...last, content }];
+}

@@ -21,7 +21,7 @@ export const MEMORY_ON_STORAGE = "zamil-memory-on";
 export const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
 export const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
-export type View = "chat" | "settings";
+export type View = "chat" | "settings" | "library" | "projects";
 export type Theme = "light" | "dark";
 
 export function uid(): string {
@@ -294,3 +294,13 @@ export async function downloadVideo(id: string, apiKey: string): Promise<Blob | 
 /** Max characters of one document sent to the model. */
 /** Characters of document text per message (server caps message text at 100k). */
 export const DOC_CHARS_PER_MESSAGE = 90_000;
+
+/** The user's first name from saved memories ("User's name is Mohamed", "اسمه محمد"), if any. */
+export function nameFromMemories(memories: { text: string }[]): string | undefined {
+  const re = /(?:name is|called|اسمي|اسمه|اسمها|اسم المستخدم(?: هو)?|يدعى|ينادى)\s*[:：]?\s*["«]?([\p{L}][\p{L}\p{M}'-]{1,30})/iu;
+  for (const m of memories) {
+    const hit = re.exec(m.text);
+    if (hit) return hit[1];
+  }
+  return undefined;
+}

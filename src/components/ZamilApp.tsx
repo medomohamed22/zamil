@@ -8,7 +8,8 @@ import type {
   ThinkingLevel,
 } from "@/lib/agents";
 import { ChatPanel } from "@/components/ChatPanel";
-import { Drawer } from "@/components/Drawer";
+import { Sidebar } from "@/components/Sidebar";
+import type { ToolHint } from "@/components/ToolMenu";
 import { SettingsView } from "@/components/SettingsView";
 import { Icon } from "@/components/icons";
 import {
@@ -33,6 +34,7 @@ import {
   MEMORY_ON_STORAGE,
   MEMORY_STORAGE,
   messagesForApi,
+  nameFromMemories,
   newConversation,
   afterSummary,
   visibleText,
@@ -56,6 +58,8 @@ import {
 
 
 
+const SIDEBAR_STORAGE = "zamil.sidebarCollapsed";
+
 export default function ZamilApp() {
   const [lang, setLang] = useState<UILang>(() => detectInitialLang());
   const [theme, setTheme] = useState<Theme>(() => readTheme());
@@ -63,6 +67,16 @@ export default function ZamilApp() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [view, setView] = useState<View>("chat");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Desktop sidebar collapsed state (persisted).
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(SIDEBAR_STORAGE) === "1";
+    } catch {
+      return false;
+    }
+  });
+  // Whether the server has a shared key (null until known).
+  const [serverKey, setServerKey] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
   const [mode, setMode] = useState<"live" | "demo" | null>(null);
   // The user's own Meta API key + model, stored only in this browser.
@@ -73,6 +87,27 @@ export default function ZamilApp() {
   const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
   const abortRef = useRef<AbortController | null>(null);
   const demoStopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE, collapsed ? "1" : "0");
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [collapsed]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/ai/status", { method: "POST" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ serverKey?: boolean }>) : null))
+      .then((d) => {
+        if (alive && d) setServerKey(d.serverKey === true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // UI language: document dir/lang + persistence.
   useEffect(() => {
@@ -508,7 +543,7 @@ export default function ZamilApp() {
     chatId: string,
     historyForApi: ApiOutMessage[],
     aiOverride?: { apiKey?: string; model?: string },
-    opts: { regenerate?: boolean } = {},
+    opts: { regenerate?: boolean; toolHint?: ToolHint } = {},
   ) {
     const agentId = uid();
     const apiKey = aiOverride?.apiKey ?? ai.key;
@@ -536,6 +571,7 @@ export default function ZamilApp() {
           ...(chatSummary ? { summary: chatSummary.text } : {}),
           chatId,
           ...(opts.regenerate ? { regenerate: true } : {}),
+          ...(opts.toolHint ? { toolHint: opts.toolHint } : {}),
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
@@ -585,6 +621,7 @@ export default function ZamilApp() {
     text: string,
     aiOverride?: { apiKey?: string; model?: string },
     attachments?: Attachment[],
+    toolHint?: ToolHint,
   ) {
     if (sending) return;
     // Ensure there is a conversation to send in.
@@ -620,7 +657,22 @@ export default function ZamilApp() {
           : c,
       ),
     );
-    await executeTurn(targetId, historyForApi, aiOverride);
+    await executeTurn(targetId, historyForApi, aiOverride, { toolHint });
+  }
+
+  function renameChat(id: string, title: string) {
+    const clean = title.trim().slice(0, 80);
+    if (!clean) return;
+    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, title: clean } : c)));
+  }
+
+  function togglePin(id: string) {
+    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
+  }
+
+  function go(next: View) {
+    setView(next);
+    setDrawerOpen(false);
   }
 
   /** Stop the current reply: aborts the stream (or the demo reveal) and
@@ -730,98 +782,106 @@ export default function ZamilApp() {
     setLang(next);
   }
 
+  const needsKey = !ai.key && serverKey === false;
+  const userName = memoryOn ? nameFromMemories(memories) : undefined;
+  const headerTitle =
+    view === "settings" ? t(lang, "settings") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+
   return (
-    <div className="flex h-dvh flex-col bg-white dark:bg-black">
-      <header className="flex shrink-0 items-center justify-between border-b border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-black sm:px-4">
-        {/* Hamburger first in DOM so it sits at the outer edge: far right in RTL, far left in LTR, with the wordmark beside it. */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={t(lang, "menu")}
-            className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
-          >
-            <Icon name="menu" className="h-5 w-5" />
-          </button>
-          <span className="font-display text-[26px] font-semibold leading-none tracking-tight">
-            Zamil
-          </span>
-        </div>
-        {/* EN/AR toggle (inline-end). Shows the language you switch to. */}
-        <button
-          type="button"
-          onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-          aria-label={lang === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/20 bg-white text-xs font-bold transition hover:bg-neutral-100 dark:border-white/20 dark:bg-black dark:hover:bg-neutral-900"
-        >
-          {lang === "ar" ? "EN" : "AR"}
-        </button>
-      </header>
-
-      {mode === "demo" && (
-        <div className="flex shrink-0 items-start gap-2 border-b border-black/10 bg-neutral-100 px-4 py-2.5 text-[13px] leading-snug dark:border-white/10 dark:bg-neutral-900">
-          <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{t(lang, "demoBanner")}</p>
-        </div>
-      )}
-
-      <main className="min-h-0 flex-1 bg-white dark:bg-black">
-        {view === "chat" ? (
-          <ChatPanel
-            lang={lang}
-            messages={messages}
-            sending={sending}
-            aiKey={ai.key}
-            aiModel={ai.model}
-            onSend={sendMessage}
-            onStop={stopSending}
-            onApproveDraft={approveDraft}
-            onSaveDraft={saveDraft}
-            onRegenerate={regenerateMessage}
-            onEditMessage={editMessage}
-            onFeedback={setFeedback}
-          />
-        ) : (
-          <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
-            <SettingsView
-              lang={lang}
-              mode={mode}
-              model={ai.model}
-              aiKey={ai.key}
-              aiModel={ai.model}
-              thinking={thinking}
-              onSetThinking={setThinkingAndPersist}
-              webSearch={webSearch}
-              onToggleWebSearch={toggleWebSearch}
-              onSaveAi={saveAi}
-              onClearAi={clearAi}
-              onClearHistory={clearHistory}
-              onSetLang={setLangAndClose}
-              theme={theme}
-              onSetTheme={setTheme}
-              memoryOn={memoryOn}
-              onToggleMemory={() => setMemoryOn((v) => !v)}
-              memories={memories}
-              onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
-            />
-          </div>
-        )}
-      </main>
-
-      <Drawer
-        open={drawerOpen}
+    <div className="flex h-dvh bg-white dark:bg-black">
+      <Sidebar
         lang={lang}
+        open={drawerOpen}
+        collapsed={collapsed}
+        view={view}
         chats={chats}
         activeChatId={activeChatId}
         onClose={() => setDrawerOpen(false)}
+        onToggleCollapsed={() => setCollapsed((v) => !v)}
         onNewChat={newChat}
         onSelectChat={selectChat}
         onDeleteChat={deleteChat}
-        onGoSettings={() => {
-          setView("settings");
-          setDrawerOpen(false);
-        }}
+        onRenameChat={renameChat}
+        onTogglePin={togglePin}
+        onGo={go}
       />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-1 bg-white px-2 dark:bg-black sm:px-3">
+          {/* Menu: always on mobile; on desktop only while the sidebar is collapsed. */}
+          <button
+            type="button"
+            onClick={() => (window.matchMedia("(min-width: 1024px)").matches ? setCollapsed(false) : setDrawerOpen(true))}
+            aria-label={t(lang, collapsed ? "showSidebar" : "menu")}
+            className={`flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900 ${collapsed ? "" : "lg:hidden"}`}
+          >
+            <Icon name={collapsed ? "sidebar" : "menu"} className="h-5 w-5" />
+          </button>
+          {headerTitle ? (
+            <h1 dir="auto" className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold">
+              {headerTitle}
+            </h1>
+          ) : (
+            <span className={`flex-1 px-1 font-display text-[24px] font-semibold leading-none tracking-tight ${collapsed ? "" : "lg:invisible"}`}>
+              Zamil
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={newChat}
+            aria-label={t(lang, "newChat")}
+            title={t(lang, "newChat")}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-neutral-100 dark:hover:bg-neutral-900"
+          >
+            <Icon name="pen" className="h-5 w-5" />
+          </button>
+        </header>
+
+        <main className="min-h-0 flex-1 bg-white dark:bg-black">
+          {view === "chat" ? (
+            <ChatPanel
+              lang={lang}
+              messages={messages}
+              sending={sending}
+              aiKey={ai.key}
+              aiModel={ai.model}
+              onSend={sendMessage}
+              onStop={stopSending}
+              onApproveDraft={approveDraft}
+              onSaveDraft={saveDraft}
+              onRegenerate={regenerateMessage}
+              onEditMessage={editMessage}
+              onFeedback={setFeedback}
+              needsKey={needsKey}
+              userName={userName}
+              onOpenSettings={() => go("settings")}
+            />
+          ) : (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <SettingsView
+                lang={lang}
+                mode={mode}
+                model={ai.model}
+                aiKey={ai.key}
+                aiModel={ai.model}
+                thinking={thinking}
+                onSetThinking={setThinkingAndPersist}
+                webSearch={webSearch}
+                onToggleWebSearch={toggleWebSearch}
+                onSaveAi={saveAi}
+                onClearAi={clearAi}
+                onClearHistory={clearHistory}
+                onSetLang={setLangAndClose}
+                theme={theme}
+                onSetTheme={setTheme}
+                memoryOn={memoryOn}
+                onToggleMemory={() => setMemoryOn((v) => !v)}
+                memories={memories}
+                onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+              />
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

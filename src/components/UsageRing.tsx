@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchMe } from "@/lib/client/me";
 import { useEffect, useRef, useState } from "react";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
@@ -37,8 +38,8 @@ export function UsageRing({
     let alive = true;
     void (async () => {
       try {
-        const res = await fetch("/api/pi/me", { method: "POST", headers: await authHeader() });
-        if (res.ok && alive) setMe((await res.json()) as Me);
+        const data = await fetchMe<Me>(await authHeader(), { force: refreshKey > 0 });
+        if (data && alive) setMe(data);
       } catch {
         // Keep the last value.
       }

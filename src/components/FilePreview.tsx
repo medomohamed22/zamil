@@ -1,5 +1,6 @@
 "use client";
 
+import { piAuthHeader } from "@/lib/client/pi";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ProducedFile } from "@/lib/agent/types";
@@ -41,7 +42,7 @@ export function FilePreview({ file, lang, onClose }: { file: ProducedFile; lang:
       try {
         const form = new FormData();
         form.append("file", new File([blob], file.name, { type: file.mime }));
-        const res = await fetch("/api/files/extract", { method: "POST", body: form });
+        const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
         const data = (await res.json()) as { text?: string };
         if (alive) setState(data.text ? { kind: "text", text: data.text } : { kind: "error" });
       } catch {

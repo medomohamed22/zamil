@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchMe } from "@/lib/client/me";
 import { useCallback, useEffect, useState } from "react";
 import { buyWithPi, getQuote, inPiBrowser } from "@/lib/client/pi";
 import { t, type UILang } from "@/lib/i18n";
@@ -33,10 +34,10 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
   const date = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     const [m, p] = await Promise.all([
-      fetch("/api/pi/me", { method: "POST", headers: await authHeader() }).then((r) => (r.ok ? (r.json() as Promise<Me>) : null)),
-      fetch("/api/pi/plans", { method: "POST" }).then((r) => (r.ok ? (r.json() as Promise<Plans>) : null)),
+      fetchMe<Me>(await authHeader(), { force }),
+      fetch("/api/pi/plans").then((r) => (r.ok ? (r.json() as Promise<Plans>) : null)),
     ]).catch(() => [null, null] as const);
     setMe(m);
     setPlans(p);
@@ -56,7 +57,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
       const r = await buyWithPi(quote);
       if (r.status === "completed") {
         setState({ item, phase: "done" });
-        await load();
+        await load(true);
       } else if (r.status === "cancelled") {
         setState({ item, phase: "cancelled" });
       } else {

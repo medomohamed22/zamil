@@ -26,6 +26,8 @@ import {
   mergeChats,
   pullAll,
   pushChats,
+  rememberSynced,
+  forgetSynced,
   pushState,
   signOut,
   unionById,
@@ -161,6 +163,7 @@ export default function ZamilApp() {
         const { chats: remote, state } = await pullAll();
         if (cancelled) return;
         for (const c of remote) syncedRef.current.set(c.id, c.updatedAt ?? 0);
+        rememberSynced(remote);
         setChats((prev) => mergeChats(prev, remote));
         if (state) {
           setMemories((prev) => unionById(prev, state.memories));
@@ -176,24 +179,41 @@ export default function ZamilApp() {
       cancelled = true;
     };
   }, [account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Push changed chats (debounced; skips chats that are still streaming).
+  // Push changed chats: debounced (6 s, only changed messages are sent), and
+  // right away when the page is hidden or closed. Skips chats still streaming.
+  const flushChatsRef = useRef<(keepalive: boolean) => void>(() => {});
+  flushChatsRef.current = (keepalive: boolean) => {
+    if (!account || !syncReady) return;
+    const busy = new Set(chats.filter((c) => c.messages.some((m) => m.streaming)).map((c) => c.id));
+    const changed = storableChats(chats).filter(
+      (c) => c.messages.length > 0 && !busy.has(c.id) && (syncedRef.current.get(c.id) ?? -1) < (c.updatedAt ?? 0),
+    );
+    if (changed.length === 0) return;
+    for (const c of changed) syncedRef.current.set(c.id, c.updatedAt ?? 0);
+    void pushChats(account.id, changed, { keepalive })
+      .then(() => setSyncError(false))
+      .catch(() => {
+        // Try these again on the next change.
+        for (const c of changed) syncedRef.current.delete(c.id);
+        setSyncError(true);
+      });
+  };
   useEffect(() => {
     if (!account || !syncReady) return;
-    const timer = setTimeout(() => {
-      const busy = new Set(chats.filter((c) => c.messages.some((m) => m.streaming)).map((c) => c.id));
-      const changed = storableChats(chats).filter(
-        (c) => c.messages.length > 0 && !busy.has(c.id) && (syncedRef.current.get(c.id) ?? -1) < (c.updatedAt ?? 0),
-      );
-      if (changed.length === 0) return;
-      void pushChats(account.id, changed)
-        .then((ids) => {
-          for (const c of changed) if (ids.includes(c.id)) syncedRef.current.set(c.id, c.updatedAt ?? 0);
-          setSyncError(false);
-        })
-        .catch(() => setSyncError(true));
-    }, 2000);
+    const timer = setTimeout(() => flushChatsRef.current(false), 6000);
     return () => clearTimeout(timer);
   }, [chats, account, syncReady]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushChatsRef.current(true);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, []);
   // Push memories and projects (debounced).
   useEffect(() => {
     if (!account || !syncReady) return;
@@ -221,6 +241,7 @@ export default function ZamilApp() {
     setAccount(null);
     setSyncReady(false);
     syncedRef.current.clear();
+    forgetSynced();
     // This device no longer keeps the account's data.
     void clearBlobs();
     savedImagesRef.current.clear();

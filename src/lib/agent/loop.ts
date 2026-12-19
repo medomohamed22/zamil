@@ -30,6 +30,28 @@ import type {
   ToolStep,
 } from "./types";
 
+
+/** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000 };
+const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
+
+/** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
+async function runWithTimeout<T>(name: string, run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
+  const ms = TOOL_TIMEOUT_MS[name] ?? DEFAULT_TOOL_TIMEOUT_MS;
+  const timeout = AbortSignal.timeout(ms);
+  const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
+  let onAbort: () => void = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error(timeout.aborted ? `${name} took too long (over ${Math.round(ms / 1000)} s) and was stopped.` : "Request cancelled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([run(signal), aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export interface RunAgentInput {
   auth: MetaAuth;
   model: string;
@@ -342,7 +364,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     step.detail = clip(tool.preview?.(args));
     input.emit({ type: "tool", step: { ...step } });
     try {
-      const result: ToolResult = await tool.run(args, ctx);
+      const result: ToolResult = await runWithTimeout(tool.name, (signal) => tool.run(args, { ...ctx, signal }), input.signal);
       if (result.files) {
         // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));

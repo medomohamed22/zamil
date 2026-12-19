@@ -206,21 +206,44 @@ export function parseOkxTicker(d: unknown): number | null {
   return Number.isFinite(p) && p > 0.0001 && p < 10_000 ? p : null;
 }
 
-/** Live PI-USDT price from OKX; falls back to the last price seen in the past 5 minutes. */
+const PRICE_FRESH_MS = 60 * 1000;
+const PRICE_KEY = "okx:PI-USDT";
+
+/** Price shared by every server instance (Supabase), so OKX is called about once a minute in total. */
+async function sharedPrice(signal?: AbortSignal): Promise<{ price: number; at: number } | null> {
+  try {
+    const r = await piDb<{ value?: { price?: number }; age_s?: number } | null>("kv_get", { key: PRICE_KEY }, signal);
+    const price = Number(r?.value?.price);
+    if (!r || !Number.isFinite(price) || price <= 0) return null;
+    return { price, at: Date.now() - Number(r.age_s ?? 1e9) * 1000 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Live PI-USDT price. Order: this instance's price under a minute old → the
+ * shared price under a minute old → OKX (then shared) → any price under 5
+ * minutes old. A sudden jump over 30% against a recent price is treated as a bad tick.
+ */
 export async function piPriceUsd(signal?: AbortSignal): Promise<{ price: number; source: "okx" | "cache" }> {
+  if (lastPrice && Date.now() - lastPrice.at < PRICE_FRESH_MS) return { price: lastPrice.price, source: "cache" };
+  const shared = await sharedPrice(signal);
+  if (shared && (!lastPrice || shared.at > lastPrice.at)) lastPrice = shared;
+  if (lastPrice && Date.now() - lastPrice.at < PRICE_FRESH_MS) return { price: lastPrice.price, source: "cache" };
   try {
     const res = await fetch("https://www.okx.com/api/v5/market/ticker?instId=PI-USDT", { signal, cache: "no-store" });
     const p = res.ok ? parseOkxTicker(await res.json()) : null;
     if (p) {
-      // Reject a sudden jump (> 30%) against a recent price: likely a bad tick.
       if (lastPrice && Date.now() - lastPrice.at < PRICE_MAX_AGE_MS && Math.abs(p - lastPrice.price) / lastPrice.price > 0.3) {
         return { price: lastPrice.price, source: "cache" };
       }
       lastPrice = { price: p, at: Date.now() };
+      await piDb("kv_put", { key: PRICE_KEY, value: { price: p } }, signal).catch(() => {});
       return { price: p, source: "okx" };
     }
   } catch {
-    // Fall through to the cached price.
+    // Fall through to a recent price.
   }
   if (lastPrice && Date.now() - lastPrice.at < PRICE_MAX_AGE_MS) return { price: lastPrice.price, source: "cache" };
   throw new Error("price_unavailable");
@@ -317,6 +340,38 @@ export async function piQuota(uid: string, kind: LimitKind, amount = 1, signal?:
   const r = await piDb<Partial<PiQuota>>("quota_use", { uid, kind, amount, limits: tierLimits() }, signal);
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
   return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error };
+}
+
+export interface PiChatGate extends PiQuota {
+  /** The advanced-answer allowance was used for this message. */
+  smart: boolean;
+  retryAfter?: number;
+}
+
+/** Messages per window per user, shared by all server instances. */
+export const CHAT_RATE = { limit: 30, windowS: 3600 };
+
+/**
+ * One database call per chat message: burst limit, the daily message quota
+ * and, when asked, one advanced answer (only spent if the message is allowed).
+ */
+export async function piChatGate(uid: string, wantSmart: boolean, signal?: AbortSignal): Promise<PiChatGate> {
+  const r = await piDb<Partial<PiQuota> & { smart?: boolean; retry_after?: number }>(
+    "chat_gate",
+    { uid, limits: tierLimits(), smart: wantSmart, rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
+    signal,
+  );
+  const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
+  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, smart: r.smart === true, retryAfter: r.retry_after };
+}
+
+/** How many chats each plan keeps synced (older chats stay on the device). Env: ZAMIL_CHATS_<TIER>. */
+export function chatCaps(): Record<Tier, number> {
+  const n = (name: string, d: number) => {
+    const v = Number(process.env[`ZAMIL_CHATS_${name}`]);
+    return Number.isInteger(v) && v > 0 ? v : d;
+  };
+  return { free: n("FREE", 30), weekly: n("WEEKLY", 100), plus: n("PLUS", 200), pro: n("PRO", 300) };
 }
 
 /** Message the model sees when a tool hits a limit, so it can tell the user plainly. */

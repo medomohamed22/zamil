@@ -2,8 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { notifyPi, piAppForHost, piDb } from "@/lib/server/pi";
 
 /**
- * GET /api/cron/pi-reminders — daily (Vercel Cron). Reminds users whose pass
- * ends within 48 hours, through Pi in-app notifications (Mainnet app).
+ * GET /api/cron/pi-reminders — daily (Vercel Cron).
+ *  1. Reminds users whose pass ends within 48 hours (Pi in-app notifications).
+ *  2. Housekeeping: deletes old usage counters, unused quotes, stale rate windows.
+ *  3. Storage alert: when the database passes ZAMIL_DB_ALERT_MB (default 400 MB of
+ *     the free plan's 500 MB), logs a warning and notifies ZAMIL_ADMIN_UID in Pi.
+ *     This daily database call also keeps a free Supabase project from pausing.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -22,5 +26,22 @@ export async function GET(req: NextRequest) {
     })),
   );
   if (due.length) await piDb("expiry_notified", { uids: due.map((u) => u.uid) });
-  return NextResponse.json({ due: due.length, delivered });
+
+  const cleanup = await piDb<{ usage: number; quotes: number; rate: number; db_bytes: number; chat_bytes: number }>("cleanup", {}).catch(
+    () => null,
+  );
+  const alertMb = Number(process.env.ZAMIL_DB_ALERT_MB) || 400;
+  const dbMb = cleanup ? Math.round(cleanup.db_bytes / 1_048_576) : null;
+  let alerted = false;
+  if (dbMb !== null && dbMb >= alertMb) {
+    console.warn(`[zamil] database is ${dbMb} MB (alert at ${alertMb} MB)`);
+    const admin = process.env.ZAMIL_ADMIN_UID?.trim();
+    if (admin) {
+      alerted =
+        (await notifyPi(app, [
+          { user_uid: admin, title: "Zamil storage alert", body: `Database is ${dbMb} MB (alert at ${alertMb} MB).`, subroute: "/chat" },
+        ])) > 0;
+    }
+  }
+  return NextResponse.json({ due: due.length, delivered, cleanup, dbMb, alerted });
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { piAuthHeader } from "@/lib/client/pi";
 import { useEffect, useRef, useState, useMemo } from "react";
 import type { Attachment, ChatMessage } from "@/lib/agents";
 import { t } from "@/lib/i18n";
@@ -179,7 +180,7 @@ export function ChatPanel({
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/files/extract", { method: "POST", body: form });
+      const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
       const data = (await res.json()) as { text?: string; info?: string | null; message?: string };
       if (res.ok && data.text) patch({ extract: "ready", text: data.text, textInfo: data.info ?? undefined });
       else patch({ extract: "failed", extractError: data.message ?? t(lang, "fileUnreadable") });

@@ -26,7 +26,7 @@ import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
-import { notifyPi, piAppForHost, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiQuota } from "@/lib/server/pi";
+import { notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -127,28 +127,27 @@ export async function POST(req: NextRequest) {
       { status: 429, headers: { "Retry-After": String(burst.retryAfter) } },
     );
   }
-  // Daily limits per Pi account and plan.
-  let msgQuota: PiQuota;
+  // One database call: shared burst limit + daily message quota (+ an advanced
+  // answer for hard requests, on plans that include them).
+  const wantsSmart = difficulty === "hard" || body.regenerate === true || body.rewrite === "smarter";
+  let msgQuota: PiChatGate;
   try {
-    msgQuota = await piQuota(session.uid, "message", 1, req.signal);
+    msgQuota = await piChatGate(session.uid, wantsSmart, req.signal);
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 503 });
   }
   if (msgQuota.error === "no_user") return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (msgQuota.error === "rate_limited") {
+    return NextResponse.json(
+      { error: "rate_limited", message: "Too many requests." },
+      { status: 429, headers: { "Retry-After": String(msgQuota.retryAfter ?? 60) } },
+    );
+  }
   if (!msgQuota.ok) {
     return NextResponse.json({ error: "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit }, { status: 429 });
   }
-  // Hard requests use the stronger model while the plan allows it (paid plans).
-  const wantsSmart = difficulty === "hard" || body.regenerate === true || body.rewrite === "smarter";
-  let model = resolveChatModel(process.env.META_MODEL);
-  let smart = false;
-  if (wantsSmart) {
-    const q = await piQuota(session.uid, "smart", 1, req.signal).catch(() => null);
-    if (q?.ok) {
-      model = FALLBACK_MODEL;
-      smart = true;
-    }
-  }
+  const smart = msgQuota.smart;
+  const model = smart ? FALLBACK_MODEL : resolveChatModel(process.env.META_MODEL);
   const routed = { model, escalated: smart, reason: smart ? "smarter" : undefined };
   const userKey: string | undefined = undefined;
   const toolQuota = async (kind: "image" | "video" | "code", amount = 1) => {

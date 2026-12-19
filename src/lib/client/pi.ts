@@ -303,3 +303,9 @@ export async function shareText(title: string, message: string): Promise<boolean
   }
   return false;
 }
+
+/** Authorization header for our API (empty when signed out). */
+export function piAuthHeader(): Record<string, string> {
+  const token = sessionToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}

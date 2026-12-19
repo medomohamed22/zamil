@@ -1,5 +1,6 @@
 "use client";
 
+import { piAuthHeader } from "@/lib/client/pi";
 import { useRef, useState } from "react";
 import type { ChatConversation } from "@/lib/agents";
 import type { Project } from "@/lib/client/projects";
@@ -62,7 +63,7 @@ export function ProjectsView({
         else {
           const form = new FormData();
           form.append("file", f);
-          const res = await fetch("/api/files/extract", { method: "POST", body: form });
+          const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
           const data = (await res.json()) as { text?: string };
           text = data.text ?? "";
         }

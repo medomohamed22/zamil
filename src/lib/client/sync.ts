@@ -5,6 +5,8 @@ import type { MemoryItem } from "@/lib/agent/types";
 import type { Project } from "./projects";
 import { clearSession, readSession, sessionToken } from "./pi";
 
+const sinceKey = (uid: string) => `zamil-sync-since:${uid}`;
+
 /** Signed-in Pi user as shown in the UI. */
 export interface Account {
   id: string;
@@ -17,6 +19,14 @@ export function currentAccount(): Account | null {
 }
 
 export function signOut() {
+  const uid = readSession()?.user.uid;
+  try {
+    // This device drops the account's chats, so the next sign-in pulls everything.
+    if (uid) localStorage.removeItem(sinceKey(uid));
+  } catch {
+    // ignore
+  }
+  forgetSynced();
   clearSession();
 }
 
@@ -25,13 +35,16 @@ export async function accessToken(): Promise<string | null> {
   return sessionToken();
 }
 
-async function sync<T>(body: Record<string, unknown>): Promise<T> {
+async function sync<T>(body: Record<string, unknown>, keepalive = false): Promise<T> {
   const token = sessionToken();
   if (!token) throw new Error("signed_out");
+  const json = JSON.stringify(body);
   const res = await fetch("/api/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
+    body: json,
+    // keepalive lets a save finish while the page closes (browsers cap it at 64 KB).
+    keepalive: keepalive && json.length < 60_000,
   });
   if (!res.ok) throw new Error(`sync ${res.status}`);
   return (await res.json()) as T;
@@ -50,24 +63,120 @@ export function mergeChats(local: ChatConversation[], remote: ChatConversation[]
   return [...byId.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
+/**
+ * The account's chats changed since this device last pulled (all of them the
+ * first time), plus memories and projects. Chats this device already has stay
+ * local; the server sends only what's newer, which keeps each app open cheap.
+ */
 export async function pullAll(): Promise<{ chats: ChatConversation[]; state: { memories: MemoryItem[]; projects: Project[] } | null }> {
-  const d = await sync<{ chats?: ChatConversation[] | null; state?: { memories?: MemoryItem[]; projects?: Project[] } | null }>({ op: "pull" });
+  const uid = readSession()?.user.uid ?? "";
+  let since = 0;
+  try {
+    since = Number(localStorage.getItem(sinceKey(uid))) || 0;
+  } catch {
+    since = 0;
+  }
+  // A day of slack covers devices whose clocks run behind.
+  const d = await sync<{ chats?: ChatConversation[] | null; state?: { memories?: MemoryItem[]; projects?: Project[] } | null }>({
+    op: "pull",
+    since: since > 0 ? since - 86_400_000 : 0,
+  });
   const chats = (d.chats ?? []).filter((c) => c && typeof c.id === "string");
   const state = d.state ? { memories: d.state.memories ?? [], projects: d.state.projects ?? [] } : null;
+  const newest = chats.reduce((m, c) => Math.max(m, c.updatedAt ?? 0), since);
+  try {
+    if (uid) localStorage.setItem(sinceKey(uid), String(newest));
+  } catch {
+    // Private mode: pull everything next time.
+  }
   return { chats, state };
 }
 
 const MAX_CHAT_BYTES = 1_900_000;
 
-/** Upsert chats (already stripped for storage). Oversized chats are skipped. Returns the ids sent. */
-export async function pushChats(_userId: string, chats: ChatConversation[]): Promise<string[]> {
-  const fit = chats.filter((c) => JSON.stringify(c).length <= MAX_CHAT_BYTES);
+/* What the server holds, per chat: message id → fingerprint. Lets a save send
+ * only new or changed messages instead of the whole conversation. */
+const known = new Map<string, Map<string, number>>();
+
+function fingerprint(value: unknown): number {
+  // FNV-1a over the JSON text: cheap, and enough to notice a change.
+  const text = JSON.stringify(value);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function remember(chat: ChatConversation) {
+  known.set(chat.id, new Map(chat.messages.map((m) => [m.id, fingerprint(m)])));
+}
+
+/** Record chats as stored on the server (after a pull). */
+export function rememberSynced(chats: ChatConversation[]) {
+  for (const c of chats) remember(c);
+}
+
+export function forgetSynced(chatIds?: string[]) {
+  if (!chatIds) known.clear();
+  else for (const id of chatIds) known.delete(id);
+}
+
+interface ChatPatch {
+  id: string;
+  meta: Omit<ChatConversation, "messages">;
+  order: string[];
+  messages: ChatConversation["messages"];
+}
+
+function patchOf(chat: ChatConversation, prev: Map<string, number>): ChatPatch {
+  const { messages, ...meta } = chat;
+  return {
+    id: chat.id,
+    meta,
+    order: messages.map((m) => m.id),
+    messages: messages.filter((m) => prev.get(m.id) !== fingerprint(m)),
+  };
+}
+
+async function pushFull(chats: ChatConversation[], keepalive: boolean) {
   // Small batches keep each request under Vercel's 4.5 MB body limit.
-  for (let i = 0; i < fit.length; i += 10) await sync({ op: "push", chats: fit.slice(i, i + 10) });
+  for (let i = 0; i < chats.length; i += 10) await sync({ op: "push", chats: chats.slice(i, i + 10) }, keepalive);
+  for (const c of chats) remember(c);
+}
+
+/**
+ * Save chats (already stripped for storage). Chats the server already has are
+ * sent as patches (changed messages only); others in full. Oversized chats are
+ * skipped. Returns the ids saved.
+ */
+export async function pushChats(_userId: string, chats: ChatConversation[], opts: { keepalive?: boolean } = {}): Promise<string[]> {
+  const keepalive = opts.keepalive === true;
+  const fit = chats.filter((c) => JSON.stringify(c).length <= MAX_CHAT_BYTES);
+  const patches: ChatPatch[] = [];
+  const full: ChatConversation[] = [];
+  for (const c of fit) {
+    const prev = known.get(c.id);
+    if (prev) patches.push(patchOf(c, prev));
+    else full.push(c);
+  }
+  for (let i = 0; i < patches.length; i += 10) {
+    const batch = patches.slice(i, i + 10);
+    const r = await sync<{ need_full?: string[] }>({ op: "patch", chats: batch }, keepalive);
+    const need = new Set(r.need_full ?? []);
+    for (const p of batch) {
+      const chat = fit.find((c) => c.id === p.id)!;
+      if (need.has(p.id)) full.push(chat);
+      else remember(chat);
+    }
+  }
+  if (full.length) await pushFull(full, keepalive);
   return fit.map((c) => c.id);
 }
 
 export async function deleteRemoteChats(_userId: string, chatIds?: string[]) {
+  forgetSynced(chatIds);
   await sync(chatIds ? { op: "delete", ids: chatIds } : { op: "delete" }).catch(() => {});
 }
 

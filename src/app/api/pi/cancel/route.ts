@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { piDb, sessionFromHeaders } from "@/lib/server/pi";
+import { piDb, authSession } from "@/lib/server/pi";
 
 /** POST /api/pi/cancel { paymentId } — from onCancel: frees the quote. */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const body = (await req.json().catch(() => ({}))) as { paymentId?: unknown };
   if (typeof body.paymentId !== "string") return NextResponse.json({ error: "bad_request" }, { status: 400 });

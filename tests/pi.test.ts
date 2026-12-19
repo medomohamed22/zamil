@@ -76,3 +76,21 @@ describe("per-host Pi app", () => {
     expect(piAppForHost(null).network).toBe("mainnet");
   });
 });
+
+describe("session revocation", () => {
+  it("gives each sign-in its own id and refuses a signed-out token", async () => {
+    process.env.ZAMIL_SESSION_SECRET = "test-secret-that-is-long-enough-1234567890";
+    const { signSession, verifySession, authSession, revokeSession } = await import("@/lib/server/pi");
+    const a = signSession({ uid: "u1", username: "x", net: "mainnet" });
+    const b = signSession({ uid: "u1", username: "x", net: "mainnet" });
+    const sa = verifySession(a)!;
+    const sb = verifySession(b)!;
+    expect(sa.sid).toBeTruthy();
+    expect(sa.sid).not.toBe(sb.sid);
+    const headers = (t: string) => new Headers({ authorization: `Bearer ${t}` });
+    // Without a database the write fails, but this instance knows at once.
+    await revokeSession(sa).catch(() => {});
+    expect(await authSession(headers(a))).toBeNull();
+    delete process.env.ZAMIL_SESSION_SECRET;
+  });
+});

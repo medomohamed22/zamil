@@ -4,6 +4,7 @@ import type { ChatConversation } from "@/lib/agents";
 import type { MemoryItem } from "@/lib/agent/types";
 import type { Project } from "./projects";
 import { clearSession, readSession, sessionToken } from "./pi";
+import { normalizeTombs, type Tombstones } from "./tombstones";
 
 const sinceKey = (uid: string) => `zamil-sync-since:${uid}`;
 
@@ -20,6 +21,11 @@ export function currentAccount(): Account | null {
 
 export function signOut() {
   const uid = readSession()?.user.uid;
+  // Revoke this sign-in on the server too (keepalive: finishes even if the page changes).
+  const token = sessionToken();
+  if (token) {
+    void fetch("/api/pi/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+  }
   try {
     // This device drops the account's chats, so the next sign-in pulls everything.
     if (uid) localStorage.removeItem(sinceKey(uid));
@@ -68,7 +74,10 @@ export function mergeChats(local: ChatConversation[], remote: ChatConversation[]
  * first time), plus memories and projects. Chats this device already has stay
  * local; the server sends only what's newer, which keeps each app open cheap.
  */
-export async function pullAll(): Promise<{ chats: ChatConversation[]; state: { memories: MemoryItem[]; projects: Project[] } | null }> {
+export async function pullAll(): Promise<{
+  chats: ChatConversation[];
+  state: { memories: MemoryItem[]; projects: Project[]; deleted: Tombstones } | null;
+}> {
   const uid = readSession()?.user.uid ?? "";
   let since = 0;
   try {
@@ -77,12 +86,14 @@ export async function pullAll(): Promise<{ chats: ChatConversation[]; state: { m
     since = 0;
   }
   // A day of slack covers devices whose clocks run behind.
-  const d = await sync<{ chats?: ChatConversation[] | null; state?: { memories?: MemoryItem[]; projects?: Project[] } | null }>({
+  const d = await sync<{ chats?: ChatConversation[] | null; state?: { memories?: MemoryItem[]; projects?: Project[]; deleted?: unknown } | null }>({
     op: "pull",
     since: since > 0 ? since - 86_400_000 : 0,
   });
   const chats = (d.chats ?? []).filter((c) => c && typeof c.id === "string");
-  const state = d.state ? { memories: d.state.memories ?? [], projects: d.state.projects ?? [] } : null;
+  const state = d.state
+    ? { memories: d.state.memories ?? [], projects: d.state.projects ?? [], deleted: normalizeTombs(d.state.deleted) }
+    : null;
   const newest = chats.reduce((m, c) => Math.max(m, c.updatedAt ?? 0), since);
   try {
     if (uid) localStorage.setItem(sinceKey(uid), String(newest));
@@ -175,13 +186,17 @@ export async function pushChats(_userId: string, chats: ChatConversation[], opts
   return fit.map((c) => c.id);
 }
 
-export async function deleteRemoteChats(_userId: string, chatIds?: string[]) {
+/** Delete chats in the cloud (the server also keeps a tombstone). If this fails
+ *  offline, the device's tombstones go up with the next state save instead. */
+export async function deleteRemoteChats(_userId: string, chatIds?: string[], at = Date.now()) {
   forgetSynced(chatIds);
-  await sync(chatIds ? { op: "delete", ids: chatIds } : { op: "delete" }).catch(() => {});
+  await sync(chatIds ? { op: "delete", ids: chatIds, at } : { op: "delete", at }).catch(() => {});
 }
 
-export async function pushState(_userId: string, memories: MemoryItem[], projects: Project[]) {
-  await sync({ op: "state", memories, projects });
+/** Save memories, projects and this device's tombstones; returns the server's merged tombstones. */
+export async function pushState(_userId: string, memories: MemoryItem[], projects: Project[], deleted?: Tombstones): Promise<Tombstones | null> {
+  const r = await sync<{ deleted?: unknown }>({ op: "state", memories, projects, ...(deleted ? { deleted } : {}) });
+  return r.deleted ? normalizeTombs(r.deleted) : null;
 }
 
 /** Union by id (local wins on conflicts). */

@@ -3,7 +3,7 @@ import { EMPTY_OPS, extractMemoryOps, worthChecking } from "@/lib/agent/memoryEx
 import { parseMemories } from "@/lib/agent/request";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { authSession } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 /**
@@ -13,7 +13,7 @@ import { rateLimit } from "@/lib/server/rateLimit";
  * with minimal reasoning. Doesn't count toward the daily message limit.
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const apiKey = process.env.META_API_KEY?.trim();
   if (!apiKey) return NextResponse.json(EMPTY_OPS);

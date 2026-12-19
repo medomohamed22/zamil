@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, decideApproval, disconnectApp, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
-import { appLimitsFor, piDb, sessionFromHeaders, type Tier } from "@/lib/server/pi";
+import { appLimitsFor, piDb, authSession, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 /**
@@ -14,7 +14,7 @@ import { rateLimit } from "@/lib/server/rateLimit";
  *   approval { id, decision: "approve" | "deny" } → { status, result? }
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!connectorsEnabled()) return NextResponse.json({ enabled: false, apps: [] });
   if (!rateLimit(`connectors:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });

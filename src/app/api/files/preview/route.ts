@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import ExcelJS from "exceljs";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { authSession } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -38,7 +38,7 @@ function cellText(cell: ExcelJS.Cell): string {
  * result), capped in size; nothing is stored.
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!rateLimit(`preview:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (Number(req.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return NextResponse.json({ error: "too_large" }, { status: 413 });

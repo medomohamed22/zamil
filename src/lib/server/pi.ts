@@ -74,6 +74,8 @@ export interface Session {
   username: string;
   net: PiApp["network"];
   exp: number; // unix seconds
+  /** Random id of this sign-in, so signing out can revoke just this token. */
+  sid?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -86,8 +88,8 @@ function sessionKey(): Buffer {
 
 const b64url = (b: Buffer) => b.toString("base64url");
 
-export function signSession(data: Omit<Session, "exp">, now = Date.now()): string {
-  const payload: Session = { ...data, exp: Math.floor(now / 1000) + SESSION_DAYS * 86400 };
+export function signSession(data: Omit<Session, "exp" | "sid"> & { sid?: string }, now = Date.now()): string {
+  const payload: Session = { ...data, sid: data.sid ?? randomBytes(12).toString("base64url"), exp: Math.floor(now / 1000) + SESSION_DAYS * 86400 };
   const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
   const sig = b64url(createHmac("sha256", sessionKey()).update(`zs1.${body}`).digest());
   return `zs1.${body}.${sig}`;
@@ -122,6 +124,40 @@ export function sessionFromHeaders(headers: Headers): Session | null {
   // A testnet session (paid with test-Pi) must never unlock the mainnet app, or the reverse.
   if (s && (s.net ?? "mainnet") !== piAppForHost(headers.get("host")).network) return null;
   return s;
+}
+
+/* ------------------------------ Revocation ------------------------------ */
+
+/** Per-instance cache: sid → revoked?, with when it was checked. */
+const revokedCache = new Map<string, { revoked: boolean; at: number }>();
+const REVOKE_CHECK_MS = 60_000;
+
+/**
+ * The signed-in user for a request, unless that sign-in was revoked (signed out).
+ * Checked against the database at most once a minute per token and server instance.
+ */
+export async function authSession(headers: Headers): Promise<Session | null> {
+  const s = sessionFromHeaders(headers);
+  if (!s?.sid) return s; // Tokens from before revocation existed simply expire.
+  const hit = revokedCache.get(s.sid);
+  if (hit && (hit.revoked || Date.now() - hit.at < REVOKE_CHECK_MS)) return hit.revoked ? null : s;
+  try {
+    const r = await piDb<{ value?: unknown } | null>("kv_get", { key: `revoked:${s.sid}` });
+    const revoked = Boolean(r?.value);
+    if (revokedCache.size > 5_000) revokedCache.clear();
+    revokedCache.set(s.sid, { revoked, at: Date.now() });
+    return revoked ? null : s;
+  } catch {
+    // Database unreachable: don't lock everyone out (the token is still signed and unexpired).
+    return s;
+  }
+}
+
+/** Sign out: this token stops working on every server instance within a minute. */
+export async function revokeSession(s: Session): Promise<void> {
+  if (!s.sid) return;
+  revokedCache.set(s.sid, { revoked: true, at: Date.now() });
+  await piDb("kv_put", { key: `revoked:${s.sid}`, value: { uid: s.uid, exp: s.exp } });
 }
 
 /** Constant-time comparison of two secrets of any length. */

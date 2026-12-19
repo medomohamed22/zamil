@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { catalog, FREE_TRIAL, piDb, sessionFromHeaders, tierLimits, VIDEO_SECONDS, type PiUser } from "@/lib/server/pi";
+import { catalog, FREE_TRIAL, piDb, authSession, tierLimits, VIDEO_SECONDS, type PiUser } from "@/lib/server/pi";
 
 /** POST /api/pi/me — the signed-in user's plan, today's usage, limits and recent payments. */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   try {
     const [status, payments] = await Promise.all([

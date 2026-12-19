@@ -204,15 +204,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     for (const t of g.tools) if (!active.some((a) => a.name === t.name)) active.push(t);
     return true;
   };
-  for (const g of input.preloadGroups ?? []) activate(g);
+  // The tool list is part of the cached prompt prefix, so it is built the same way
+  // every turn: core tools, then load_tools (fixed text), then loaded groups in a
+  // fixed order. A group loaded mid-turn is appended; the chat keeps it next turn.
   if (groups.length) {
-    const preloaded = [...activeGroups];
     const loadTools: Tool = {
       name: "load_tools",
       description:
-        (preloaded.length ? `Already loaded and callable now: ${preloaded.join(", ")} — do not load these again. ` : "") +
-        "Switch on an extra group of tools for this conversation. Groups: " +
-        groups.filter((g) => !activeGroups.has(g.name)).map((g) => `${g.name} — ${g.description}`).join(" | "),
+        "Switch on an extra group of tools for this conversation. If a group's tools are already in your tool list, it is loaded: " +
+        "call them directly, don't load it again. Groups: " +
+        groups.map((g) => `${g.name} — ${g.description}`).join(" | "),
       parameters: {
         type: "object",
         properties: { group: { type: "string", enum: groups.map((g) => g.name) } },
@@ -231,6 +232,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     };
     active.push(loadTools);
   }
+  const wanted = new Set(input.preloadGroups ?? []);
+  for (const g of groups) if (wanted.has(g.name)) activate(g.name);
   const byName = () => new Map(active.map((t) => [t.name, t]));
   const callsPerTool = new Map<string, number>();
 
@@ -516,7 +519,14 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(videos.length ? { videos } : {}),
     usage: { ...usage, steps, model },
   };
-  return { reply, steps, usage, toolsUsed: [...callsPerTool.keys()], toolErrors, escalated: escalatedMidTurn || model !== input.model };
+  return {
+    reply: activeGroups.size ? { ...reply, toolGroups: [...activeGroups] } : reply,
+    steps,
+    usage,
+    toolsUsed: [...callsPerTool.keys()],
+    toolErrors,
+    escalated: escalatedMidTurn || model !== input.model,
+  };
 }
 
 function lastUserText(turns: ChatTurn[]): string {

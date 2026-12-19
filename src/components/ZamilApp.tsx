@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "@/lib/client/toast";
+import { addChatAll, addTombs, chatIsDead, loadTombs, mergeTombs, saveTombs, withoutDead } from "@/lib/client/tombstones";
 import { fetchMe } from "@/lib/client/me";
 import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
@@ -127,6 +128,8 @@ export default function ZamilApp() {
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const syncedRef = useRef(new Map<string, number>());
+  // Bumped when chats are deleted, so tombstones go up with the next state save (see tombstones.ts).
+  const [tombTick, setTombTick] = useState(0);
   const isPi = inPiBrowser();
 
   async function startSignIn() {
@@ -174,16 +177,18 @@ export default function ZamilApp() {
       try {
         const { chats: remote, state } = await pullAll();
         if (cancelled) return;
+        // Deletions from this device and from the cloud: deleted things stay deleted everywhere.
+        const tombs = state ? mergeTombs(loadTombs(account.id), state.deleted) : loadTombs(account.id);
+        saveTombs(account.id, tombs);
         // What earlier sessions already uploaded, then what the cloud just sent.
         for (const [id, at] of loadSyncedMarks(account.id)) if (!syncedRef.current.has(id)) syncedRef.current.set(id, at);
         for (const c of remote) syncedRef.current.set(c.id, c.updatedAt ?? 0);
         saveSyncedMarks(account.id, syncedRef.current);
         rememberSynced(remote);
-        setChats((prev) => mergeChats(prev, remote));
-        if (state) {
-          setMemories((prev) => unionById(prev, state.memories));
-          setProjects((prev) => unionById(prev, state.projects));
-        }
+        const alive = (c: ChatConversation) => !chatIsDead(tombs, c);
+        setChats((prev) => mergeChats(prev.filter(alive), remote.filter(alive)));
+        setMemories((prev) => withoutDead(unionById(prev, state?.memories ?? []), tombs.memory));
+        setProjects((prev) => withoutDead(unionById(prev, state?.projects ?? []), tombs.project));
         setSyncError(false);
         setSyncReady(true);
       } catch {
@@ -236,9 +241,31 @@ export default function ZamilApp() {
   useEffect(() => {
     if (!account || !syncReady) return;
     const timer = setTimeout(() => {
-      void pushState(account.id, memories, projects).catch(() => setSyncError(true));
+      void pushState(account.id, memories, projects, loadTombs(account.id))
+        .then((merged) => {
+          if (merged) saveTombs(account.id, mergeTombs(loadTombs(account.id), merged));
+        })
+        .catch(() => setSyncError(true));
     }, 2000);
     return () => clearTimeout(timer);
+  }, [memories, projects, account, syncReady, tombTick]);
+  // Memories and projects that disappear (deleted by the user, by auto-memory or
+  // with their project) are remembered as deleted, so the cloud copy can't bring them back.
+  const seenIdsRef = useRef<{ memory: Set<string>; project: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!account || !syncReady) {
+      seenIdsRef.current = null;
+      return;
+    }
+    const now = { memory: new Set(memories.map((m) => m.id)), project: new Set(projects.map((p) => p.id)) };
+    const before = seenIdsRef.current;
+    seenIdsRef.current = now;
+    if (!before) return;
+    const gone = (kind: "memory" | "project") => [...before[kind]].filter((id) => !now[kind].has(id));
+    const goneMem = gone("memory");
+    const goneProj = gone("project");
+    if (goneMem.length) addTombs(account.id, "memory", goneMem);
+    if (goneProj.length) addTombs(account.id, "project", goneProj);
   }, [memories, projects, account, syncReady]);
 
   const signedIn = account !== null;
@@ -515,7 +542,10 @@ export default function ZamilApp() {
   function deleteChat(id: string) {
     if (account) {
       syncedRef.current.delete(id);
-      void deleteRemoteChats(account.id, [id]);
+      const at = Date.now();
+      addTombs(account.id, "chat", [id], at);
+      setTombTick((n) => n + 1);
+      void deleteRemoteChats(account.id, [id], at);
     }
     const gone = chats.filter((c) => c.id === id);
     void deleteBlobs(imageIdsOf(gone));
@@ -686,8 +716,20 @@ export default function ZamilApp() {
           return { ...patch, videos: m.videos ?? patch.videos };
         });
         const summary = event.reply.summary;
-        if (summary) {
-          setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, summary } : c)));
+        const groups = event.reply.toolGroups;
+        if (summary || groups?.length) {
+          setChats((prev) =>
+            prev.map((c) =>
+              c.id === chatId
+                ? {
+                    ...c,
+                    ...(summary ? { summary } : {}),
+                    // Newest last, at most 4: the groups this chat keeps loaded.
+                    ...(groups?.length ? { toolGroups: [...(c.toolGroups ?? []).filter((g) => !groups.includes(g)), ...groups].slice(-4) } : {}),
+                  }
+                : c,
+            ),
+          );
         }
         done = true;
       } else if (event.type === "error") {
@@ -868,6 +910,7 @@ export default function ZamilApp() {
           messages: afterSummary(historyForApi, chatSummary),
           ...(chatSummary ? { summary: chatSummary.text } : {}),
           chatId,
+          ...(chats.find((c) => c.id === chatId)?.toolGroups?.length ? { toolGroups: chats.find((c) => c.id === chatId)!.toolGroups } : {}),
           ...(opts.regenerate ? { regenerate: true } : {}),
           ...(opts.toolHint ? { toolHint: opts.toolHint } : {}),
           ...(project ? { project } : {}),
@@ -1160,7 +1203,10 @@ export default function ZamilApp() {
   function clearHistory() {
     if (account) {
       syncedRef.current.clear();
-      void deleteRemoteChats(account.id);
+      const at = Date.now();
+      addChatAll(account.id, at);
+      setTombTick((n) => n + 1);
+      void deleteRemoteChats(account.id, undefined, at);
     }
     void clearBlobs();
     savedImagesRef.current.clear();

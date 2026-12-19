@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { chatCaps, piDb, sessionFromHeaders } from "@/lib/server/pi";
+import { chatCaps, piDb, authSession } from "@/lib/server/pi";
 
 const MAX_BODY = 4_000_000;
 
@@ -9,14 +9,23 @@ const MAX_BODY = 4_000_000;
  *   push   { chats }    → stores newer copies (whole chats)
  *   patch  { chats: [{id, meta, order, messages}] } → only changed messages;
  *                         → { need_full: ids } for chats the server can't rebuild
- *   delete { ids? }     → deletes some or all chats
- *   state  { memories, projects }
+ *   delete { ids?, at } → deletes some or all chats (and keeps a tombstone)
+ *   state  { memories, projects, deleted } → also merges tombstones; returns the merged set
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (Number(req.headers.get("content-length")) > MAX_BODY) return NextResponse.json({ error: "too_large" }, { status: 413 });
-  const body = (await req.json().catch(() => ({}))) as { op?: string; chats?: unknown; ids?: unknown; since?: unknown; memories?: unknown; projects?: unknown };
+  const body = (await req.json().catch(() => ({}))) as {
+    op?: string;
+    chats?: unknown;
+    ids?: unknown;
+    since?: unknown;
+    memories?: unknown;
+    projects?: unknown;
+    deleted?: unknown;
+    at?: unknown;
+  };
   const uid = session.uid;
   try {
     if (body.op === "pull") {
@@ -32,19 +41,51 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, need_full: Array.isArray(r?.need_full) ? r.need_full : [] });
     }
     if (body.op === "delete") {
-      await piDb("chats_delete", Array.isArray(body.ids) ? { uid, ids: body.ids.slice(0, 500) } : { uid }, req.signal);
+      const at = deletedAt(body.at);
+      await piDb("chats_delete", Array.isArray(body.ids) ? { uid, ids: body.ids.filter((x) => typeof x === "string").slice(0, 500), at } : { uid, at }, req.signal);
       return NextResponse.json({ ok: true });
     }
     if (body.op === "state") {
-      await piDb(
+      const r = await piDb<{ deleted?: unknown }>(
         "state_put",
-        { uid, memories: Array.isArray(body.memories) ? body.memories.slice(0, 200) : [], projects: Array.isArray(body.projects) ? body.projects.slice(0, 50) : [] },
+        {
+          uid,
+          memories: Array.isArray(body.memories) ? body.memories.slice(0, 200) : [],
+          projects: Array.isArray(body.projects) ? body.projects.slice(0, 50) : [],
+          deleted: tombstones(body.deleted),
+        },
         req.signal,
       );
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, deleted: r?.deleted ?? null });
     }
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 502 });
   }
+}
+
+/** A client deletion time (ms); never in the future (a future "delete all" would hide new chats). */
+function deletedAt(v: unknown): number {
+  const now = Date.now();
+  const n = typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : now;
+  return Math.min(n, now);
+}
+
+/** Tombstones from the client: id → ms per kind, size-capped. */
+function tombstones(v: unknown): Record<string, unknown> {
+  const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const pick = (m: unknown) => {
+    const out: Record<string, number> = {};
+    if (!m || typeof m !== "object") return out;
+    for (const [id, at] of Object.entries(m as Record<string, unknown>).slice(0, 2000)) {
+      if (id.length <= 100 && typeof at === "number" && Number.isFinite(at)) out[id] = deletedAt(at);
+    }
+    return out;
+  };
+  return {
+    chat: pick(r.chat),
+    memory: pick(r.memory),
+    project: pick(r.project),
+    chatAll: typeof r.chatAll === "number" && r.chatAll > 0 ? deletedAt(r.chatAll) : 0,
+  };
 }

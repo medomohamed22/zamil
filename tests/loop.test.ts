@@ -123,3 +123,26 @@ describe("per-step limits", () => {
     expect(results[7].error).toMatch(/Too many tool calls/);
   });
 });
+
+describe("tool list stays the same across turns", () => {
+  const groupTool = (name: string): Tool => ({ name, description: name, parameters: { type: "object" }, run: async () => ({ text: name }) });
+  const groups = [
+    { name: "files", description: "files", tools: [groupTool("create_pdf")] },
+    { name: "extras", description: "extras", tools: [groupTool("chart")] },
+  ];
+  const toolNames = async (preload: string[]) => {
+    const { chat, requests } = fakeChat(() => ({ content: "ok", toolCalls: [], finishReason: "stop" }));
+    const r = await runAgent({ ...base([echoTool], chat, []), toolGroups: groups, preloadGroups: preload });
+    return { wire: JSON.stringify(requests[0].tools), groups: r.reply.toolGroups };
+  };
+  it("builds the same list whatever order groups are asked in, and reports them", async () => {
+    const a = await toolNames(["extras", "files"]);
+    const b = await toolNames(["files", "extras", "files"]);
+    expect(a.wire).toBe(b.wire);
+    expect(a.groups).toEqual(["files", "extras"]);
+  });
+  it("keeps the load_tools text identical whichever groups are loaded", async () => {
+    const pick = (wire: string) => (JSON.parse(wire) as { function: { name: string; description: string } }[]).find((t) => t.function.name === "load_tools")!.function.description;
+    expect(pick((await toolNames([])).wire)).toBe(pick((await toolNames(["files"])).wire));
+  });
+});

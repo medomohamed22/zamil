@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { extractFile, kindOf } from "@/lib/extract";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { authSession } from "@/lib/server/pi";
 
 /** Vercel caps request bodies at 4.5 MB. */
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -18,7 +18,7 @@ export const maxDuration = 60;
  */
 export async function POST(req: NextRequest) {
   // Signed-in Pi users only: file parsing costs CPU time on the free plan.
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const limit = rateLimit(`extract:${session.uid}:${clientIp(req.headers)}`, 60, 60 * 60 * 1000);
   if (!limit.ok) {

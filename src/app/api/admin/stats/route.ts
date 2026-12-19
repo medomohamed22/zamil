@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { dayCost, isAdminUsername, type DayStats } from "@/lib/admin";
-import { piDb, piPriceUsd, sessionFromHeaders } from "@/lib/server/pi";
+import { piDb, piPriceUsd, authSession } from "@/lib/server/pi";
 
 /**
  * POST /api/admin/stats — owner dashboard numbers. Only for the Pi usernames
  * in lib/admin (the session is signed by us after Pi verified the user).
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!isAdminUsername(session.username)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   try {

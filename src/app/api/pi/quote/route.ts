@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, sessionFromHeaders, type Item } from "@/lib/server/pi";
+import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
 
 const QUOTE_TTL_SECONDS = 600;
 
@@ -9,7 +9,7 @@ const QUOTE_TTL_SECONDS = 600;
  * with exactly this amount and { quoteId } in metadata.
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   let body: { item?: unknown };
   try {

@@ -123,6 +123,8 @@ export interface AgentReply {
   videos?: ProducedVideo[];
   /** Follow-up suggestions shown as buttons under the reply. */
   suggestions?: string[];
+  /** Tool groups loaded in this turn; the client sends them back so the tool list stays the same next turn. */
+  toolGroups?: string[];
   /** Token usage of the turn (shown as a small cost line). */
   usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
   /** Summary of older turns the client should keep and send next time. */

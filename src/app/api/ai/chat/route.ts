@@ -28,7 +28,7 @@ import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, 
 import { logRun } from "@/lib/server/media";
 import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
-import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
+import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, authSession, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
   const thinking = effortFor(difficulty);
 
   // Pi account required (session token from /api/pi/login).
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!apiKey) {
     return NextResponse.json({ mode: "demo", model: DEFAULT_CHAT_MODEL, reply: generateLocalDemo(lastText) });
@@ -273,6 +273,8 @@ export async function POST(req: NextRequest) {
         ...new Set([
           ...routeGroups(lastText, imageRefs.size > 0),
           ...hintGroups(toolHint),
+          // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
+          ...stickyGroups(body.toolGroups).filter((g) => g !== "apps"),
           ...(appsReady ? ["apps"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
@@ -367,4 +369,9 @@ function trimTrialTurns(turns: ChatTurn[]): ChatTurn[] {
       .map((p) => (p.type === "text" && p.text.length > MAX ? { ...p, text: `${p.text.slice(0, MAX)}…` } : p));
     return { ...t, content: parts };
   });
+}
+
+/** Tool groups the client says this chat used (names only; unknown ones are ignored by the loop). */
+function stickyGroups(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((g): g is string => typeof g === "string" && /^[a-z_]{1,30}$/.test(g)).slice(0, 4) : [];
 }

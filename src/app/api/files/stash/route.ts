@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { mediaStoreEnabled, storeMedia } from "@/lib/server/media";
-import { piStashQuota, sessionFromHeaders } from "@/lib/server/pi";
+import { piStashQuota, authSession } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -13,7 +13,7 @@ const IMAGE = new Set(["image/webp", "image/png", "image/jpeg"]);
  * only in the page (inline bytes) is stored first and downloaded from there.
  */
 export async function POST(req: NextRequest) {
-  const session = sessionFromHeaders(req.headers);
+  const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!mediaStoreEnabled()) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   if (!rateLimit(`stash:${session.uid}`, 40, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });

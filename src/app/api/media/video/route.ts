@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { baseUrlFromEnv, MetaApiError, videoContent } from "@/lib/meta/client";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { sessionFromHeaders } from "@/lib/server/pi";
+import { authSession } from "@/lib/server/pi";
 import { VIDEO_ENABLED } from "@/lib/features";
 
 export const maxDuration = 60;
@@ -15,7 +15,7 @@ const VIDEO_ID = /^video_[a-z0-9]{8,40}$/;
  */
 export async function POST(req: NextRequest) {
   if (!VIDEO_ENABLED) return NextResponse.json({ error: "disabled" }, { status: 404 });
-  if (!sessionFromHeaders(req.headers)) return NextResponse.json({ error: "sign_in" }, { status: 401 });
+  if (!await authSession(req.headers)) return NextResponse.json({ error: "sign_in" }, { status: 401 });
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;

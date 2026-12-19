@@ -11,7 +11,6 @@ export const TOOL_HINTS: { id: ToolHint; icon: IconName; key: "hintImage" | "hin
   { id: "image", icon: "sparkle", key: "hintImage" },
   { id: "search", icon: "globe", key: "hintSearch" },
   { id: "file", icon: "file", key: "hintFile" },
-  { id: "video", icon: "video", key: "hintVideo" },
 ];
 
 export function hintLabel(lang: UILang, hint: ToolHint): string {

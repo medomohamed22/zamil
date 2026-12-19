@@ -143,10 +143,8 @@ export function UsageRing({
                 );
               })}
           </ul>
-          {(me.user.tier === "pro" || me.user.extra_images > 0) && (
+          {me.user.extra_images > 0 && (
             <p className="mt-2.5 text-[11px] text-neutral-500">
-              {me.user.tier === "pro" && t(lang, "videoCredits").replace("{n}", String(me.user.video_credits)).replace("{s}", String(me.videoSeconds))}
-              {me.user.tier === "pro" && me.user.extra_images > 0 && " · "}
               {me.user.extra_images > 0 && `+${me.user.extra_images} ${t(lang, "usageImages")}`}
             </p>
           )}

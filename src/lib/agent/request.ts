@@ -168,7 +168,7 @@ export function hintGroups(hint: ToolHint | undefined): string[] {
     case "file":
       return ["files"];
     case "video":
-      return ["video"];
+      return []; // video generation is off for now
     case "code":
       return ["code"];
     default:
@@ -181,7 +181,7 @@ const HINT_LINES: Record<ToolHint, string> = {
   search: "The user picked: search the web. Call web_search once, then answer with sources.",
   file: "The user picked: make a file. Create the requested file with the files tools.",
   study: "The user picked: study mode. Load the study-tutor skill. Teach step by step: explain simply, give one example, then ask one short question to check understanding. Do not just give final answers to homework.",
-  video: "The user picked: make a video. Use the video tools.",
+  video: "The user asked for a video. Video generation is coming soon to Zamil and isn't available yet: say so briefly and offer an image instead.",
   code: "The user picked: run code. Use run_code to compute or check the answer.",
 };
 

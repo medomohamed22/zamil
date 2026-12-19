@@ -20,6 +20,12 @@ import { todoTool } from "./todo";
 import { chartTool, datetimeTool, qrTool, thinkTool, unitsTool } from "./utility";
 import { runCodeTool, sandboxAvailable } from "./runCode";
 import { generateVideoTool } from "./video";
+
+/**
+ * Video generation is switched off for everyone (too costly for now; coming
+ * later). With this false the video tools are never offered to the model.
+ */
+export const VIDEO_ENABLED = false;
 import { webFetchTool } from "./webFetch";
 import { webSearchTool } from "./webSearch";
 
@@ -66,7 +72,9 @@ export function buildToolGroups(): ToolGroup[] {
       description: "charts as images (bar/line/pie), QR codes, exact unit conversion (length, weight, area incl. feddan, temperature…)",
       tools: [chartTool, qrTool, unitsTool],
     },
-    { name: "video", description: "generate short video clips (slow, costly; only when asked for a video)", tools: [generateVideoTool] },
+    ...(VIDEO_ENABLED
+      ? [{ name: "video", description: "generate short video clips (slow, costly; only when asked for a video)", tools: [generateVideoTool] }]
+      : []),
     ...(sandboxAvailable()
       ? [{ name: "code", description: "run Python/JavaScript in a secure sandbox: exact math, statistics, data analysis, simulations, file generation, plots", tools: [runCodeTool] }]
       : []),
@@ -90,7 +98,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
     group: "extras",
     re: /رسم بياني|رسمة بيانية|مخطط|chart|graph|plot|\bqr\b|كيو ?ار|باركود|حوّل|حول .{0,20}(إلى|الى|لـ)|كم (متر|كيلو|ميل|فدان|قدم|رطل|جالون)|فدان|ميل|رطل|فهرنهايت|convert .{0,20} to|\bunits?\b/,
   },
-  { group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ },
+  ...(VIDEO_ENABLED ? [{ group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ }] : []),
   {
     group: "code",
     re: /شغل الكود|نفذ الكود|نفّذ|بايثون|python|javascript|جافاسكريبت|run (this |the )?code|execute|احسب.{0,30}(إحصاء|انحراف|متوسط|ارتباط|احتمال)|statistic|regression|simulate|محاكاة|حلل البيانات|analy[sz]e (the |this )?(data|csv)|csv/,

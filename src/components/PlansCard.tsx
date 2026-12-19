@@ -115,10 +115,8 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
             );
           })}
       </ul>
-      {(tier === "pro" || me.user.extra_images > 0) && (
+      {me.user.extra_images > 0 && (
         <p className="mt-3 text-xs text-neutral-500">
-          {tier === "pro" && t(lang, "videoCredits").replace("{n}", String(me.user.video_credits)).replace("{s}", String(me.videoSeconds))}
-          {tier === "pro" && me.user.extra_images > 0 && " · "}
           {me.user.extra_images > 0 && t(lang, "extraImagesLeft").replace("{n}", String(me.user.extra_images)).replace("{d}", date(me.user.extra_images_until))}
         </p>
       )}
@@ -144,7 +142,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
                     <li>{t(lang, "featImages").replace("{n}", String(lim.image))}</li>
                     <li>{t(lang, "featSmart").replace("{n}", String(lim.smart))}</li>
                     {lim.app > 0 && <li>{t(lang, "featApps").replace("{n}", String(lim.app))}</li>}
-                    {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideo").replace("{s}", String(me.videoSeconds))}</li>}
+                    {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideoSoon")}</li>}
                   </>
                 ) : (
                   <li>{t(lang, "featImagePack")}</li>

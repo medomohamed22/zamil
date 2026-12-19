@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("router and tool sets", () => {
   it("keeps the core small and routes groups by keywords", () => {
     expect(buildTools({ webSearch: true, memory: false }).length).toBeLessThanOrEqual(9);
-    expect(buildToolGroups().map((g) => g.name)).toEqual(["files", "image_editing", "live_info", "extras", "video"]);
+    expect(buildToolGroups().map((g) => g.name)).toEqual(["files", "image_editing", "live_info", "extras"]);
     expect(routeGroups("اعملي ملف PDF عن المذاكرة", false)).toContain("files");
     expect(routeGroups("الجو عامل ايه في الإسكندرية بكرة؟", false)).toContain("live_info");
     expect(routeGroups("كم سعر الدولار النهارده", false)).toContain("live_info");

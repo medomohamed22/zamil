@@ -53,8 +53,10 @@ export interface ChatMessage {
   activeTool?: string;
   /** Tool calls made for this reply, in order (Claude-style step list). */
   steps?: ToolStep[];
-  /** Images generated or edited for this reply. */
+  /** Images generated or edited for this reply (url is "" until loaded from IndexedDB). */
   images?: ProducedImage[];
+  /** Images being made right now (placeholders, transient). */
+  pendingImages?: { id: string; width: number; height: number }[];
   /** Set when the turn failed, so the UI can offer a retry. */
   error?: boolean;
   createdAt: number;

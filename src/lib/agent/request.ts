@@ -65,3 +65,49 @@ export function contentText(content: MessageContent): string {
 export function nonEmptyString(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 }
+
+export const MAX_IMAGE_REFS = 4;
+const IMAGE_ID = /^img_[a-z0-9]{6,24}$/;
+
+/** Generated images the client sends back so the agent can edit them. */
+export function parseImageRefs(raw: unknown): Map<string, string> {
+  const refs = new Map<string, string>();
+  if (!Array.isArray(raw)) return refs;
+  for (const r of raw.slice(-MAX_IMAGE_REFS)) {
+    if (typeof r !== "object" || r === null) continue;
+    const { id, url } = r as { id?: unknown; url?: unknown };
+    if (
+      typeof id === "string" &&
+      IMAGE_ID.test(id) &&
+      typeof url === "string" &&
+      IMAGE_DATA_URL.test(url) &&
+      url.length <= MAX_IMAGE_DATA_URL_CHARS
+    ) {
+      refs.set(id, url);
+    }
+  }
+  return refs;
+}
+
+/**
+ * Give every image the user attached an id (upload_1, upload_2, … in
+ * conversation order), label it in the text the model sees, and add it to
+ * the refs so edit_image can use it.
+ */
+export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): ChatTurn[] {
+  let n = 0;
+  return turns.map((t) => {
+    if (t.role !== "user" || typeof t.content === "string") return t;
+    const parts: MessageContentPart[] = [];
+    for (const p of t.content) {
+      if (p.type === "image_url") {
+        n += 1;
+        const id = `upload_${n}`;
+        refs.set(id, p.image_url.url);
+        parts.push({ type: "text", text: `[attached image id: ${id}]` });
+      }
+      parts.push(p);
+    }
+    return { role: "user", content: parts };
+  });
+}

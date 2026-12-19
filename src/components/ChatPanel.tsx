@@ -9,6 +9,7 @@ import type {
 import { greeting, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 import { ToolSteps } from "./ToolSteps";
+import { ImageGallery } from "./ImageGallery";
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -935,7 +936,7 @@ export function ChatPanel({
                     {/* While the streaming reply has no text yet, the bubble
                      shows the pending state: the file-creation animation
                      for file requests, the typing dots otherwise. */}
-                    {msg.streaming && !msg.text && (
+                    {msg.streaming && !msg.text && !(msg.pendingImages && msg.pendingImages.length > 0) && (
                       <div className="mt-1.5">
                         {creatingFileKind !== null ? (
                           <FileCreatingContents fileKind={creatingFileKind} lang={lang} />
@@ -961,6 +962,9 @@ export function ChatPanel({
                         onApprove={() => onApproveDraft(msg.id)}
                         onSave={(body) => onSaveDraft(msg.id, body)}
                       />
+                    )}
+                    {((msg.images && msg.images.length > 0) || (msg.pendingImages && msg.pendingImages.length > 0)) && (
+                      <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} />
                     )}
                     {msg.files && msg.files.length > 0 && (
                       <FileAttachments files={msg.files} lang={lang} />

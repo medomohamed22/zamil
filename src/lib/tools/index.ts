@@ -6,6 +6,7 @@
 import type { Tool } from "@/lib/agent/types";
 import { documentTools } from "./documents";
 import { draftEmailTool } from "./draftEmail";
+import { editImageTool, generateImageTool } from "./images";
 import { webSearchTool } from "./webSearch";
 
 export interface ToolOptions {
@@ -13,5 +14,11 @@ export interface ToolOptions {
 }
 
 export function buildTools(opts: ToolOptions): Tool[] {
-  return [...(opts.webSearch ? [webSearchTool] : []), ...documentTools, draftEmailTool];
+  return [
+    ...(opts.webSearch ? [webSearchTool] : []),
+    generateImageTool,
+    editImageTool,
+    ...documentTools,
+    draftEmailTool,
+  ];
 }

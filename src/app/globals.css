@@ -92,6 +92,25 @@ body {
   animation: zamil-rise 0.25s ease-out both;
 }
 
+@keyframes zamil-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.animate-zamil-shimmer {
+  animation: zamil-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-zamil-shimmer {
+    animation: none;
+  }
+}
+
 @keyframes zamil-typing {
   0%,
   60%,

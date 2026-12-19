@@ -311,3 +311,78 @@ export async function listChatModels(auth: MetaAuth, signal?: AbortSignal): Prom
     .filter((id): id is string => typeof id === "string" && isChatModel(id));
   return [...new Set(ids)].sort();
 }
+
+/* ------------------------------ Images ----------------------------- */
+
+export interface GeneratedImageData {
+  /** Base64 bytes. */
+  b64: string;
+  mime: string;
+  size?: string;
+}
+
+interface ImagesResponse {
+  data?: { b64_json?: string; url?: string; revised_prompt?: string }[];
+  output_format?: string;
+  size?: string;
+}
+
+function imagesFrom(data: ImagesResponse): GeneratedImageData[] {
+  const fmt = data.output_format === "png" || data.output_format === "jpeg" ? data.output_format : "webp";
+  const out = (data.data ?? [])
+    .filter((d) => typeof d.b64_json === "string" && d.b64_json.length > 0)
+    .map((d) => ({ b64: d.b64_json as string, mime: `image/${fmt}`, size: data.size }));
+  if (out.length === 0) throw new MetaApiError(502, "The image model returned no image.");
+  return out;
+}
+
+export interface ImageRequest {
+  model: string;
+  prompt: string;
+  /** "WIDTHxHEIGHT", each side a multiple of 16. */
+  size?: string;
+  n?: number;
+  outputFormat?: "webp" | "png" | "jpeg";
+  signal?: AbortSignal;
+}
+
+/** POST /images/generations (muse-image-2.0 returns b64_json). */
+export async function generateImages(auth: MetaAuth, req: ImageRequest): Promise<GeneratedImageData[]> {
+  const { res } = await metaFetch(
+    auth,
+    "/images/generations",
+    {
+      body: {
+        model: req.model,
+        prompt: req.prompt,
+        ...(req.size ? { size: req.size } : {}),
+        ...(req.n && req.n > 1 ? { n: req.n } : {}),
+        output_format: req.outputFormat ?? "webp",
+      },
+    },
+    { signal: req.signal, timeoutMs: 120_000, retries: 1 },
+  );
+  return imagesFrom((await res.json()) as ImagesResponse);
+}
+
+/** POST /images/edits with one or more source images as data/https URLs. */
+export async function editImages(
+  auth: MetaAuth,
+  req: ImageRequest & { images: string[] },
+): Promise<GeneratedImageData[]> {
+  const { res } = await metaFetch(
+    auth,
+    "/images/edits",
+    {
+      body: {
+        model: req.model,
+        prompt: req.prompt,
+        images: req.images.map((url) => ({ image_url: url })),
+        ...(req.size ? { size: req.size } : {}),
+        output_format: req.outputFormat ?? "webp",
+      },
+    },
+    { signal: req.signal, timeoutMs: 120_000, retries: 1 },
+  );
+  return imagesFrom((await res.json()) as ImagesResponse);
+}

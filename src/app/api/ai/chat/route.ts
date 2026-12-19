@@ -4,7 +4,7 @@ import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
-import { contentText, nonEmptyString, normalizeTurns } from "@/lib/agent/request";
+import { contentText, labelUploads, nonEmptyString, normalizeTurns, parseImageRefs } from "@/lib/agent/request";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
@@ -91,8 +91,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ mode: "demo", model, reply });
   }
 
+  const clientId = clientIp(req.headers);
   if (!userKey) {
-    const limit = rateLimit(`chat:${clientIp(req.headers)}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
+    const limit = rateLimit(`chat:${clientId}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
     if (!limit.ok) {
       return NextResponse.json(
         { error: "rate_limited", message: "Too many requests on the shared key." },
@@ -102,7 +103,8 @@ export async function POST(req: NextRequest) {
   }
 
   const tools = buildTools({ webSearch });
-  const turns = fitToBudget(allTurns, { budget: HISTORY_BUDGET });
+  const imageRefs = parseImageRefs(body.imageRefs);
+  const turns = fitToBudget(labelUploads(allTurns, imageRefs), { budget: HISTORY_BUDGET });
   const started = Date.now();
 
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
@@ -115,6 +117,9 @@ export async function POST(req: NextRequest) {
       tools,
       emit,
       signal: req.signal,
+      imageRefs,
+      serverKey: !userKey,
+      clientId,
     });
     // Metadata only — never the key or the user's content.
     console.info(

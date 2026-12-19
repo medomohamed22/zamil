@@ -37,6 +37,9 @@ export interface RunAgentInput {
   maxSteps?: number;
   /** Image refs (id → data/https URL) known in this chat, for edit tools. */
   imageRefs?: Map<string, string>;
+  /** True when running on the shared server key. */
+  serverKey?: boolean;
+  clientId?: string;
   /** Test seam: replaces the streaming call. */
   chat?: typeof streamChat;
 }
@@ -109,6 +112,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     thinking: input.thinking,
     signal: input.signal,
     imageRefs: input.imageRefs ?? new Map(),
+    serverKey: input.serverKey ?? false,
+    clientId: input.clientId ?? "anonymous",
     emit: input.emit,
   };
 
@@ -157,7 +162,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (result.files) files.push(...result.files);
       if (result.images) {
         images.push(...result.images);
-        for (const img of result.images) ctx.imageRefs.set(img.id, img.url);
+        for (const img of result.images) {
+          ctx.imageRefs.set(img.id, img.url);
+          input.emit({ type: "image", image: img });
+        }
       }
       if (result.draft) draft = result.draft;
       const numbered = numberSources(sources, result.sources);

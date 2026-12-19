@@ -23,6 +23,7 @@ import {
 } from "@/lib/i18n";
 import type { AgentErrorCode, AgentEvent, AgentReply, MessageContentPart, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
+import { clearImages, deleteImages, getImages, putImages } from "@/lib/client/imageStore";
 
 const CHATS_KEY = "zamil-chats";
 const AI_KEY_STORAGE = "zamil-ai-key";
@@ -161,22 +162,29 @@ type ApiOutMessage = {
  * their contents are NOT read yet (planned Group 2 file reading).
  */
 function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
-  // The server trims the history to a token budget; this only caps the upload.
-  return msgs
-    .slice(-60)
+  // The server trims the history to a token budget; this caps the upload
+  // (Vercel limits request bodies to 4.5 MB): photos are sent only for the
+  // two most recent user turns that have any.
+  const recent = msgs.slice(-60);
+  const withPhotos = recent
+    .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
+    .slice(-2)
+    .map((m) => m.id);
+  return recent
     .map((m): ApiOutMessage | null => {
       if (m.role === "agent") {
-        const content =
-          m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
+        let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
+        if (m.draft && m.text) content += `\n\n[Draft shown to the user — subject: ${m.draft.subject}]`;
+        if (m.images && m.images.length > 0) {
+          content += `\n\n${m.images.map((i) => `[image id: ${i.id}]`).join(" ")}`;
+        }
         return content.trim() === "" ? null : { role: "assistant", content };
       }
       const text = m.text ?? "";
-      const images = (m.attachments ?? []).filter(
-        (a) => a.dataUrl && a.mime.startsWith("image/"),
-      );
-      const others = (m.attachments ?? []).filter(
-        (a) => !a.dataUrl || !a.mime.startsWith("image/"),
-      );
+      const images = withPhotos.includes(m.id)
+        ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
+        : [];
+      const others = (m.attachments ?? []).filter((a) => !a.mime.startsWith("image/"));
       let fullText = text;
       if (others.length > 0) {
         const note = others.map((a) => `${a.name} (${sizeText(a.size)})`).join(", ");
@@ -194,6 +202,25 @@ function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       return { role: "user", content: parts };
     })
     .filter((m): m is ApiOutMessage => m !== null);
+}
+
+/** The newest generated images (with data loaded), so the agent can edit them. */
+function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string }[] {
+  return msgs
+    .flatMap((m) => m.images ?? [])
+    .filter((i) => i.url.startsWith("data:image/"))
+    .slice(-3)
+    .map((i) => ({ id: i.id, url: i.url }));
+}
+
+/** Ids of every image stored for these chats (generated + attached photos). */
+function imageIdsOf(chats: ChatConversation[]): string[] {
+  return chats.flatMap((c) =>
+    c.messages.flatMap((m) => [
+      ...(m.images ?? []).map((i) => i.id),
+      ...(m.attachments ?? []).filter((a) => a.mime.startsWith("image/")).map((a) => a.id),
+    ]),
+  );
 }
 
 export default function ZamilApp() {
@@ -233,26 +260,47 @@ export default function ZamilApp() {
     }
   }, [theme]);
 
-  // Persist chats (client only). Files produced by skills are kept
-  // in memory only — base64 in localStorage would bloat it and go stale, so
-  // they are stripped here (downloads are gone after a reload, by design).
-  // Streaming flags and image data URLs are stripped the same way.
+  // Persist chats (client only). Produced files stay in memory only (their
+  // downloads are gone after a reload, by design). Image data lives in
+  // IndexedDB (localStorage is too small), so it is saved there and
+  // stripped from the JSON. Transient streaming state is stripped too.
+  const savedImagesRef = useRef<Set<string>>(new Set());
   useEffect(() => {
+    const toSave: { id: string; url: string }[] = [];
+    for (const c of chats) {
+      for (const m of c.messages) {
+        for (const i of m.images ?? []) {
+          if (i.url.startsWith("data:") && !savedImagesRef.current.has(i.id)) toSave.push({ id: i.id, url: i.url });
+        }
+        for (const a of m.attachments ?? []) {
+          if (a.dataUrl && !savedImagesRef.current.has(a.id)) toSave.push({ id: a.id, url: a.dataUrl });
+        }
+      }
+    }
+    if (toSave.length > 0) {
+      for (const e of toSave) savedImagesRef.current.add(e.id);
+      void putImages(toSave);
+    }
     try {
       const stripped = chats.map((c) => ({
         ...c,
         messages: c.messages.map((m) => {
-          const { files: _files, streaming: _streaming, activeTool: _tool, ...rest } = m;
-          void _files;
-          void _streaming;
-          void _tool;
-          if (!rest.attachments) return rest;
+          const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, ...rest } = m;
+          void _f;
+          void _s;
+          void _t;
+          void _p;
           return {
             ...rest,
-            attachments: rest.attachments.map(({ dataUrl: _dataUrl, ...att }) => {
-              void _dataUrl;
-              return att;
-            }),
+            ...(rest.images ? { images: rest.images.map((i) => ({ ...i, url: "" })) } : {}),
+            ...(rest.attachments
+              ? {
+                  attachments: rest.attachments.map(({ dataUrl: _d, ...att }) => {
+                    void _d;
+                    return att;
+                  }),
+                }
+              : {}),
           };
         }),
       }));
@@ -261,6 +309,34 @@ export default function ZamilApp() {
       // Storage full or unavailable — the app keeps working in memory.
     }
   }, [chats]);
+
+  // On first load, re-attach image data from IndexedDB.
+  useEffect(() => {
+    const ids = imageIdsOf(chats);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void getImages(ids).then((found) => {
+      if (cancelled || found.size === 0) return;
+      for (const id of found.keys()) savedImagesRef.current.add(id);
+      setChats((prev) =>
+        prev.map((c) => ({
+          ...c,
+          messages: c.messages.map((m) => ({
+            ...m,
+            ...(m.images ? { images: m.images.map((i) => (i.url ? i : { ...i, url: found.get(i.id) ?? "" })) } : {}),
+            ...(m.attachments
+              ? { attachments: m.attachments.map((a) => (a.dataUrl || !found.has(a.id) ? a : { ...a, dataUrl: found.get(a.id) })) }
+              : {}),
+          })),
+        })),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Runs once on mount: later images are already in memory.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
   const messages: ChatMessage[] = activeChat?.messages ?? [];
@@ -329,6 +405,8 @@ export default function ZamilApp() {
   }
 
   function deleteChat(id: string) {
+    const gone = chats.filter((c) => c.id === id);
+    void deleteImages(imageIdsOf(gone));
     setChats((prev) => prev.filter((c) => c.id !== id));
     if (activeChatId === id) setActiveChatId(null);
   }
@@ -406,6 +484,15 @@ export default function ZamilApp() {
           const running = steps.filter((s) => s.status === "running");
           return { steps, activeTool: running.length > 0 ? running[running.length - 1].name : undefined };
         });
+      } else if (event.type === "image_pending") {
+        updateAgentMessage(chatId, agentId, (m) => ({
+          pendingImages: [...(m.pendingImages ?? []), { id: event.id, width: event.width, height: event.height }],
+        }));
+      } else if (event.type === "image") {
+        updateAgentMessage(chatId, agentId, (m) => ({
+          images: [...(m.images ?? []).filter((i) => i.id !== event.image.id), event.image],
+          pendingImages: (m.pendingImages ?? []).filter((p) => p.id !== event.image.id),
+        }));
       } else if (event.type === "done") {
         setMode("live");
         updateAgentMessage(chatId, agentId, replyPatch(event.reply));
@@ -494,6 +581,7 @@ export default function ZamilApp() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: historyForApi,
+          imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
           thinking,
@@ -523,6 +611,7 @@ export default function ZamilApp() {
       updateAgentMessage(chatId, agentId, (m) => ({
         streaming: false,
         activeTool: undefined,
+        pendingImages: undefined,
         // A step still "running" when the turn ended did not finish.
         steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "error" as const } : s)),
       }));
@@ -653,6 +742,8 @@ export default function ZamilApp() {
   }
 
   function clearHistory() {
+    void clearImages();
+    savedImagesRef.current.clear();
     setChats([]);
     setActiveChatId(null);
     try {

@@ -83,7 +83,8 @@ export interface ToolStep {
 export type AgentEvent =
   | { type: "delta"; text: string }
   | { type: "tool"; step: ToolStep }
-  | { type: "image_pending"; id: string; width?: number; height?: number }
+  | { type: "image_pending"; id: string; width: number; height: number }
+  | { type: "image"; image: ProducedImage }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
 
@@ -104,6 +105,10 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Images the user attached or the agent made in this chat, by id. */
   imageRefs: Map<string, string>;
+  /** True when the request runs on the shared server key (stricter limits). */
+  serverKey: boolean;
+  /** Stable per-client id for rate limits (IP for now). */
+  clientId: string;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
 }

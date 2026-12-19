@@ -77,6 +77,7 @@ export const documentTools: Tool[] = [
     description:
       "Create a real Excel (.xlsx) workbook. Numbers in cells become real numbers (1,250 → 1250, 15% → percent). " +
       "Use `sheets` for several sheets; set totals: true to add a SUM row. Header row is styled, frozen and filterable. " +
+      'Example: {"title": "مصاريف الشهر", "headers": ["البند", "المبلغ"], "rows": [["إيجار", "5000"], ["أكل", "3000"]], "totals": true}. ' +
       COMMON,
     parameters: {
       type: "object",

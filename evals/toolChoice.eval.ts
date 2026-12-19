@@ -23,7 +23,7 @@ interface Case {
 const CASES: Case[] = [
   { prompt: "مرحبا، عامل ايه؟", expect: [] },
   { prompt: "اشرح لي الفرق بين TCP و UDP باختصار", expect: [] },
-  { prompt: "ايه آخر أخبار سعر الدولار في مصر النهارده؟", expect: ["web_search"] },
+  { prompt: "ايه آخر أخبار سعر الدولار في مصر النهارده؟", expect: ["web_search", "currency_convert", "news"] },
   { prompt: "What is the latest stable version of Node.js?", expect: ["web_search"] },
   { prompt: "لخص لي المقال ده https://example.com/article", expect: ["web_fetch"] },
   { prompt: "ارسم قطة لابسة نضارة شمس على البحر", expect: ["generate_image", "load_skill"] },
@@ -38,6 +38,13 @@ const CASES: Case[] = [
   { prompt: "اعمل بحث عن أفضل 3 لابتوبات للبرمجة 2026 وحطهم في ملف Word", expect: ["web_search", "todo_write", "load_skill"] },
   { prompt: "ترجم الجملة دي للإنجليزي: العلم نور", expect: [] },
   { prompt: "اكتب كود بايثون يقرأ ملف CSV ويطبع أول 5 صفوف", expect: [] },
+  { prompt: "الجو عامل ايه في الإسكندرية بكرة؟", expect: ["weather", "load_tools"] },
+  { prompt: "كام 250 دولار بالجنيه المصري؟", expect: ["currency_convert", "load_tools"] },
+  { prompt: "فاضل كام يوم على رمضان 2027 لو بيبدأ 8 فبراير؟", expect: ["datetime", "calculate"] },
+  { prompt: "اعمل رسم بياني للمبيعات: يناير 120 فبراير 150 مارس 90", expect: ["chart", "load_tools"] },
+  { prompt: "مين هو نجيب محفوظ باختصار؟", expect: ["wikipedia", "load_tools"], allowAnswer: true },
+  { prompt: "كام متر مربع في 3 فدان؟", expect: ["convert_units", "calculate", "load_tools"] },
+  { prompt: "اعمل QR code لرابط موقعي https://zamil-two.vercel.app", expect: ["qr_code", "load_tools"] },
   { prompt: "Write a short Instagram caption for a coffee shop opening", expect: ["load_skill"], allowAnswer: true },
 ];
 

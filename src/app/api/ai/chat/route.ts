@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { normalizeThinkingLevel } from "@/lib/agents";
 import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
@@ -18,7 +18,10 @@ import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { buildToolGroups, buildTools, routeGroups } from "@/lib/tools";
+import { buildToolGroups, buildTools, chooseModel, routeGroups } from "@/lib/tools";
+import { logRun } from "@/lib/server/media";
+import { createHash } from "node:crypto";
+import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
 import { isArabicText } from "@/lib/i18n";
 
@@ -94,7 +97,7 @@ export async function POST(req: NextRequest) {
   const apiKey = userKey ?? process.env.META_API_KEY;
   // On the shared server key the server picks the model and caps thinking,
   // so a client cannot spend the shared budget on the priciest settings.
-  const model = userKey
+  const requestedModel = userKey
     ? resolveChatModel(nonEmptyString(body.model), process.env.META_MODEL)
     : resolveChatModel(process.env.META_MODEL);
   const requestedThinking = normalizeThinkingLevel(body.thinking);
@@ -102,6 +105,21 @@ export async function POST(req: NextRequest) {
   const webSearch = body.webSearch !== false;
   const wantsStream = body.stream === true;
   const lastText = contentText(allTurns[allTurns.length - 1].content);
+  // Escalate to the stronger model only for clearly hard requests or a regenerate
+  // (and only for users' own keys — the shared key stays on the cheap model).
+  const docChars = (lastText.match(/<document[\s\S]*?<\/document>/g) ?? []).reduce((n, d) => n + d.length, 0);
+  const routed = userKey
+    ? chooseModel({
+        requested: requestedModel,
+        defaultModel: DEFAULT_CHAT_MODEL,
+        strongModel: FALLBACK_MODEL,
+        text: lastText,
+        regenerate: body.regenerate === true,
+        thinking: requestedThinking,
+        docChars,
+      })
+    : { model: requestedModel, escalated: false as const, reason: undefined };
+  const model = routed.model;
 
   if (!apiKey) {
     const reply = generateLocalDemo(lastText);
@@ -129,6 +147,7 @@ export async function POST(req: NextRequest) {
   const kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
   const dropped = labeled.slice(0, labeled.length - kept.length);
   const started = Date.now();
+  const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
 
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
     const auth = { apiKey, baseURL: baseUrlFromEnv() };
@@ -162,10 +181,28 @@ export async function POST(req: NextRequest) {
       toolGroups,
       preloadGroups: routeGroups(lastText, imageRefs.size > 0),
       fallbackModel: FALLBACK_MODEL,
-      // One cache bucket per tool set + memory on/off: same prefix, same key.
-      promptCacheKey: `zamil-v2-${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`,
+      // One cache key per conversation: its prefix (system + tools + history)
+      // grows append-only, so every step and every turn reuses the cache.
+      promptCacheKey: `zamil-${createHash("sha256").update(chatKey).digest("hex").slice(0, 24)}`,
     });
-    // Metadata only — never the key or the user's content.
+    // Metrics (metadata only — never the key or the user's content).
+    after(() =>
+      logRun({
+        model: result.reply.usage?.model ?? model,
+        escalated: routed.escalated || result.escalated,
+        escalation_reason: routed.reason ?? (result.escalated ? "tool-errors" : undefined),
+        steps: result.steps,
+        prompt_tokens: result.usage.prompt,
+        cached_tokens: result.usage.cached,
+        completion_tokens: result.usage.completion,
+        reasoning_tokens: result.usage.reasoning,
+        duration_ms: Date.now() - started,
+        tools: result.toolsUsed,
+        tool_errors: result.toolErrors,
+        images: result.reply.images?.length ?? 0,
+        files: result.reply.files?.length ?? 0,
+      }),
+    );
     console.info(
       JSON.stringify({
         event: "agent_turn",

@@ -34,7 +34,8 @@ export const imageAddTextTool: Tool = {
   description:
     "Write text on an image with real fonts (perfect Arabic shaping and right-to-left): titles, captions, prices, quotes, watermarks. " +
     "Prefer this over asking the image model to draw text. Options: font (cairo, tajawal, amiri), weight, size_pct, color ('auto' picks a readable color), " +
-    "stroke/shadow, a background box, position. Letters, digits and punctuation only — emoji and symbols are removed.",
+    "stroke/shadow, a background box, position. Letters, digits and punctuation only — emoji and symbols are removed. " +
+    'Example: {"image_id": "img_ab12cd34ef56", "text": "خصم 20%\\nلفترة محدودة", "anchor": "bottom", "size_pct": 9, "weight": "black", "color": "#ffffff", "background": {"color": "#c0392b", "opacity": 0.9}}.',
   parameters: {
     type: "object",
     properties: {

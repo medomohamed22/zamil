@@ -5,6 +5,7 @@
 //   upload  - raw body = file bytes; headers x-media-id, x-media-kind, x-original-bytes, content-type
 //   cleanup - delete expired files + rows (called daily by pg_cron)
 //   selftest - upload, sign, read back and delete a tiny file (health check)
+//   log_run - insert one agent_runs metrics row (JSON body, metadata only)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -84,6 +85,30 @@ async function selftest() {
   return { ok: res.ok && got === TINY_WEBP.length && !db.error, readBack: got, dbCount: db.count ?? null, dbError: db.error?.message ?? null };
 }
 
+const int = (v: unknown, max = 2_000_000_000) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+const txt = (v: unknown, max = 80) => (typeof v === "string" ? v.slice(0, max) : null);
+
+async function logRun(b: Record<string, unknown>) {
+  const row = {
+    model: txt(b.model) ?? "unknown",
+    escalated: b.escalated === true,
+    escalation_reason: txt(b.escalation_reason),
+    steps: int(b.steps, 100),
+    prompt_tokens: int(b.prompt_tokens),
+    cached_tokens: int(b.cached_tokens),
+    completion_tokens: int(b.completion_tokens),
+    reasoning_tokens: int(b.reasoning_tokens),
+    duration_ms: int(b.duration_ms, 1_000_000),
+    tools: Array.isArray(b.tools) ? b.tools.filter((t) => typeof t === "string").slice(0, 40).map((t) => String(t).slice(0, 40)) : [],
+    tool_errors: int(b.tool_errors, 100),
+    images: int(b.images, 100),
+    files: int(b.files, 100),
+    error_code: txt(b.error_code, 40),
+  };
+  const { error } = await supabase.from("agent_runs").insert(row);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const secret = req.headers.get("x-zamil-secret") ?? "";
@@ -95,6 +120,7 @@ Deno.serve(async (req) => {
   try {
     if (action === "cleanup") return json(await cleanup());
     if (action === "selftest") return json(await selftest());
+    if (action === "log_run") return json(await logRun(await req.json()));
     if (action !== "upload") return json({ error: "unknown_action" }, 400);
 
     const id = req.headers.get("x-media-id") ?? "";

@@ -165,3 +165,39 @@ export async function imageRefToDataUrl(ref: string, signal?: AbortSignal): Prom
   if (ref.startsWith("data:image/")) return ref;
   return storedImageAsDataUrl(ref, signal);
 }
+
+/* ------------------------------ Metrics ------------------------------ */
+
+export interface RunMetrics {
+  model: string;
+  escalated: boolean;
+  escalation_reason?: string;
+  steps: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  completion_tokens: number;
+  reasoning_tokens: number;
+  duration_ms: number;
+  tools: string[];
+  tool_errors: number;
+  images: number;
+  files: number;
+  error_code?: string;
+}
+
+/** Record one agent turn in Supabase (agent_runs). Metadata only; never throws. */
+export async function logRun(m: RunMetrics): Promise<void> {
+  const url = functionUrl();
+  const secret = process.env.ZAMIL_MEDIA_SECRET;
+  if (!url || !secret) return;
+  try {
+    await fetch(`${url}?action=log_run`, {
+      method: "POST",
+      headers: { "x-zamil-secret": secret, "Content-Type": "application/json" },
+      body: JSON.stringify(m),
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    // Metrics are best-effort.
+  }
+}

@@ -129,7 +129,8 @@ export const generateImageTool: Tool = {
     "Create a new image from a text description (photos, illustrations, logos, posters, art, diagrams-as-pictures). " +
     "Call this whenever the user asks to draw, generate, design or imagine an image. " +
     "Write the prompt in ENGLISH, detailed and visual: subject, style, composition, lighting, colors, mood, and any exact text to render in quotes. " +
-    "Keep the user's intent; do not add things they did not ask for.",
+    "Keep the user's intent; do not add things they did not ask for. Do NOT ask for text in the picture — add text afterwards with image_add_text. " +
+    'Example: {"prompt": "A steaming cup of Arabic coffee on a carved wooden table, warm morning light, editorial photo, shallow depth of field", "aspect_ratio": "portrait"}.',
   parameters: {
     type: "object",
     properties: {

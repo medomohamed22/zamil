@@ -104,6 +104,10 @@ export function validateArgs(tool: Tool, args: Record<string, unknown>): string 
 const MASK_AFTER_CHARS = 1_500;
 
 export interface RunAgentResult {
+  /** Names of tools called this turn (for metrics). */
+  toolsUsed: string[];
+  toolErrors: number;
+  escalated: boolean;
   reply: AgentReply;
   steps: number;
   usage: { prompt: number; completion: number; reasoning: number; cached: number };
@@ -170,12 +174,15 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     for (const t of g.tools) if (!active.some((a) => a.name === t.name)) active.push(t);
     return true;
   };
+  for (const g of input.preloadGroups ?? []) activate(g);
   if (groups.length) {
+    const preloaded = [...activeGroups];
     const loadTools: Tool = {
       name: "load_tools",
       description:
+        (preloaded.length ? `Already loaded and callable now: ${preloaded.join(", ")} — do not load these again. ` : "") +
         "Switch on an extra group of tools for this conversation. Groups: " +
-        groups.map((g) => `${g.name} — ${g.description}`).join(" | "),
+        groups.filter((g) => !activeGroups.has(g.name)).map((g) => `${g.name} — ${g.description}`).join(" | "),
       parameters: {
         type: "object",
         properties: { group: { type: "string", enum: groups.map((g) => g.name) } },
@@ -187,13 +194,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         const name = String(a.group);
         const g = groups.find((x) => x.name === name);
         if (!g) throw new Error(`No tool group "${name}".`);
+        if (activeGroups.has(name)) return { text: `${name} is already loaded: ${g.tools.map((t) => t.name).join(", ")}.` };
         activate(name);
         return { text: `Loaded: ${g.tools.map((t) => t.name).join(", ")}. You can call them now.` };
       },
     };
     active.push(loadTools);
   }
-  for (const g of input.preloadGroups ?? []) activate(g);
   const byName = () => new Map(active.map((t) => [t.name, t]));
   const callsPerTool = new Map<string, number>();
 
@@ -298,6 +305,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   };
 
   let resultChars = 0;
+  let toolErrors = 0;
+  let escalatedMidTurn = false;
   const pendingViews: string[] = [];
   const runOne = async (call: { id: string; function: { name: string; arguments: string } }): Promise<string> => {
     const tool = byName().get(call.function.name);
@@ -368,6 +377,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (input.signal?.aborted) throw err;
       const message = err instanceof Error ? err.message : "Tool failed.";
       input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(message) } });
+      toolErrors += 1;
       return JSON.stringify({ ok: false, error: message });
     }
   };
@@ -409,6 +419,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });
+    // Escalate to the stronger model when the cheap one keeps failing tools.
+    if (toolErrors >= 3 && input.fallbackModel && model !== input.fallbackModel) {
+      model = input.fallbackModel;
+      escalatedMidTurn = true;
+    }
+    // Recite the open plan at the end of the context (keeps long tasks on track).
+    const open = todos?.filter((t) => t.status !== "completed") ?? [];
+    if (todos && open.length && turn.toolCalls.some((c) => c.function.name !== "todo_write")) {
+      messages.push({ role: "user", content: `[Plan check — still to do: ${open.map((t) => t.content).join(" · ")}]` });
+    }
     // view_image: show the requested images to the model on the next step.
     if (pendingViews.length) {
       messages.push({
@@ -449,5 +469,5 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(videos.length ? { videos } : {}),
     usage: { ...usage, steps, model },
   };
-  return { reply, steps, usage };
+  return { reply, steps, usage, toolsUsed: [...callsPerTool.keys()], toolErrors, escalated: escalatedMidTurn || model !== input.model };
 }

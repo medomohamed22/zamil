@@ -1,9 +1,9 @@
 /**
- * Tool registry. Core tools are always offered; specialised groups are
- * switched on with load_tools (or preloaded by a cheap keyword router), so
- * the model sees a short, accurate tool list and the prompt stays small.
- * The ORDER of core tools never changes, which keeps the prompt prefix
- * cacheable across requests.
+ * Tool registry. A small CORE set is always offered (small models choose
+ * better from fewer tools, and the prompt stays short); specialised GROUPS
+ * are switched on with load_tools or preloaded by a cheap keyword router.
+ * The order of core tools never changes, and groups are only ever appended,
+ * which keeps the prompt prefix cacheable.
  */
 
 import type { ToolGroup } from "@/lib/agent/loop";
@@ -13,9 +13,12 @@ import { documentTools } from "./documents";
 import { draftEmailTool } from "./draftEmail";
 import { imageEditTools } from "./imageEdit";
 import { editImageTool, generateImageTool } from "./images";
+import { infoTools } from "./info";
 import { loadSkillTool } from "./loadSkill";
 import { memoryForgetTool, memorySaveTool } from "./memory";
 import { todoTool } from "./todo";
+import { chartTool, datetimeTool, qrTool, thinkTool, unitsTool } from "./utility";
+import { runCodeTool, sandboxAvailable } from "./runCode";
 import { generateVideoTool } from "./video";
 import { webFetchTool } from "./webFetch";
 import { webSearchTool } from "./webSearch";
@@ -30,10 +33,10 @@ export function buildTools(opts: ToolOptions): Tool[] {
   return [
     ...(opts.webSearch ? [webSearchTool, webFetchTool] : []),
     generateImageTool,
-    editImageTool,
-    ...documentTools,
     draftEmailTool,
     calculateTool,
+    datetimeTool,
+    thinkTool,
     todoTool,
     loadSkillTool,
     ...(opts.memory ? [memorySaveTool, memoryForgetTool] : []),
@@ -43,25 +46,92 @@ export function buildTools(opts: ToolOptions): Tool[] {
 export function buildToolGroups(): ToolGroup[] {
   return [
     {
+      name: "files",
+      description: "create real PDF, Word, Excel and PowerPoint files (covers, charts, pictures, totals)",
+      tools: documentTools,
+    },
+    {
       name: "image_editing",
       description:
-        "precise Photoshop-like edits: write Arabic/English text on images with real fonts, shapes, logos/overlays, crop/resize to social sizes, adjust colors, collages, layered designs (posters, posts, ads), and view_image to check results",
-      tools: imageEditTools,
+        "edit pictures: AI edits (edit_image), Arabic/English text on images with real fonts, shapes, logos/overlays, crop/resize to social sizes, colors, collages, layered designs (posters, posts, ads), view_image to check results",
+      tools: [editImageTool, ...imageEditTools],
+    },
+    {
+      name: "live_info",
+      description: "real data without web search: weather forecast, currency exchange rates, Wikipedia summaries, latest news headlines",
+      tools: infoTools,
+    },
+    {
+      name: "extras",
+      description: "charts as images (bar/line/pie), QR codes, exact unit conversion (length, weight, area incl. feddan, temperature…)",
+      tools: [chartTool, qrTool, unitsTool],
     },
     { name: "video", description: "generate short video clips (slow, costly; only when asked for a video)", tools: [generateVideoTool] },
+    ...(sandboxAvailable()
+      ? [{ name: "code", description: "run Python/JavaScript in a secure sandbox: exact math, statistics, data analysis, simulations, file generation, plots", tools: [runCodeTool] }]
+      : []),
   ];
 }
 
-/**
- * Cheap keyword router (no model call): preload tool groups when the
- * request clearly needs them, saving a load_tools step.
- */
+const ROUTES: { group: string; re: RegExp }[] = [
+  {
+    group: "files",
+    re: /\bpdf\b|ملف|وورد|\bword\b|docx|اكسل|إكسل|excel|xlsx|شيت|باوربوينت|بوربوينت|بوور ?بوينت|عرض تقديمي|شرائح|شريحة|pptx|powerpoint|presentation|slides|spreadsheet|document|سيرة ذاتية|\bcv\b|تقرير|report/,
+  },
+  {
+    group: "image_editing",
+    re: /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|قص|كبر|صغر|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|عدل الصورة|عدّل الصورة|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text|edit (the|this) (image|photo|picture)/,
+  },
+  {
+    group: "live_info",
+    re: /طقس|الجو |الجو$|درجة الحرارة|حرارة|أمطار|مطر|weather|temperature|forecast|عملة|عملات|سعر (الدولار|اليورو|الريال|الدرهم|الجنيه|الصرف)|دولار|يورو|ريال|درهم|currency|exchange rate|\b(usd|eur|egp|sar|aed)\b|ويكيبيديا|wikipedia|من هو|من هي|who (is|was)|أخبار|اخبار|خبر|news|headlines/,
+  },
+  {
+    group: "extras",
+    re: /رسم بياني|رسمة بيانية|مخطط|chart|graph|plot|\bqr\b|كيو ?ار|باركود|حوّل|حول .{0,20}(إلى|الى|لـ)|كم (متر|كيلو|ميل|فدان|قدم|رطل|جالون)|فدان|ميل|رطل|فهرنهايت|convert .{0,20} to|\bunits?\b/,
+  },
+  { group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ },
+  {
+    group: "code",
+    re: /شغل الكود|نفذ الكود|نفّذ|بايثون|python|javascript|جافاسكريبت|run (this |the )?code|execute|احسب.{0,30}(إحصاء|انحراف|متوسط|ارتباط|احتمال)|statistic|regression|simulate|محاكاة|حلل البيانات|analy[sz]e (the |this )?(data|csv)|csv/,
+  },
+];
+
+/** Cheap keyword router (no model call): preload the groups a request clearly needs. */
 export function routeGroups(text: string, hasImages: boolean): string[] {
   const t = text.toLowerCase();
-  const groups: string[] = [];
-  const design =
-    /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|قص|كبر|صغر|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text/;
-  if (design.test(t) || (hasImages && /(عدل|عدّل|غير|غيّر|اكتب|حط|edit|change|put|write)/.test(t))) groups.push("image_editing");
-  if (/فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/.test(t)) groups.push("video");
+  const groups = ROUTES.filter((r) => r.re.test(t)).map((r) => r.group);
+  if (hasImages && !groups.includes("image_editing") && /(عدل|عدّل|غير|غيّر|اكتب|حط|خلي|خلّي|edit|change|put|write|make it)/.test(t)) {
+    groups.push("image_editing");
+  }
   return groups;
+}
+
+/**
+ * Pick the model: the cheap default, escalating to the stronger one for
+ * clearly hard requests or when the user regenerates an answer.
+ */
+export function chooseModel(opts: {
+  requested: string;
+  defaultModel: string;
+  strongModel: string;
+  text: string;
+  regenerate: boolean;
+  thinking: string;
+  docChars: number;
+}): { model: string; escalated: boolean; reason?: string } {
+  if (opts.requested !== opts.defaultModel) return { model: opts.requested, escalated: false };
+  const t = opts.text.toLowerCase();
+  const reason = opts.regenerate
+    ? "regenerate"
+    : opts.thinking === "high"
+      ? "thinking-high"
+      : opts.docChars > 30_000
+        ? "long-document"
+        : opts.text.length > 2_500
+          ? "long-request"
+          : /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|step[- ]by[- ]step proof|debug|refactor|architecture|اثبت|أثبت/.test(t)
+            ? "complex-task"
+            : undefined;
+  return reason ? { model: opts.strongModel, escalated: true, reason } : { model: opts.defaultModel, escalated: false };
 }

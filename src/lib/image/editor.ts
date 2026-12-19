@@ -152,7 +152,7 @@ export interface TextOptions {
   lineSpacing?: number;
 }
 
-async function renderTextLayer(text: string, fontFile: string, family: string, sizePx: number, color: string, maxWidth: number, align: "left" | "center" | "right", lineSpacing: number): Promise<Buffer> {
+export async function renderTextLayer(text: string, fontFile: string, family: string, sizePx: number, color: string, maxWidth: number, align: "left" | "center" | "right", lineSpacing: number): Promise<Buffer> {
   const c = parseColor(color, "#ffffff");
   const alpha = Math.round(c.alpha * 65535);
   return sharp({

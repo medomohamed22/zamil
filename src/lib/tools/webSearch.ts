@@ -58,7 +58,8 @@ export const webSearchTool: Tool = {
     "Search the live web — ONE call per user message, so make it count. Use it for current events, news, prices, schedules, " +
     "recent releases or any fact that may have changed, and whenever the user asks to search. " +
     "Put 1-3 complementary queries in `queries` (different angles of the same question, e.g. the topic + 'latest 2026' + an official source); " +
-    "they are all searched in the same call. Write queries in the language that finds the best sources. Cite results inline as [n].",
+    "they are all searched in the same call. Write queries in the language that finds the best sources. Cite results inline as [n]. " +
+    'Example: {"queries": ["سعر الذهب اليوم في مصر", "gold price Egypt today 21k per gram"], "freshness": "recent"}.',
   parameters: {
     type: "object",
     properties: {

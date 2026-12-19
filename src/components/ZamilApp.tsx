@@ -508,6 +508,7 @@ export default function ZamilApp() {
     chatId: string,
     historyForApi: ApiOutMessage[],
     aiOverride?: { apiKey?: string; model?: string },
+    opts: { regenerate?: boolean } = {},
   ) {
     const agentId = uid();
     const apiKey = aiOverride?.apiKey ?? ai.key;
@@ -533,6 +534,8 @@ export default function ZamilApp() {
         body: JSON.stringify({
           messages: afterSummary(historyForApi, chatSummary),
           ...(chatSummary ? { summary: chatSummary.text } : {}),
+          chatId,
+          ...(opts.regenerate ? { regenerate: true } : {}),
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
@@ -644,7 +647,7 @@ export default function ZamilApp() {
         c.id === activeChatId ? { ...c, messages: kept, updatedAt: Date.now() } : c,
       ),
     );
-    await executeTurn(activeChatId, messagesForApi(kept));
+    await executeTurn(activeChatId, messagesForApi(kept), undefined, { regenerate: true });
   }
 
   /** Edit one of the user's messages: truncate the conversation after it

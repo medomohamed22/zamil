@@ -15,13 +15,30 @@ function extOf(mime: string): string {
   return mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
 }
 
-function download(img: ProducedImage) {
+/** Save a file; cross-origin (stored) URLs are fetched first so the browser downloads instead of navigating. */
+async function saveUrl(url: string, name: string) {
+  let href = url;
+  let revoke = false;
+  if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+    try {
+      href = URL.createObjectURL(await (await fetch(url)).blob());
+      revoke = true;
+    } catch {
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+  }
   const a = document.createElement("a");
-  a.href = img.url;
-  a.download = `zamil-${img.id}.${extOf(img.mime)}`;
+  a.href = href;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  if (revoke) setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+function download(img: ProducedImage) {
+  void saveUrl(img.url, `zamil-${img.id}.${extOf(img.mime)}`);
 }
 
 /** Full-screen viewer; Escape or a click outside closes it. */
@@ -77,6 +94,8 @@ export function ImageGallery({
   lang: UILang;
 }) {
   const [open, setOpen] = useState<ProducedImage | null>(null);
+  // Stored images expire after 30 days; a failed load shows a placeholder.
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
   const waiting = pending.filter((p) => !images.some((i) => i.id === p.id));
   if (images.length === 0 && waiting.length === 0) return null;
   const single = images.length + waiting.length === 1;
@@ -101,7 +120,7 @@ export function ImageGallery({
         </div>
       ))}
       {images.map((img) =>
-        img.url ? (
+        img.url && !broken.has(img.id) ? (
           <figure key={img.id} className="group relative w-full max-w-sm">
             <button type="button" onClick={() => setOpen(img)} className="block w-full" aria-label={t(lang, "viewImage")}>
               {/* eslint-disable-next-line @next/next/no-img-element -- data URL from the image model */}
@@ -110,6 +129,7 @@ export function ImageGallery({
                 alt={img.prompt}
                 width={img.width}
                 height={img.height}
+                onError={() => setBroken((prev) => new Set(prev).add(img.id))}
                 className="animate-zamil-rise h-auto w-full rounded-xl border border-black/10 dark:border-white/10"
               />
             </button>
@@ -148,6 +168,7 @@ export function VideoGallery({
   lang: UILang;
 }) {
   const waiting = pending.filter((p) => !videos.some((v) => v.id === p.id && v.url));
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
   return (
     <div className="mt-2.5 space-y-2">
       {waiting.map((p) => (
@@ -173,10 +194,11 @@ export function VideoGallery({
       {videos
         .filter((v) => !waiting.some((p) => p.id === v.id))
         .map((v) =>
-          v.url ? (
+          v.url && !broken.has(v.id) ? (
             <figure key={v.id} className="w-full max-w-sm">
               <video
                 src={v.url}
+                onError={() => setBroken((prev) => new Set(prev).add(v.id))}
                 controls
                 playsInline
                 preload="metadata"
@@ -189,10 +211,14 @@ export function VideoGallery({
                 <span className="truncate" dir="auto">
                   {v.prompt}
                 </span>
-                <a href={v.url} download={`zamil-${v.id}.mp4`} className="flex shrink-0 items-center gap-1 font-semibold hover:text-black dark:hover:text-white">
+                <button
+                  type="button"
+                  onClick={() => void saveUrl(v.url as string, `zamil-${v.id}.mp4`)}
+                  className="flex shrink-0 items-center gap-1 font-semibold hover:text-black dark:hover:text-white"
+                >
                   <Icon name="download" className="h-3.5 w-3.5" />
                   {t(lang, "download")}
-                </a>
+                </button>
               </figcaption>
             </figure>
           ) : (

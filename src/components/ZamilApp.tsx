@@ -156,8 +156,11 @@ export default function ZamilApp() {
           void _pv;
           return {
             ...rest,
-            ...(rest.images ? { images: rest.images.map((i) => ({ ...i, url: "" })) } : {}),
-            ...(rest.videos ? { videos: rest.videos.map(({ url: _u, ...v }) => (void _u, v)) } : {}),
+            // Stored media keep their https URL; inline data/blob URLs live in IndexedDB.
+            ...(rest.images ? { images: rest.images.map((i) => (i.url.startsWith("https://") ? i : { ...i, url: "" })) } : {}),
+            ...(rest.videos
+              ? { videos: rest.videos.map(({ url, ...v }) => (url?.startsWith("https://") ? { ...v, url } : v)) }
+              : {}),
             ...(rest.attachments
               ? {
                   attachments: rest.attachments.map(({ dataUrl: _d, text: _x, ...att }) => {
@@ -390,6 +393,13 @@ export default function ZamilApp() {
             ...(m.pendingVideos ?? []).filter((p) => p.id !== event.id),
             { id: event.id, width: event.width, height: event.height, progress: event.progress },
           ],
+        }));
+      } else if (event.type === "video" && event.video.url?.startsWith("https://")) {
+        // Stored in Supabase: play it straight from storage.
+        const video = event.video;
+        updateAgentMessage(chatId, agentId, (m) => ({
+          videos: [...(m.videos ?? []).filter((v) => v.id !== video.id), video],
+          pendingVideos: (m.pendingVideos ?? []).filter((p) => p.id !== video.id),
         }));
       } else if (event.type === "video") {
         const video = event.video;

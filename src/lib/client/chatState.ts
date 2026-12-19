@@ -213,7 +213,8 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
 export function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string }[] {
   return msgs
     .flatMap((m) => m.images ?? [])
-    .filter((i) => i.url.startsWith("data:image/"))
+    // Inline images, or stored ones (signed https URLs, kept 30 days).
+    .filter((i) => i.url.startsWith("data:image/") || i.url.startsWith("https://"))
     .slice(-3)
     .map((i) => ({ id: i.id, url: i.url }));
 }

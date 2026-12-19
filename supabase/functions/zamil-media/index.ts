@@ -1,0 +1,120 @@
+// zamil-media: stores AI-generated images/videos for 30 days.
+// Deployed to the Supabase project "Zamil" with verify_jwt = false.
+// Auth: x-zamil-secret header, checked against Vault (zamil_media_secret).
+// Actions (POST ?action=...):
+//   upload  - raw body = file bytes; headers x-media-id, x-media-kind, x-original-bytes, content-type
+//   cleanup - delete expired files + rows (called daily by pg_cron)
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const BUCKET = "zamil-media";
+const TTL_SECONDS = 30 * 24 * 60 * 60;
+// Free plan has 1 GB of file storage: keep this app under ~800 MB by
+// evicting the oldest files first.
+const QUOTA_BYTES = 800 * 1024 * 1024;
+const MAX_BYTES = 10 * 1024 * 1024;
+const MIME_EXT: Record<string, string> = {
+  "image/webp": "webp",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "video/mp4": "mp4",
+};
+
+const supabase = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { persistSession: false } },
+);
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+async function removeRows(rows: { id: string; path: string }[]) {
+  if (rows.length === 0) return 0;
+  const { error } = await supabase.storage.from(BUCKET).remove(rows.map((r) => r.path));
+  if (error) throw new Error(`storage remove: ${error.message}`);
+  const { error: dbErr } = await supabase.from("media").delete().in("id", rows.map((r) => r.id));
+  if (dbErr) throw new Error(`db delete: ${dbErr.message}`);
+  return rows.length;
+}
+
+async function enforceQuota() {
+  const { data, error } = await supabase.from("media").select("id,path,bytes").order("created_at", { ascending: true });
+  if (error || !data) return 0;
+  let total = data.reduce((s, r) => s + (r.bytes as number), 0);
+  const evict: { id: string; path: string }[] = [];
+  for (const r of data) {
+    if (total <= QUOTA_BYTES) break;
+    evict.push({ id: r.id as string, path: r.path as string });
+    total -= r.bytes as number;
+  }
+  return removeRows(evict);
+}
+
+async function cleanup() {
+  let deleted = 0;
+  for (let round = 0; round < 20; round++) {
+    const { data, error } = await supabase
+      .from("media")
+      .select("id,path")
+      .lt("expires_at", new Date().toISOString())
+      .limit(500);
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+    deleted += await removeRows(data as { id: string; path: string }[]);
+  }
+  return { deleted, evicted: await enforceQuota() };
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const secret = req.headers.get("x-zamil-secret") ?? "";
+  if (secret.length < 32) return json({ error: "unauthorized" }, 401);
+  const { data: ok, error: authErr } = await supabase.rpc("zamil_media_secret_ok", { candidate: secret });
+  if (authErr || ok !== true) return json({ error: "unauthorized" }, 401);
+
+  const action = new URL(req.url).searchParams.get("action");
+  try {
+    if (action === "cleanup") return json(await cleanup());
+    if (action !== "upload") return json({ error: "unknown_action" }, 400);
+
+    const id = req.headers.get("x-media-id") ?? "";
+    const kind = req.headers.get("x-media-kind") ?? "";
+    const mime = (req.headers.get("content-type") ?? "").split(";")[0].trim();
+    const originalBytes = Number(req.headers.get("x-original-bytes")) || null;
+    if (!/^(img|video)_[a-z0-9]{6,40}$/.test(id)) return json({ error: "bad_id" }, 400);
+    if (kind !== "image" && kind !== "video") return json({ error: "bad_kind" }, 400);
+    const ext = MIME_EXT[mime];
+    if (!ext || (kind === "video") !== (mime === "video/mp4")) return json({ error: "bad_type" }, 400);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_BYTES) return json({ error: "bad_size" }, 413);
+
+    const month = new Date().toISOString().slice(0, 7);
+    const path = `${kind}s/${month}/${id}.${ext}`;
+    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, bytes, {
+      contentType: mime,
+      cacheControl: String(TTL_SECONDS),
+      upsert: true,
+    });
+    if (upErr) return json({ error: `upload: ${upErr.message}` }, 502);
+
+    const expiresAt = new Date(Date.now() + TTL_SECONDS * 1000).toISOString();
+    const { error: dbErr } = await supabase.from("media").upsert({
+      id, kind, path, mime, bytes: bytes.length, original_bytes: originalBytes, expires_at: expiresAt,
+    });
+    if (dbErr) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      return json({ error: `db: ${dbErr.message}` }, 502);
+    }
+
+    const { data: signed, error: signErr } = await supabase.storage.from(BUCKET).createSignedUrl(path, TTL_SECONDS);
+    if (signErr || !signed) return json({ error: `sign: ${signErr?.message}` }, 502);
+
+    // Keep total usage under the free-plan budget (oldest files go first).
+    await enforceQuota().catch(() => 0);
+    return json({ url: signed.signedUrl, path, bytes: bytes.length, expires_at: expiresAt });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : "failed" }, 500);
+  }
+});

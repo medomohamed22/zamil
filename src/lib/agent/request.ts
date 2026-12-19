@@ -2,6 +2,7 @@
  * Validate and normalize the chat request body (untrusted client input).
  */
 
+import { isStoredMediaUrl } from "@/lib/server/media";
 import type { ChatTurn, MemoryItem, MessageContent, MessageContentPart } from "./types";
 
 /** ~6 MB of image bytes per photo (base64 is 4/3 of the bytes). */
@@ -85,8 +86,7 @@ export function parseImageRefs(raw: unknown): Map<string, string> {
       typeof id === "string" &&
       IMAGE_ID.test(id) &&
       typeof url === "string" &&
-      IMAGE_DATA_URL.test(url) &&
-      url.length <= MAX_IMAGE_DATA_URL_CHARS
+      ((IMAGE_DATA_URL.test(url) && url.length <= MAX_IMAGE_DATA_URL_CHARS) || (url.length < 2000 && isStoredMediaUrl(url)))
     ) {
       refs.set(id, url);
     }

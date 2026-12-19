@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { editImages, generateImages } from "@/lib/meta/client";
 import { IMAGE_MODEL } from "@/lib/meta/models";
+import { compressImage, imageRefToDataUrl, mediaStoreEnabled, storeMedia } from "@/lib/server/media";
 import { rateLimit } from "@/lib/server/rateLimit";
 import type { ProducedImage, Tool, ToolContext } from "@/lib/agent/types";
 
@@ -54,6 +55,32 @@ function promptOf(args: Record<string, unknown>): string {
   return prompt;
 }
 
+/**
+ * Compress a generated image and, when Supabase is configured, store it for
+ * 30 days and return its signed URL; otherwise return a (smaller) data URL.
+ */
+async function finalizeImage(
+  ctx: ToolContext,
+  id: string,
+  b64: string,
+  prompt: string,
+  dims: { width: number; height: number },
+): Promise<ProducedImage> {
+  const original = Buffer.from(b64, "base64");
+  const c = await compressImage(original);
+  const width = c.width ?? dims.width;
+  const height = c.height ?? dims.height;
+  if (mediaStoreEnabled()) {
+    try {
+      const stored = await storeMedia({ id, kind: "image", mime: c.mime, bytes: c.bytes, originalBytes: original.length, signal: ctx.signal });
+      return { id, url: stored.url, mime: c.mime, width, height, prompt };
+    } catch {
+      // Storage down: fall back to inline so the user still gets the image.
+    }
+  }
+  return { id, url: `data:${c.mime};base64,${c.bytes.toString("base64")}`, mime: c.mime, width, height, prompt };
+}
+
 function resultText(images: ProducedImage[], verb: string): string {
   const ids = images.map((i) => i.id).join(", ");
   return (
@@ -98,14 +125,9 @@ export const generateImageTool: Tool = {
       { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
       { model: IMAGE_MODEL, prompt, size: `${width}x${height}`, n: count, signal: ctx.signal },
     );
-    const images: ProducedImage[] = data.slice(0, count).map((d, i) => ({
-      id: ids[i] ?? newImageId(),
-      url: `data:${d.mime};base64,${d.b64}`,
-      mime: d.mime,
-      width,
-      height,
-      prompt,
-    }));
+    const images: ProducedImage[] = await Promise.all(
+      data.slice(0, count).map((d, i) => finalizeImage(ctx, ids[i] ?? newImageId(), d.b64, prompt, { width, height })),
+    );
     return { text: resultText(images, "Generated"), images };
   },
 };
@@ -137,7 +159,7 @@ export const editImageTool: Tool = {
     const prompt = promptOf(args);
     const ids = Array.isArray(args.image_ids) ? args.image_ids.filter((x): x is string => typeof x === "string") : [];
     if (ids.length === 0) throw new Error("image_ids is required.");
-    const sources = ids.slice(0, 4).map((id) => {
+    const refs = ids.slice(0, 4).map((id) => {
       const url = ctx.imageRefs.get(id);
       if (!url) {
         const known = [...ctx.imageRefs.keys()].join(", ") || "none";
@@ -145,6 +167,7 @@ export const editImageTool: Tool = {
       }
       return url;
     });
+    const sources = await Promise.all(refs.map((r) => imageRefToDataUrl(r, ctx.signal)));
     // Without an explicit aspect ratio the model keeps the source's shape.
     const aspect = typeof args.aspect_ratio === "string" && args.aspect_ratio in ASPECTS ? aspectOf(args.aspect_ratio) : null;
     const target = aspect ? ASPECTS[aspect] : null;
@@ -163,7 +186,7 @@ export const editImageTool: Tool = {
     );
     const d = data[0];
     const dims = parseSize(d.size) ?? target ?? { width: 1024, height: 1024 };
-    const images: ProducedImage[] = [{ id, url: `data:${d.mime};base64,${d.b64}`, mime: d.mime, ...dims, prompt }];
+    const images: ProducedImage[] = [await finalizeImage(ctx, id, d.b64, prompt, dims)];
     return { text: resultText(images, "Edited into"), images };
   },
 };

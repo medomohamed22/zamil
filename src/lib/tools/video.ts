@@ -3,10 +3,11 @@
  * then the browser downloads the MP4 through /api/media/video).
  */
 
-import { createVideo, getVideo } from "@/lib/meta/client";
+import { createVideo, getVideo, videoContent } from "@/lib/meta/client";
+import { compressVideo, imageRefToDataUrl, mediaStoreEnabled, storeMedia } from "@/lib/server/media";
 import { VIDEO_MODEL } from "@/lib/meta/models";
 import { rateLimit } from "@/lib/server/rateLimit";
-import type { Tool } from "@/lib/agent/types";
+import type { ProducedVideo, Tool } from "@/lib/agent/types";
 
 const RATIOS = {
   "16:9": { width: 1280, height: 720 },
@@ -62,11 +63,13 @@ export const generateVideoTool: Tool = {
     const ratio: Ratio = typeof args.ratio === "string" && args.ratio in RATIOS ? (args.ratio as Ratio) : "16:9";
     const duration = Math.min(MAX_SECONDS, Math.max(4, Number.isInteger(args.duration) ? (args.duration as number) : DEFAULT_SECONDS));
     const ids = Array.isArray(args.image_ids) ? args.image_ids.filter((x): x is string => typeof x === "string") : [];
-    const refs = ids.slice(0, 3).map((id) => {
-      const url = ctx.imageRefs.get(id);
-      if (!url) throw new Error(`Unknown image id "${id}". Known ids: ${[...ctx.imageRefs.keys()].join(", ") || "none"}.`);
-      return url;
-    });
+    const refs = await Promise.all(
+      ids.slice(0, 3).map((id) => {
+        const url = ctx.imageRefs.get(id);
+        if (!url) throw new Error(`Unknown image id "${id}". Known ids: ${[...ctx.imageRefs.keys()].join(", ") || "none"}.`);
+        return imageRefToDataUrl(url, ctx.signal);
+      }),
+    );
     if (ctx.serverKey) {
       const r = rateLimit(`video:${ctx.clientId}`, SERVER_KEY_VIDEOS_PER_DAY, 24 * 60 * 60 * 1000);
       if (!r.ok) throw new Error("Daily video limit reached on the shared key. Tell the user to add their own Meta API key in Settings.");
@@ -83,7 +86,20 @@ export const generateVideoTool: Tool = {
       job = await getVideo(auth, job.id, ctx.signal);
       ctx.emit({ type: "video_pending", id: job.id, width, height, progress: Math.max(0, Math.min(100, job.progress ?? 0)) });
     }
-    const video = { id: job.id, width, height, seconds: Number(job.seconds) || duration, prompt };
+    const video: ProducedVideo = { id: job.id, width, height, seconds: Number(job.seconds) || duration, prompt };
+    // Compress and keep it in Supabase for 30 days; the browser then plays
+    // it straight from storage. Without storage it is fetched via /api/media/video.
+    if (mediaStoreEnabled()) {
+      try {
+        const res = await videoContent(auth, job.id, ctx.signal);
+        const original = Buffer.from(await res.arrayBuffer());
+        const small = await compressVideo(original);
+        const stored = await storeMedia({ id: job.id, kind: "video", mime: "video/mp4", bytes: small, originalBytes: original.length, signal: ctx.signal });
+        video.url = stored.url;
+      } catch {
+        // Fall back to the proxy download.
+      }
+    }
     return {
       text: `Video ${job.id} (${video.seconds}s, ${ratio}) is ready and shown to the user. Reply with one short line.`,
       videos: [video],

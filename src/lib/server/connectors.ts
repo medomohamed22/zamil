@@ -9,15 +9,16 @@
  * Needs COMPOSIO_API_KEY (Vercel env). Without it, nothing here runs.
  */
 
-import { Composio } from "@composio/core";
-import type { Tool, ToolResult } from "@/lib/agent/types";
+import { randomBytes } from "node:crypto";
+import { Composio, ComposioToolInputRequiredError } from "@composio/core";
+import type { PendingApproval, Tool, ToolContext, ToolResult } from "@/lib/agent/types";
 import { piDb } from "./pi";
 
 /** Apps offered in Settings and allowed in sessions. Checked at runtime against Composio. */
 export const CONNECTOR_TOOLKITS = ["gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "github", "slack"];
 
 /** Bump when the session config changes, so users get a fresh session. */
-const SESSION_VERSION = "v1";
+const SESSION_VERSION = "v2";
 
 /**
  * The project key from the environment, cleaned of common paste mistakes:
@@ -61,8 +62,12 @@ export async function userSession(uid: string, callbackUrl: string): Promise<App
   const session = await composio().sessions.create(composioUserId(uid), {
     toolkits: CONNECTOR_TOOLKITS,
     manageConnections: { enable: true, callbackUrl },
-    // Zamil has its own code sandbox; keep Composio's off.
+    // Zamil has its own code sandbox; keep Composio's off (scripts there
+    // could also run tools without the approval check).
     workbench: { enable: false },
+    // Anything that sends, creates, changes or deletes waits for the user's
+    // yes in an approval card (Composio Approvals).
+    tags: { requireApproval: ["createHint", "updateHint", "destructiveHint"] },
   });
   await piDb("kv_put", { key, value: { id: session.sessionId } }).catch(() => {});
   return session;
@@ -110,7 +115,8 @@ interface OpenAiFunctionTool {
  * The session's tools as Zamil tools. `beforeAction` runs before a counted
  * call (daily allowance); its error is shown to the model.
  */
-export async function appTools(session: AppSession, beforeAction: () => Promise<void>): Promise<Tool[]> {
+export async function appTools(session: AppSession, beforeAction: () => Promise<void>, uid?: string): Promise<Tool[]> {
+  if (uid) owners.set(session, uid);
   const raw = (await session.tools()) as unknown as OpenAiFunctionTool[];
   return raw
     .filter((t) => t?.type === "function" && t.function?.name)
@@ -124,9 +130,15 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
           const s = JSON.stringify(args);
           return s.length > 80 ? `${s.slice(0, 79)}…` : s;
         },
-        async run(args): Promise<ToolResult> {
+        async run(args, ctx): Promise<ToolResult> {
           if (COUNTED.has(t.function.name)) await beforeAction();
-          const r = await session.execute(t.function.name, args);
+          let r;
+          try {
+            r = await session.execute(t.function.name, args);
+          } catch (err) {
+            if (err instanceof ComposioToolInputRequiredError) return askApproval(t.function.name, args, err, ctx, uidOf(session));
+            throw err;
+          }
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
           if (r.resultType !== "completed") {
             throw new Error(`${r.error || "The app call failed."} (Composio log ${r.logId})`);
@@ -140,3 +152,127 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
 /** Words that suggest the user wants one of their apps (preloads the apps group). */
 export const APP_WORDS =
   /gmail|e-?mail|inbox|calendar|meeting|event|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|درايف|شيت|نوشن|جيت ?هاب|سلاك/i;
+
+/* ------------------------------ Approvals ------------------------------ */
+
+const owners = new WeakMap<object, string>();
+function uidOf(session: AppSession): string {
+  return owners.get(session) ?? "";
+}
+
+/** How long an approval card stays valid. */
+const APPROVAL_TTL_MS = 30 * 60 * 1000;
+
+interface StoredApproval {
+  uid: string;
+  slug: string;
+  args: Record<string, unknown>;
+  requestState?: string;
+  requestIds: string[];
+  createdAt: number;
+  card: PendingApproval;
+}
+
+const human = (slug: string) =>
+  slug
+    .toLowerCase()
+    .split("_")
+    .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(" ")
+    .replace(/^(\w+) /, "$1 · ");
+
+const LABELS: Record<string, string> = {
+  recipient_email: "To",
+  to: "To",
+  cc: "Cc",
+  bcc: "Bcc",
+  subject: "Subject",
+  body: "Message",
+  message_body: "Message",
+  text: "Text",
+  title: "Title",
+  summary: "Title",
+  description: "Details",
+  start_datetime: "Starts",
+  start_time: "Starts",
+  end_datetime: "Ends",
+  attendees: "Attendees",
+  file_name: "File",
+  name: "Name",
+  channel: "Channel",
+};
+
+/** The readable parts of an action's arguments for the card (never the whole payload). */
+export function approvalCard(id: string, message: string, args: Record<string, unknown>): PendingApproval {
+  const calls: { slug: string; arguments: Record<string, unknown> }[] = Array.isArray(args.tools)
+    ? (args.tools as Record<string, unknown>[]).map((c) => ({
+        slug: String(c.tool_slug ?? c.slug ?? ""),
+        arguments: (c.arguments ?? {}) as Record<string, unknown>,
+      }))
+    : [{ slug: String(args.tool_slug ?? ""), arguments: args }];
+  const details: { label: string; value: string }[] = [];
+  for (const c of calls) {
+    for (const [k, v] of Object.entries(c.arguments)) {
+      if (details.length >= 8 || v === null || v === undefined || v === "") continue;
+      const label = LABELS[k];
+      if (!label) continue;
+      const value = Array.isArray(v) ? v.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+      details.push({ label, value: value.length > 600 ? `${value.slice(0, 599)}…` : value });
+    }
+  }
+  return {
+    id,
+    message: message.slice(0, 300),
+    actions: calls.map((c) => (c.slug ? human(c.slug) : "")).filter(Boolean).slice(0, 5),
+    details,
+    status: "pending",
+  };
+}
+
+async function askApproval(
+  slug: string,
+  args: Record<string, unknown>,
+  err: ComposioToolInputRequiredError,
+  ctx: ToolContext,
+  uid: string,
+): Promise<ToolResult> {
+  const id = `ap_${randomBytes(9).toString("hex")}`;
+  const requestIds = Object.keys(err.inputRequests ?? {});
+  const message = Object.values(err.inputRequests ?? {})[0]?.message ?? "Approve this action?";
+  const card = approvalCard(id, message, args);
+  const stored: StoredApproval = { uid, slug, args, requestState: err.requestState, requestIds, createdAt: Date.now(), card };
+  await piDb("kv_put", { key: `approval:${id}`, value: stored });
+  ctx.emit({ type: "approval", approval: card });
+  return {
+    text:
+      "This action needs the user's approval. An approval card with Approve and Reject buttons is now shown to them; " +
+      "the app runs the action only if they approve. Do not ask again in text and do not call this action again. " +
+      "Reply with one short line saying the card is waiting for their decision.",
+  };
+}
+
+/** Apply the user's decision on a card. One use only; only the card's owner can decide. */
+export async function decideApproval(
+  uid: string,
+  id: string,
+  approve: boolean,
+  callbackUrl: string,
+): Promise<{ status: PendingApproval["status"]; result?: string }> {
+  if (!/^ap_[0-9a-f]{18}$/.test(id)) return { status: "expired" };
+  const key = `approval:${id}`;
+  const saved = await piDb<{ value?: StoredApproval | null } | null>("kv_get", { key });
+  const a = saved?.value;
+  if (!a || a.uid !== uid) return { status: "expired" };
+  // One use: clear it before acting.
+  await piDb("kv_put", { key, value: null });
+  if (Date.now() - a.createdAt > APPROVAL_TTL_MS) return { status: "expired" };
+  if (!approve) return { status: "denied" };
+  const session = await userSession(uid, callbackUrl);
+  const inputResponses = Object.fromEntries(
+    a.requestIds.map((rid) => [rid, { action: "accept" as const, content: { decision: "approve" } }]),
+  );
+  const r = await session.execute(a.slug, a.args, { inputResponses, requestState: a.requestState });
+  console.info(JSON.stringify({ event: "app_tool_approved", tool: a.slug, result: r.resultType, logId: r.logId }));
+  if (r.resultType !== "completed") return { status: "failed", result: (r.error || "The app call failed.").slice(0, 300) };
+  return { status: "approved" };
+}

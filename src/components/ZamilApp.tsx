@@ -1,5 +1,6 @@
 "use client";
 
+import { ApprovalSheet } from "@/components/ApprovalSheet";
 import { ConnectorsCard } from "@/components/ConnectorsCard";
 import { applyMemoryOps, fetchMemoryOps, memoriesFor } from "@/lib/client/memory";
 import Link from "next/link";
@@ -45,7 +46,7 @@ import {
   t,
   type UILang,
 } from "@/lib/i18n";
-import type { AgentErrorCode, AgentEvent, MemoryItem } from "@/lib/agent/types";
+import type { AgentErrorCode, AgentEvent, MemoryItem, PendingApproval } from "@/lib/agent/types";
 import { clearBlobs, deleteBlobs, getBlobs, putBlobs } from "@/lib/client/blobStore";
 import {
   AI_KEY_STORAGE,
@@ -437,6 +438,15 @@ export default function ZamilApp() {
   }, []);
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
+  // The oldest approval card still waiting in the open chat (shown as a bottom sheet).
+  const pendingApproval = (() => {
+    if (view !== "chat" || !activeChat) return null;
+    for (const m of activeChat.messages) {
+      const card = m.approvals?.find((a) => a.status === "pending");
+      if (card) return { chatId: activeChat.id, msgId: m.id, card };
+    }
+    return null;
+  })();
   const messages: ChatMessage[] = activeChat?.messages ?? [];
 
   // The AI key and model live on the server only: forget any key an older version stored here.
@@ -590,6 +600,9 @@ export default function ZamilApp() {
             pendingVideos: (m.pendingVideos ?? []).filter((p) => p.id !== video.id),
           }));
         });
+      } else if (event.type === "approval") {
+        const card = event.approval;
+        updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
       } else if (event.type === "memory") {
         const change = event.change;
         const forgotten = change.action === "forgot" ? memoriesRef.current.find((x) => x.id === change.id)?.text : undefined;
@@ -666,6 +679,23 @@ export default function ZamilApp() {
       throw new Error("Stream ended without a reply");
     }
     // A stream cut mid-reply keeps its partial text.
+  }
+
+  /** The user's answer on an approval card: the server runs the action only on Approve. */
+  async function decideApproval(chatId: string, msgId: string, id: string, approve: boolean) {
+    const set = (patch: Partial<PendingApproval>) =>
+      updateAgentMessage(chatId, msgId, (m) => ({ approvals: (m.approvals ?? []).map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
+    try {
+      const res = await fetch("/api/connectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ op: "approval", id, decision: approve ? "approve" : "deny" }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { status?: PendingApproval["status"]; result?: string };
+      set({ status: d.status ?? "failed", ...(d.result ? { result: d.result } : {}) });
+    } catch {
+      set({ status: "failed" });
+    }
   }
 
   /** Automatic memory: after a reply, let Zamil note lasting facts about the
@@ -770,6 +800,13 @@ export default function ZamilApp() {
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
           memory: memoryOn && !isTemp,
+          // A follow-up in a chat that just used connected apps ("send it", "delete that").
+          ...(chats
+            .find((c) => c.id === chatId)
+            ?.messages.slice(-6)
+            .some((m) => m.approvals?.length || m.steps?.some((st) => st.name.startsWith("COMPOSIO_")))
+            ? { appsContext: true }
+            : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
         }),
@@ -1232,6 +1269,14 @@ export default function ZamilApp() {
           )}
         </main>
       </div>
+      {pendingApproval && (
+        <ApprovalSheet
+          key={pendingApproval.card.id}
+          lang={lang}
+          approval={pendingApproval.card}
+          onDecide={(approve) => decideApproval(pendingApproval.chatId, pendingApproval.msgId, pendingApproval.card.id, approve)}
+        />
+      )}
     </div>
   );
 }

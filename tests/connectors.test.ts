@@ -40,3 +40,19 @@ describe("composioApiKey", () => {
     expect(composioApiKey(undefined)).toBe("");
   });
 });
+
+describe("approval cards", () => {
+  it("shows the readable parts of a multi-execute call", async () => {
+    const { approvalCard } = await import("@/lib/server/connectors");
+    const card = approvalCard("ap_1", "Approve GMAIL_SEND_EMAIL?", {
+      tools: [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { recipient_email: "a@b.com", subject: "Hi", body: "Hello there", user_id: "me" } }],
+    });
+    expect(card.status).toBe("pending");
+    expect(card.actions).toEqual(["Gmail · send email"]);
+    expect(card.details).toEqual([
+      { label: "To", value: "a@b.com" },
+      { label: "Subject", value: "Hi" },
+      { label: "Message", value: "Hello there" },
+    ]);
+  });
+});

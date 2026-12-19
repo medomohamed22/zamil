@@ -153,8 +153,23 @@ export type AgentEvent =
   | { type: "video_pending"; id: string; width: number; height: number; progress: number }
   | { type: "video"; video: ProducedVideo }
   | { type: "memory"; change: MemoryChange }
+  | { type: "approval"; approval: PendingApproval }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
+
+/** A connected-app action waiting for the user's yes/no (shown as a card). */
+export interface PendingApproval {
+  id: string;
+  /** What Composio asks (e.g. "Approve GMAIL_SEND_EMAIL?"). */
+  message: string;
+  /** Readable action names, e.g. ["Gmail · Send email"]. */
+  actions: string[];
+  /** The main fields of the action (recipient, subject, body…), shortened. */
+  details: { label: string; value: string }[];
+  status: "pending" | "approved" | "denied" | "failed" | "expired";
+  /** Short outcome shown after the decision. */
+  result?: string;
+}
 
 export type AgentErrorCode =
   | "invalid_key"

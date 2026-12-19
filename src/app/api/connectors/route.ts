@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, disconnectApp, userSession } from "@/lib/server/connectors";
+import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, decideApproval, disconnectApp, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
 import { appLimitsFor, piDb, sessionFromHeaders, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
@@ -11,13 +11,14 @@ import { rateLimit } from "@/lib/server/rateLimit";
  * other ops are refused (no Composio session is created).
  *   connect    → { url }  (Composio Connect Link; open it, sign in, come back)
  *   disconnect → { ok }
+ *   approval { id, decision: "approve" | "deny" } → { status, result? }
  */
 export async function POST(req: NextRequest) {
   const session = sessionFromHeaders(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!connectorsEnabled()) return NextResponse.json({ enabled: false, apps: [] });
   if (!rateLimit(`connectors:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  const body = (await req.json().catch(() => ({}))) as { op?: string; toolkit?: string };
+  const body = (await req.json().catch(() => ({}))) as { op?: string; toolkit?: string; id?: string; decision?: string };
   const user = await piDb<{ tier?: Tier } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
   const tier: Tier = user?.tier ?? "free";
   const limit = appLimitsFor(session.username, (u) => isAdminUsername(u))[tier].app;
@@ -29,6 +30,9 @@ export async function POST(req: NextRequest) {
   const host = req.headers.get("host") ?? "zamil-two.vercel.app";
   const callbackUrl = `https://${host}/connected`;
   try {
+    if (body.op === "approval" && typeof body.id === "string") {
+      return NextResponse.json(await decideApproval(session.uid, body.id, body.decision === "approve", callbackUrl));
+    }
     const s = await userSession(session.uid, callbackUrl);
     if (body.op === "connect" && typeof body.toolkit === "string" && CONNECTOR_TOOLKITS.includes(body.toolkit)) {
       return NextResponse.json({ url: await connectApp(s, body.toolkit, callbackUrl) });

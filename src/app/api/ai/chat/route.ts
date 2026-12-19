@@ -169,7 +169,8 @@ export async function POST(req: NextRequest) {
   // Connected apps (Composio): only when the message is about the user's apps,
   // so other messages don't wait on Composio.
   let appsReady = false;
-  const appsAsked = connectorsEnabled() && APP_WORDS.test(lastText);
+  // App words in the message, or a follow-up ("send it", "delete that") in a chat that just used apps.
+  const appsAsked = connectorsEnabled() && (APP_WORDS.test(lastText) || body.appsContext === true);
   // Connected apps are a paid-plan feature.
   const appLimits = appLimitsFor(session.username, (u) => isAdminUsername(u));
   const appsAllowed = appLimits[msgQuota.tier].app > 0;
@@ -177,10 +178,14 @@ export async function POST(req: NextRequest) {
     try {
       const host = req.headers.get("host") ?? "zamil-two.vercel.app";
       const appSession = await userSession(session.uid, `https://${host}/connected`);
-      const tools = await appTools(appSession, async () => {
-        const q = await piQuota(session.uid, "app", 1, req.signal, appLimits);
-        if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
-      });
+      const tools = await appTools(
+        appSession,
+        async () => {
+          const q = await piQuota(session.uid, "app", 1, req.signal, appLimits);
+          if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
+        },
+        session.uid,
+      );
       if (tools.length) {
         toolGroups.push({
           name: "apps",

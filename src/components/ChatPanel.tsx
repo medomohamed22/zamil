@@ -472,6 +472,33 @@ export function ChatPanel({
                         ))}
                       </div>
                     )}
+                    {msg.approvals && msg.approvals.length > 0 && (
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        {msg.approvals.map((ap) => (
+                          <p
+                            key={ap.id}
+                            className={`flex items-start gap-1.5 text-xs font-semibold ${
+                              ap.status === "approved"
+                                ? "text-green-700 dark:text-green-400"
+                                : ap.status === "failed"
+                                  ? "text-red-600"
+                                  : "text-neutral-500 dark:text-neutral-400"
+                            }`}
+                          >
+                            <Icon name={ap.status === "approved" ? "check" : ap.status === "pending" ? "clock" : "close"} className="mt-px h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {t(lang, ap.status === "approved" ? "approvalDone" : ap.status === "denied" ? "approvalDenied" : ap.status === "expired" ? "approvalExpired" : ap.status === "failed" ? "approvalFailed" : "approvalWaiting")}
+                              {ap.actions.length > 0 && (
+                                <span dir="ltr" className="ms-1.5 font-normal opacity-80">
+                                  ({ap.actions.join(", ")})
+                                </span>
+                              )}
+                              {ap.status === "failed" && ap.result && <span className="block font-normal">{ap.result}</span>}
+                            </span>
+                          </p>
+                        ))}
+                      </div>
+                    )}
                     {!msg.streaming && msg.quota === "guest" && onSignIn && (
                       <div className="mt-3 max-w-xs">
                         <PiSignInButton lang={lang} onClick={onSignIn} />

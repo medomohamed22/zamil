@@ -1,4 +1,4 @@
-import type { ProducedFile, ProducedImage, ProducedVideo, TodoItem, ToolStep } from "@/lib/agent/types";
+import type { PendingApproval, ProducedFile, ProducedImage, ProducedVideo, TodoItem, ToolStep } from "@/lib/agent/types";
 
 /**
  * Zamil — one AI teammate. There are no separate bots anymore: a single
@@ -67,6 +67,8 @@ export interface ChatMessage {
   usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
   /** Memory changes made during this reply (shown as small chips). */
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
+  /** Connected-app actions waiting for (or after) the user's approval. */
+  approvals?: PendingApproval[];
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
   /** Videos made for this reply (url is a browser object URL once downloaded). */

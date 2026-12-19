@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // Skills are read at runtime; ffmpeg compresses generated videos.
     "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*", "./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/health/render": ["./assets/fonts/**/*"],
   },
   serverExternalPackages: ["sharp", "ffmpeg-static"],
   partialPrefetching: true,

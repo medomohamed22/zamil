@@ -50,6 +50,8 @@ export interface RunAgentInput {
   toolGroups?: ToolGroup[];
   /** Groups to switch on from the start (cheap keyword router). */
   preloadGroups?: string[];
+  /** Stop calling tools once a turn has used this many tokens (cost guardrail). */
+  maxTurnTokens?: number;
   /** Same key for requests that share the system prompt + tools prefix. */
   promptCacheKey?: string;
   /** Model to retry with when the main model fails twice in a row. */
@@ -373,7 +375,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let steps = 0;
   let finished = false;
   let lastStepStart = 0;
+  const tokenCap = input.maxTurnTokens ?? 400_000;
   while (steps < maxSteps) {
+    // Cost guardrail: uncached prompt tokens count fully, cached ones at ~1/4.
+    if (usage.prompt - usage.cached * 0.75 + usage.completion > tokenCap) break;
     steps += 1;
     // Only results from steps before the latest one are trimmed.
     maskOldResults(lastStepStart);

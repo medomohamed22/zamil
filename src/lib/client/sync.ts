@@ -128,3 +128,11 @@ export function unionById<T extends { id: string }>(local: T[], remote: T[]): T[
   const ids = new Set(local.map((x) => x.id));
   return [...local, ...remote.filter((x) => !ids.has(x.id))];
 }
+
+/** Finish "Sign in with Google" done on our own page (Google Identity Services). */
+export async function signInWithGoogleIdToken(token: string, nonce: string): Promise<string | null> {
+  const sb = supabaseBrowser();
+  if (!sb) return "not_configured";
+  const { error } = await sb.auth.signInWithIdToken({ provider: "google", token, nonce });
+  return error ? error.message : null;
+}

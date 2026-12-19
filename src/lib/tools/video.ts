@@ -62,7 +62,10 @@ export const generateVideoTool: Tool = {
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (!prompt) throw new Error("A prompt is required.");
     const ratio: Ratio = typeof args.ratio === "string" && args.ratio in RATIOS ? (args.ratio as Ratio) : "16:9";
-    const duration = Math.min(MAX_SECONDS, Math.max(4, Number.isInteger(args.duration) ? (args.duration as number) : DEFAULT_SECONDS));
+    // On the shared key every video is exactly 8 seconds (one per Pro pass).
+    const duration = ctx.serverKey
+      ? 8
+      : Math.min(MAX_SECONDS, Math.max(4, Number.isInteger(args.duration) ? (args.duration as number) : DEFAULT_SECONDS));
     const ids = Array.isArray(args.image_ids) ? args.image_ids.filter((x): x is string => typeof x === "string") : [];
     const refs = await Promise.all(
       ids.slice(0, 3).map((id) => {

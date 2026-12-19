@@ -1,6 +1,6 @@
 # زميل على Pi Network: خطة هاكاثون Pi Next
 
-> الحالة: فكرة وخطة فقط، لم يُنفَّذ منها شيء بعد.
+> الحالة: الكود جاهز على `main` (ديسمبر 2026)، وينتظر مفاتيح Pi من صاحب المشروع. خطوات الإعداد في القسم 10.
 > آخر تحديث: 19 ديسمبر 2026.
 
 ## 1. الهدف
@@ -189,3 +189,48 @@
 - **صرف Pi:** العملة التي يدفعها المستخدمون Pi وليست دولارًا، فيجب التخطيط لكيفية تحويلها.
 - **Pi Browser فقط:** الدخول والدفع لا يعملان خارجه، وهذا طبيعي لتطبيقات Pi.
 - **مراجعة Pi للتطبيق:** قد تطلب تعديلات، لذلك الهامش الزمني مهم.
+
+## 10. الإعداد (ما تبقى على صاحب المشروع)
+
+### في Pi Developer Portal (افتح `develop.pinet.com` في Pi Browser)
+1. أنشئ التطبيق (Mainnet) واجعل **App URL** = `https://zamil-two.vercel.app`.
+2. **Checklist → App Domain:** انسخ مفتاح التحقق وضعه في Vercel باسم `PI_VALIDATION_KEY`، واعمل Redeploy، ثم اضغط **Verify Domain**. الملف `/validation-key.txt` يقرأ المفتاح من هذا المتغير تلقائيًا.
+3. **Server API Key:** انسخه وضعه في Vercel باسم `PI_API_KEY` (Sensitive).
+4. **Pi Sign-in** (للدخول من متصفح خارجي):
+   - فعّله وانسخ **OAuth Client ID**، وضعه في Vercel باسم `NEXT_PUBLIC_PI_CLIENT_ID`.
+   - تحت **Redirect URIs** أضف: `https://zamil-two.vercel.app/signin/callback`.
+5. أكمل **KYC** وإعداد **محفظة التطبيق**.
+6. **(اختياري) تطبيق Testnet للتجربة:**
+   - أضف دومين ثانيًا لنفس مشروع Vercel، مثل `zamil-testnet.vercel.app`.
+   - ضع في Vercel: `PI_TESTNET_HOST` = هذا الدومين، و`PI_API_KEY_TESTNET`، و`PI_VALIDATION_KEY_TESTNET`.
+   - الموقع يختار التطبيق حسب الدومين تلقائيًا.
+
+### متغيرات Vercel
+| المتغير | من أين | ملاحظات |
+|---|---|---|
+| `PI_API_KEY` | Pi Developer Portal | Sensitive |
+| `PI_VALIDATION_KEY` | Pi Developer Portal | |
+| `NEXT_PUBLIC_PI_CLIENT_ID` | Pi Sign-in | عام (ليس سرًا) |
+| `ZAMIL_SESSION_SECRET` | ✅ أنشأه Claude | Sensitive |
+| `CRON_SECRET` | ✅ أنشأه Claude | لتذكيرات انتهاء الباقة يوميًا |
+| `ZAMIL_LIMIT_<TIER>_<KIND>` | اختياري | تعديل الحدود، مثل `ZAMIL_LIMIT_PRO_MESSAGE=150` |
+| `ZAMIL_PRICE_<ITEM>_USD` | اختياري | تعديل الأسعار، مثل `ZAMIL_PRICE_PRO_USD=6.99` |
+
+### ما تم بناؤه
+- **الدخول:**
+  - داخل Pi Browser: `Pi.authenticate` بنطاقات `username` و`payments` و`in_app_notifications`، ويتجدد تلقائيًا في كل زيارة.
+  - خارج Pi Browser: Pi Sign-in عبر `accounts.pinet.com`، والعودة إلى `/signin/callback`.
+  - السيرفر يتحقق عبر `/v2/me` ويصدر جلسة موقّعة في الـ header، بدون كوكيز (iOS يحجبها داخل Pi Browser).
+- **الدفع:**
+  1. `/api/pi/quote` يثبت السعر 10 دقائق بسعر OKX اللحظي.
+  2. `/api/pi/approve` يوافق على الدفعة بعد التأكد من صاحبها ومبلغها وصلاحيتها ومن أنها لم تُستخدم.
+  3. `/api/pi/complete` يكمل الدفعة ويفعّل الباقة، ولا يحتسبها مرتين.
+  4. `/api/pi/incomplete` و`/api/pi/cancel` يعالجان الدفعات المتعلقة والملغاة.
+- **الباقات:** أسبوعي، وبلس، وبرو، وباقة صور إضافية. الحدود تُحسب في Supabase بشكل ذري. الفيديو في برو فقط: فيديو واحد مدته 8 ثوانٍ لكل باقة.
+- **الإشعارات** (من داخل Pi): تأكيد الدفع، والفيديو جاهز، وتذكير قبل انتهاء الباقة بـ 48 ساعة (Vercel Cron يوميًا).
+- **المزامنة:** المحادثات والذاكرة والمشاريع محفوظة في حساب Pi عبر `/api/sync`.
+- **الواجهة:**
+  - الإنجليزية افتراضية، والعربية من الإعدادات أو من `/ar`.
+  - صفحة رئيسية بالإنجليزي وبالعربي.
+  - صفحة الباقات في الإعدادات، وسياسة خصوصية وشروط محدّثة لـ Pi.
+- **ملاحظة:** اشتراكات Pi الأصلية (Smart Contract) متاحة على Testnet فقط حاليًا، لذلك نستخدم باقات مدة تُدفع مرة واحدة، وهي تعمل على Mainnet.

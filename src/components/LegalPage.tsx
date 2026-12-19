@@ -38,17 +38,17 @@ export function LegalPage({
           Zamil
         </Link>
         <nav className="flex gap-4 text-sm font-semibold">
-          <Link href="/privacy">الخصوصية</Link>
-          <Link href="/terms">الشروط</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
         </nav>
       </header>
       <main className="mx-auto max-w-3xl px-5 py-8">
-        <h1 dir="rtl" className="text-2xl font-bold">{title.ar}</h1>
-        <p dir="rtl" className="mt-1 text-sm text-neutral-500">آخر تحديث: {updated}</p>
-        <div className="mt-8">{block(ar, "rtl")}</div>
-        <hr className="my-12 border-black/10 dark:border-white/10" />
         <h1 dir="ltr" className="text-2xl font-bold">{title.en}</h1>
-        <div className="mt-6">{block(en, "ltr")}</div>
+        <p className="mt-1 text-sm text-neutral-500">Last updated: {updated}</p>
+        <div className="mt-8">{block(en, "ltr")}</div>
+        <hr className="my-12 border-black/10 dark:border-white/10" />
+        <h1 dir="rtl" className="text-2xl font-bold">{title.ar}</h1>
+        <div className="mt-6">{block(ar, "rtl")}</div>
       </main>
     </div>
   );

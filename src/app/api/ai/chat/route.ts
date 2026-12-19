@@ -25,9 +25,9 @@ import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { buildToolGroups, buildTools, chooseModel, routeGroups } from "@/lib/tools";
+import { buildToolGroups, buildTools, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
-import { callerOf, consumeQuota, isAllowedEmail, quotaToolError, userFromToken } from "@/lib/server/quota";
+import { notifyPi, piAppForHost, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -100,80 +100,62 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "A user message is required" }, { status: 400 });
   }
 
-  // The AI key and model are server-side only (Vercel env). Keys sent by
-  // clients are ignored.
-  const userKey: string | undefined = undefined;
+  // The AI key and model are server-side only (Vercel env).
   const apiKey = process.env.META_API_KEY?.trim() || undefined;
-  // On the shared server key the server picks the model and caps thinking,
-  // so a client cannot spend the shared budget on the priciest settings.
-  const requestedModel = userKey
-    ? resolveChatModel(nonEmptyString(body.model), process.env.META_MODEL)
-    : resolveChatModel(process.env.META_MODEL);
   const requestedThinking = normalizeThinkingLevel(body.thinking);
-  const thinking = !userKey && requestedThinking === "high" ? "medium" : requestedThinking;
+  const thinking = requestedThinking === "high" ? "medium" : requestedThinking;
   const webSearch = body.webSearch !== false;
   const wantsStream = body.stream === true;
   const lastText = contentText(allTurns[allTurns.length - 1].content);
-  // Escalate to the stronger model only for clearly hard requests or a regenerate
-  // (and only for users' own keys — the shared key stays on the cheap model).
-  const docChars = (lastText.match(/<document[\s\S]*?<\/document>/g) ?? []).reduce((n, d) => n + d.length, 0);
-  const routed = userKey
-    ? chooseModel({
-        requested: requestedModel,
-        defaultModel: DEFAULT_CHAT_MODEL,
-        strongModel: FALLBACK_MODEL,
-        text: lastText,
-        regenerate: body.regenerate === true || body.rewrite === "smarter",
-        thinking: requestedThinking,
-        docChars,
-      })
-    : { model: requestedModel, escalated: false as const, reason: undefined };
-  const model = routed.model;
 
+  // Pi account required (session token from /api/pi/login).
+  const session = sessionFromHeaders(req.headers);
+  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!apiKey) {
-    const reply = generateLocalDemo(lastText);
-    return NextResponse.json({ mode: "demo", model, reply });
+    return NextResponse.json({ mode: "demo", model: DEFAULT_CHAT_MODEL, reply: generateLocalDemo(lastText) });
   }
 
   const clientId = clientIp(req.headers);
-  if (!userKey) {
-    const limit = rateLimit(`chat:${clientId}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
-    if (!limit.ok) {
-      return NextResponse.json(
-        { error: "rate_limited", message: "Too many requests on the shared key." },
-        { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
-      );
+  const burst = rateLimit(`chat:${session.uid}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
+  if (!burst.ok) {
+    return NextResponse.json(
+      { error: "rate_limited", message: "Too many requests." },
+      { status: 429, headers: { "Retry-After": String(burst.retryAfter) } },
+    );
+  }
+  // Daily limits per Pi account and plan.
+  let msgQuota: PiQuota;
+  try {
+    msgQuota = await piQuota(session.uid, "message", 1, req.signal);
+  } catch {
+    return NextResponse.json({ error: "upstream_error" }, { status: 503 });
+  }
+  if (msgQuota.error === "no_user") return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (!msgQuota.ok) {
+    return NextResponse.json({ error: "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit }, { status: 429 });
+  }
+  // "Smarter" (regenerate / adjust → smarter) uses the stronger model while the plan allows it.
+  const wantsSmart = body.regenerate === true || body.rewrite === "smarter";
+  let model = resolveChatModel(process.env.META_MODEL);
+  let smart = false;
+  if (wantsSmart) {
+    const q = await piQuota(session.uid, "smart", 1, req.signal).catch(() => null);
+    if (q?.ok) {
+      model = FALLBACK_MODEL;
+      smart = true;
     }
   }
-  // Signed-in Google accounts only; daily limits per account.
-  const caller = callerOf(req.headers, clientId);
-  if (!caller.token) {
-    return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  }
-  // Private beta: only invited accounts (ZAMIL_ALLOWED_EMAILS) may use the AI.
-  if (process.env.ZAMIL_ALLOWED_EMAILS?.trim()) {
-    const user = await userFromToken(caller.token, req.signal);
-    if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-    if (!isAllowedEmail(user.email)) return NextResponse.json({ error: "not_invited" }, { status: 403 });
-  }
-  if (!userKey) {
-    const q = await consumeQuota(caller, "message", 1, req.signal);
-    if (q.tier === "guest") {
-      return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const routed = { model, escalated: smart, reason: smart ? "smarter" : undefined };
+  const userKey: string | undefined = undefined;
+  const toolQuota = async (kind: "image" | "video" | "code", amount = 1) => {
+    if (kind === "video") {
+      const r = await piDb<{ ok?: boolean }>("video_use", { uid: session.uid }, req.signal);
+      if (!r.ok) throw new Error(piQuotaToolError("video", msgQuota.tier));
+      return;
     }
-    if (!q.ok) {
-      return NextResponse.json(
-        { error: "quota_exceeded", kind: "message", tier: q.tier, limit: q.limit },
-        { status: 429 },
-      );
-    }
-  }
-  const toolQuota = userKey
-    ? undefined
-    : async (kind: "image" | "video" | "code", amount = 1) => {
-        const r = await consumeQuota(caller, kind, amount, req.signal);
-        if (!r.ok) throw new Error(quotaToolError(kind, r));
-      };
+    const r = await piQuota(session.uid, kind, amount, req.signal);
+    if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
+  };
 
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
@@ -246,6 +228,14 @@ export async function POST(req: NextRequest) {
         files: result.reply.files?.length ?? 0,
       }),
     );
+    // A finished video can take a minute or two: tell the user in the Pi app too.
+    if (result.reply.videos?.length) {
+      after(() =>
+        notifyPi(piAppForHost(req.headers.get("host")), [
+          { user_uid: session.uid, title: "Your video is ready", body: "Zamil finished your video. Open the chat to watch it.", subroute: "/chat" },
+        ]),
+      );
+    }
     console.info(
       JSON.stringify({
         event: "agent_turn",

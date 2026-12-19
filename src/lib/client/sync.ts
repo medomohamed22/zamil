@@ -1,56 +1,40 @@
 "use client";
 
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type { ChatConversation } from "@/lib/agents";
 import type { MemoryItem } from "@/lib/agent/types";
 import type { Project } from "./projects";
+import { clearSession, readSession, sessionToken } from "./pi";
 
-/** Signed-in user (Google) as shown in the UI. */
+/** Signed-in Pi user as shown in the UI. */
 export interface Account {
   id: string;
-  email: string;
   name: string;
-  avatar?: string;
 }
 
-let client: SupabaseClient | null | undefined;
-
-/** Browser Supabase client (null when not configured). Auth uses PKCE; the session lives in localStorage. */
-export function supabaseBrowser(): SupabaseClient | null {
-  if (client !== undefined) return client;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  client =
-    url && key && typeof window !== "undefined"
-      ? createClient(url, key, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
-      : null;
-  return client;
+export function currentAccount(): Account | null {
+  const s = readSession();
+  return s ? { id: s.user.uid, name: s.user.username } : null;
 }
 
-export function accountOf(user: User | null | undefined): Account | null {
-  if (!user) return null;
-  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const str = (v: unknown) => (typeof v === "string" ? v : "");
-  return {
-    id: user.id,
-    email: user.email ?? "",
-    name: str(meta.full_name) || str(meta.name) || (user.email ?? "").split("@")[0],
-    avatar: str(meta.avatar_url) || str(meta.picture) || undefined,
-  };
+export function signOut() {
+  clearSession();
 }
 
-export async function signInWithGoogle(): Promise<string | null> {
-  const sb = supabaseBrowser();
-  if (!sb) return "not_configured";
-  const { error } = await sb.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: `${window.location.origin}/chat`, queryParams: { prompt: "select_account" } },
+/** Our session token (Authorization: Bearer ...) for calls to our API. */
+export async function accessToken(): Promise<string | null> {
+  return sessionToken();
+}
+
+async function sync<T>(body: Record<string, unknown>): Promise<T> {
+  const token = sessionToken();
+  if (!token) throw new Error("signed_out");
+  const res = await fetch("/api/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
   });
-  return error ? error.message : null;
-}
-
-export async function signOut() {
-  await supabaseBrowser()?.auth.signOut();
+  if (!res.ok) throw new Error(`sync ${res.status}`);
+  return (await res.json()) as T;
 }
 
 /* ------------------------------ Chats ------------------------------ */
@@ -66,81 +50,33 @@ export function mergeChats(local: ChatConversation[], remote: ChatConversation[]
   return [...byId.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
-export async function pullChats(): Promise<ChatConversation[]> {
-  const sb = supabaseBrowser();
-  if (!sb) return [];
-  const { data, error } = await sb.from("zamil_chats").select("data").order("updated_at", { ascending: false }).limit(500);
-  if (error) throw error;
-  return (data ?? []).map((r) => r.data as ChatConversation).filter((c) => c && typeof c.id === "string");
+export async function pullAll(): Promise<{ chats: ChatConversation[]; state: { memories: MemoryItem[]; projects: Project[] } | null }> {
+  const d = await sync<{ chats?: ChatConversation[] | null; state?: { memories?: MemoryItem[]; projects?: Project[] } | null }>({ op: "pull" });
+  const chats = (d.chats ?? []).filter((c) => c && typeof c.id === "string");
+  const state = d.state ? { memories: d.state.memories ?? [], projects: d.state.projects ?? [] } : null;
+  return { chats, state };
 }
 
 const MAX_CHAT_BYTES = 1_900_000;
 
-/** Upsert chats (already stripped for storage). Oversized chats are skipped. */
-export async function pushChats(userId: string, chats: ChatConversation[]): Promise<string[]> {
-  const sb = supabaseBrowser();
-  if (!sb || chats.length === 0) return [];
-  const rows = chats
-    .map((c) => {
-      const json = JSON.stringify(c);
-      return { user_id: userId, chat_id: c.id, data: c, bytes: json.length, updated_at: Math.round(c.updatedAt ?? Date.now()) };
-    })
-    .filter((r) => r.bytes <= MAX_CHAT_BYTES);
-  if (rows.length === 0) return [];
-  const { error } = await sb.from("zamil_chats").upsert(rows, { onConflict: "user_id,chat_id" });
-  if (error) throw error;
-  return rows.map((r) => r.chat_id);
+/** Upsert chats (already stripped for storage). Oversized chats are skipped. Returns the ids sent. */
+export async function pushChats(_userId: string, chats: ChatConversation[]): Promise<string[]> {
+  const fit = chats.filter((c) => JSON.stringify(c).length <= MAX_CHAT_BYTES);
+  // Small batches keep each request under Vercel's 4.5 MB body limit.
+  for (let i = 0; i < fit.length; i += 10) await sync({ op: "push", chats: fit.slice(i, i + 10) });
+  return fit.map((c) => c.id);
 }
 
-export async function deleteRemoteChats(userId: string, chatIds?: string[]) {
-  const sb = supabaseBrowser();
-  if (!sb) return;
-  let q = sb.from("zamil_chats").delete().eq("user_id", userId);
-  if (chatIds) q = q.in("chat_id", chatIds);
-  await q;
+export async function deleteRemoteChats(_userId: string, chatIds?: string[]) {
+  await sync(chatIds ? { op: "delete", ids: chatIds } : { op: "delete" }).catch(() => {});
 }
 
-/* --------------------------- Memories / projects --------------------------- */
-
-export async function pullState(): Promise<{ memories: MemoryItem[]; projects: Project[] } | null> {
-  const sb = supabaseBrowser();
-  if (!sb) return null;
-  const { data, error } = await sb.from("zamil_user_state").select("memories,projects").maybeSingle();
-  if (error) throw error;
-  if (!data) return null;
-  return {
-    memories: Array.isArray(data.memories) ? (data.memories as MemoryItem[]) : [],
-    projects: Array.isArray(data.projects) ? (data.projects as Project[]) : [],
-  };
-}
-
-export async function pushState(userId: string, memories: MemoryItem[], projects: Project[]) {
-  const sb = supabaseBrowser();
-  if (!sb) return;
-  const { error } = await sb
-    .from("zamil_user_state")
-    .upsert({ user_id: userId, memories, projects, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-  if (error) throw error;
+export async function pushState(_userId: string, memories: MemoryItem[], projects: Project[]) {
+  await sync({ op: "state", memories, projects });
 }
 
 /** Union by id (local wins on conflicts). */
 export function unionById<T extends { id: string }>(local: T[], remote: T[]): T[] {
   const ids = new Set(local.map((x) => x.id));
   return [...local, ...remote.filter((x) => !ids.has(x.id))];
-}
-
-/** Finish "Sign in with Google" done on our own page (Google Identity Services). */
-export async function signInWithGoogleIdToken(token: string, nonce: string): Promise<string | null> {
-  const sb = supabaseBrowser();
-  if (!sb) return "not_configured";
-  const { error } = await sb.auth.signInWithIdToken({ provider: "google", token, nonce });
-  return error ? error.message : null;
-}
-
-/** Current access token (refreshed by supabase-js) for calls to our API. */
-export async function accessToken(): Promise<string | null> {
-  const sb = supabaseBrowser();
-  if (!sb) return null;
-  const { data } = await sb.auth.getSession();
-  return data.session?.access_token ?? null;
 }

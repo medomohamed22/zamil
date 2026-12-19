@@ -25,7 +25,7 @@ import { StartScreen } from "./StartScreen";
 import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
 import { TodayCard } from "./TodayCard";
-import { GoogleSignIn } from "./GoogleSignIn";
+import { PiSignInButton } from "./PiSignInButton";
 import { VoiceMode } from "./VoiceMode";
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
@@ -81,6 +81,8 @@ interface ChatPanelProps {
   onOpenSettings: () => void;
   /** Offered when a guest hits the daily limit. */
   onSignIn?: () => void;
+  /** Offered when the daily limit is reached (opens Settings → Plans). */
+  onOpenPlans?: () => void;
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
@@ -127,6 +129,7 @@ export function ChatPanel({
   userName,
   onOpenSettings,
   onSignIn,
+  onOpenPlans,
   startExtra,
 }: ChatPanelProps) {
   // Show the selected version of each reply.
@@ -490,19 +493,18 @@ export function ChatPanel({
                     )}
                     {!msg.streaming && msg.quota === "guest" && onSignIn && (
                       <div className="mt-3 max-w-xs">
-                        <GoogleSignIn
-                          lang={lang}
-                          fallback={
-                            <button
-                              type="button"
-                              onClick={onSignIn}
-                              className="flex min-h-10 items-center gap-2 rounded-full bg-black px-4 text-sm font-semibold text-white dark:bg-white dark:text-black"
-                            >
-                              {t(lang, "signInGoogle")}
-                            </button>
-                          }
-                        />
+                        <PiSignInButton lang={lang} onClick={onSignIn} />
                       </div>
+                    )}
+                    {!msg.streaming && (msg.quota === "user" || msg.quota === "pro") && onOpenPlans && (
+                      <button
+                        type="button"
+                        onClick={onOpenPlans}
+                        className="mt-3 flex min-h-10 items-center gap-2 rounded-full bg-black px-5 text-sm font-bold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black"
+                      >
+                        <Icon name="sparkle" className="h-4 w-4" />
+                        {t(lang, "seePlans")}
+                      </button>
                     )}
                     {!msg.streaming && msg.error && !msg.quota && (
                       <button

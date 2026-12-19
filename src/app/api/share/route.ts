@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createShare, mediaStoreEnabled, sanitizeShare } from "@/lib/server/media";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { sessionFromHeaders } from "@/lib/server/pi";
 
 /**
  * POST /api/share — body { title, messages }. Stores a read-only snapshot
@@ -8,6 +9,7 @@ import { clientIp, rateLimit } from "@/lib/server/rateLimit";
  * on our Supabase are kept (no inline data, no keys).
  */
 export async function POST(req: NextRequest) {
+  if (!sessionFromHeaders(req.headers)) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const limit = rateLimit(`share:${clientIp(req.headers)}`, 20, 60 * 60 * 1000);
   if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (!mediaStoreEnabled()) return NextResponse.json({ error: "unavailable" }, { status: 503 });

@@ -1,84 +1,77 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 
-export const metadata: Metadata = { title: "سياسة الخصوصية — Zamil", description: "Zamil privacy policy" };
+export const metadata: Metadata = { title: "Privacy Policy — Zamil", description: "Zamil privacy policy" };
 
 export default function PrivacyPage() {
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}
-      updated="19 ديسمبر 2026"
-      ar={[
+      updated="December 19, 2026"
+      en={[
+        { title: "Who we are", body: ["Zamil is an AI assistant app on Pi Network, available at zamil-two.vercel.app. This page explains what data we handle and why."] },
         {
-          title: "من نحن",
-          body: ["زميل (Zamil) مساعد ذكي يعمل من خلال الموقع zamil-two.vercel.app. توضح هذه الصفحة البيانات التي نتعامل معها وكيف نحميها."],
-        },
-        {
-          title: "البيانات التي نجمعها",
+          title: "Account (Pi Network)",
           body: [
-            "رسائلك والملفات والصور التي ترسلها: تُرسل لمعالجة الطلب ثم تُعرض لك. المحادثات نفسها محفوظة في متصفحك على جهازك، وليست على خوادمنا.",
-            "الصور والفيديوهات والملفات التي يصنعها زميل: تُحفظ مؤقتًا لمدة 30 يومًا بعد ضغطها، ثم تُحذف تلقائيًا.",
-            "روابط المشاركة: عند ضغطك على «مشاركة» نحفظ نسخة للقراءة فقط من المحادثة لمدة 30 يومًا، ويستطيع أي شخص معه الرابط رؤيتها.",
-            "إحصاءات زيارات مجهولة الهوية (Vercel Web Analytics): عدد الزيارات والصفحات والدولة ونوع الجهاز، دون ملفات تعريف ارتباط ودون التعرف على هويتك.",
-            "بيانات تشغيل بدون محتوى: مثل النموذج المستخدم وعدد التوكنز والأدوات ومدة الرد، لتحسين الخدمة والتكلفة. لا تتضمن نص رسائلك، وتُحذف بعد 90 يومًا.",
-            "عند تسجيل الدخول بحساب جوجل: نستلم اسمك وبريدك الإلكتروني وصورتك فقط لإنشاء حسابك.",
-            "مفتاح الـ API الخاص بك (إن أضفته): يُحفظ في متصفحك فقط، ويُرسل مع طلباتك دون تخزينه على خوادمنا.",
+            "You sign in with your Pi account. We receive only your app-specific Pi user ID and your Pi username, verified with Pi's servers. We don't ask for your email, phone number or wallet passphrase, and we never see your wallet keys.",
+            "If you allow notifications, Pi may show you notifications from Zamil (for example, a payment confirmation or a reminder before your pass ends). You can turn them off in the Pi app.",
           ],
         },
         {
-          title: "مع من نشارك البيانات",
+          title: "What we store",
           body: [
-            "Meta: لمعالجة الرسائل وتوليد الصور والفيديو والبحث في الويب.",
-            "Supabase وVercel: لاستضافة الموقع وتخزين الوسائط المؤقتة.",
-            "خدمات معلومات عامة عند الحاجة فقط، دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وأخبار جوجل، وAladhan لمواقيت الصلاة.",
+            "Your chats, memories and projects, so you can use them on any device. You can delete them in Settings at any time.",
+            "Images, videos and files Zamil creates are stored compressed for 30 days, then deleted automatically.",
+            "Share links: when you tap Share, a read-only copy of that chat is kept for 30 days; anyone with the link can view it.",
+            "Your plan and payments: the Pi payment ID, the amount in Pi, the transaction ID and the date. Payments are made in Pi through the Pi Wallet; we never handle card or bank details.",
+            "Usage counts (how many messages, images and so on you used today) to apply daily limits, kept for 7 days.",
+            "Service metrics without content (model, token counts, tools used, duration) to keep costs and quality in check, deleted after 90 days.",
+            "Anonymous visit statistics (Vercel Web Analytics): pages, country and device type, without cookies.",
+          ],
+        },
+        {
+          title: "Who processes your data",
+          body: [
+            "Pi Network (sign-in, payments, notifications); Meta (the AI models that answer your messages, generate images and videos and search the web); Supabase and Vercel (hosting and storage).",
+            "Public-information services, called without your personal data: Open-Meteo (weather), ExchangeRate-API (currencies), Wikipedia, Google News, Aladhan (prayer times) and OKX (the live Pi price used to price passes).",
+            "We don't sell your data or use it for advertising.",
+          ],
+        },
+        { title: "Your choices", body: ["Delete chats in Settings. To delete your account and all related data, contact us through the Pi app; we act within 30 days."] },
+        { title: "Children", body: ["Zamil is not directed to children under 13."] },
+        { title: "Changes", body: ["We may update this policy; the date at the top shows the latest version."] },
+      ]}
+      ar={[
+        { title: "من نحن", body: ["زميل تطبيق مساعد ذكي على شبكة Pi، متاح على zamil-two.vercel.app. توضح هذه الصفحة البيانات التي نتعامل معها ولماذا."] },
+        {
+          title: "الحساب (Pi Network)",
+          body: [
+            "تسجّل الدخول بحسابك في Pi. نستلم فقط معرّفك الخاص بالتطبيق واسم المستخدم في Pi بعد التحقق منهما عند خوادم Pi. لا نطلب إيميلك أو رقم هاتفك أو كلمات محفظتك، ولا نرى مفاتيح محفظتك أبدًا.",
+            "إذا سمحت بالإشعارات، قد يعرض لك Pi إشعارات من زميل (مثل تأكيد الدفع أو تذكير قبل انتهاء باقتك)، ويمكنك إيقافها من تطبيق Pi.",
+          ],
+        },
+        {
+          title: "ما نحفظه",
+          body: [
+            "محادثاتك وذاكرتك ومشاريعك، لتستخدمها من أي جهاز، ويمكنك حذفها من الإعدادات في أي وقت.",
+            "الصور والفيديوهات والملفات التي يصنعها زميل تُحفظ مضغوطة لمدة 30 يومًا ثم تُحذف تلقائيًا.",
+            "روابط المشاركة: عند الضغط على «مشاركة» نحفظ نسخة للقراءة فقط لمدة 30 يومًا، ويراها أي شخص معه الرابط.",
+            "باقتك ومدفوعاتك: معرّف الدفعة في Pi والمبلغ بعملة Pi ومعرّف المعاملة والتاريخ. الدفع يتم بعملة Pi عبر محفظة Pi، ولا نتعامل مع بطاقات أو حسابات بنكية.",
+            "عدادات الاستخدام اليومي لتطبيق الحدود، وتُحفظ 7 أيام.",
+            "بيانات تشغيل بدون محتوى (النموذج وعدد التوكنز والأدوات والمدة)، وتُحذف بعد 90 يومًا.",
+            "إحصاءات زيارات مجهولة الهوية (Vercel Web Analytics) دون ملفات تعريف ارتباط.",
+          ],
+        },
+        {
+          title: "من يعالج بياناتك",
+          body: [
+            "شبكة Pi (الدخول والدفع والإشعارات)، وMeta (نماذج الذكاء الاصطناعي التي ترد على رسائلك وتصنع الصور والفيديو وتبحث في الويب)، وSupabase وVercel (الاستضافة والتخزين).",
+            "خدمات معلومات عامة دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وأخبار جوجل، وAladhan لمواقيت الصلاة، وOKX لسعر Pi الحالي المستخدم في تسعير الباقات.",
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],
         },
-        {
-          title: "الذاكرة",
-          body: ["إذا فعّلت الذاكرة، تُحفظ المعلومات التي يتذكرها زميل في متصفحك، ويمكنك رؤيتها وحذفها في أي وقت من الإعدادات."],
-        },
-        {
-          title: "حقوقك",
-          body: [
-            "يمكنك حذف محادثاتك من الإعدادات في أي وقت. الوسائط المحفوظة تُحذف تلقائيًا بعد 30 يومًا.",
-            "لطلب حذف حسابك أو أي بيانات مرتبطة به، تواصل معنا وسننفذ الطلب خلال 30 يومًا.",
-          ],
-        },
-        {
-          title: "الأطفال",
-          body: ["الخدمة غير موجهة للأطفال دون 13 عامًا."],
-        },
-        {
-          title: "التغييرات",
-          body: ["قد نحدّث هذه السياسة، وسنعرض تاريخ آخر تحديث أعلى الصفحة."],
-        },
-      ]}
-      en={[
-        { title: "Who we are", body: ["Zamil is an AI assistant available at zamil-two.vercel.app. This page explains what data we handle and how."] },
-        {
-          title: "Data we handle",
-          body: [
-            "Your messages, files and images are sent to process your request. Chats themselves are stored in your browser, not on our servers.",
-            "Images, videos and files Zamil creates are stored compressed for 30 days, then deleted automatically.",
-            "Share links: when you tap Share, a read-only copy of the chat is kept for 30 days; anyone with the link can view it.",
-            "Anonymous visit statistics (Vercel Web Analytics): page views, country and device type, without cookies and without identifying you.",
-            "Usage metrics without content (model, token counts, tools, duration) help us improve cost and quality. They never include your message text and are deleted after 90 days.",
-            "Google sign-in: we receive only your name, email and profile picture to create your account.",
-            "Your own API key (if you add one) stays in your browser and is sent with your requests; we do not store it.",
-          ],
-        },
-        {
-          title: "Who we share data with",
-          body: [
-            "Meta (message processing, image/video generation, web search); Supabase and Vercel (hosting and temporary media storage).",
-            "Public-information services when needed, without your personal data: Open-Meteo, ExchangeRate-API, Wikipedia, Google News, Aladhan.",
-            "We do not sell your data or use it for advertising.",
-          ],
-        },
-        { title: "Memory", body: ["If you turn memory on, what Zamil remembers is stored in your browser; you can view and delete it in Settings."] },
-        { title: "Your rights", body: ["Delete chats from Settings at any time. To delete your account or related data, contact us; we act within 30 days."] },
-        { title: "Children", body: ["The service is not directed to children under 13."] },
+        { title: "اختياراتك", body: ["احذف المحادثات من الإعدادات. لحذف حسابك وكل بياناته تواصل معنا عبر تطبيق Pi، وسننفذ الطلب خلال 30 يومًا."] },
+        { title: "الأطفال", body: ["زميل غير موجه للأطفال دون 13 عامًا."] },
       ]}
     />
   );

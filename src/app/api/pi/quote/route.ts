@@ -1,0 +1,50 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, sessionFromHeaders, type Item } from "@/lib/server/pi";
+
+const QUOTE_TTL_SECONDS = 600;
+
+/**
+ * POST /api/pi/quote { item } — locks a price for 10 minutes: USD price ÷ live
+ * PI-USDT (OKX), rounded up to 0.01 Pi. The client then calls Pi.createPayment
+ * with exactly this amount and { quoteId } in metadata.
+ */
+export async function POST(req: NextRequest) {
+  const session = sessionFromHeaders(req.headers);
+  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  let body: { item?: unknown };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+  const item = catalog().find((c) => c.id === body.item);
+  if (!item) return NextResponse.json({ error: "bad_item" }, { status: 400 });
+  let price: number;
+  try {
+    price = (await piPriceUsd(req.signal)).price;
+  } catch {
+    return NextResponse.json({ error: "price_unavailable" }, { status: 503 });
+  }
+  const amount = piAmount(item.usd, price);
+  const id = newQuoteId();
+  try {
+    const q = await piDb<{ id?: string; error?: string; expires_at?: string }>(
+      "quote_create",
+      { uid: session.uid, id, item: item.id as Item, usd: item.usd, price, amount, ttl: QUOTE_TTL_SECONDS },
+      req.signal,
+    );
+    if (q.error) return NextResponse.json({ error: q.error }, { status: 409 });
+    return NextResponse.json({
+      quoteId: id,
+      item: item.id,
+      usd: item.usd,
+      days: item.days,
+      piPriceUsd: price,
+      amount,
+      expiresAt: q.expires_at,
+      memo: `Zamil ${item.id === "images" ? "+50 images" : item.id === "weekly" ? "Weekly pass (7 days)" : item.id === "plus" ? "Plus (30 days)" : "Pro (30 days)"}`,
+    });
+  } catch {
+    return NextResponse.json({ error: "upstream_error" }, { status: 502 });
+  }
+}

@@ -16,24 +16,22 @@ import type { Rewrite } from "@/lib/agent/request";
 import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
-import { UsageCard } from "@/components/UsageCard";
-import { PrivateBeta, SignInGate } from "@/components/SignInGate";
+import { PlansCard } from "@/components/PlansCard";
+import { SignInGate } from "@/components/SignInGate";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
   accessToken,
-  accountOf,
+  currentAccount,
   deleteRemoteChats,
   mergeChats,
-  pullChats,
-  pullState,
+  pullAll,
   pushChats,
   pushState,
-  signInWithGoogle,
   signOut,
-  supabaseBrowser,
   unionById,
   type Account,
 } from "@/lib/client/sync";
+import { inPiBrowser, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
 import { Icon } from "@/components/icons";
 import {
   detectInitialLang,
@@ -112,27 +110,53 @@ export default function ZamilApp() {
   const [projects, setProjects] = useState<Project[]>(() => readProjects());
   useEffect(() => saveProjects(projects), [projects]);
 
-  /* ---------------- Account (Google via Supabase) + cloud sync ---------------- */
-  const authAvailable = supabaseBrowser() !== null;
-  const [account, setAccount] = useState<Account | null>(null);
+  /* ---------------- Account (Pi Network) + cloud sync ---------------- */
+  const authAvailable = true;
+  const [account, setAccount] = useState<Account | null>(() => currentAccount());
   const [authChecked, setAuthChecked] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState("");
   const [syncReady, setSyncReady] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const syncedRef = useRef(new Map<string, number>());
-  useEffect(() => {
-    const sb = supabaseBrowser();
-    if (!sb) return;
-    void sb.auth.getSession().then(({ data }) => {
-      setAccount(accountOf(data.session?.user));
-      setAuthChecked(true);
-      // Drop the OAuth code/error from the address bar after the redirect.
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("code") || url.searchParams.has("error")) {
-        window.history.replaceState(null, "", url.pathname);
+  const isPi = inPiBrowser();
+
+  async function startSignIn() {
+    setSignInError("");
+    setSigningIn(true);
+    try {
+      if (inPiBrowser()) {
+        const user = await signInInPiBrowser();
+        setAccount({ id: user.uid, name: user.username });
+      } else {
+        const err = await signInWithPiRedirect();
+        if (err) setSignInError(err);
       }
-    });
-    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => setAccount(accountOf(session?.user)));
-    return () => sub.subscription.unsubscribe();
+    } catch (e) {
+      setSignInError(e instanceof Error ? e.message : "failed");
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  // In Pi Browser, refresh the Pi session on every visit (Pi's recommended flow:
+  // it also surfaces unfinished payments). Elsewhere, the stored session is used.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      if (inPiBrowser()) {
+        try {
+          const user = await signInInPiBrowser();
+          if (alive) setAccount({ id: user.uid, name: user.username });
+        } catch {
+          // The user can tap "Sign in with Pi" again.
+        }
+      }
+      if (alive) setAuthChecked(true);
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
   // After sign-in: pull the cloud copy once and merge it with this device.
   useEffect(() => {
@@ -140,7 +164,7 @@ export default function ZamilApp() {
     let cancelled = false;
     void (async () => {
       try {
-        const [remote, state] = await Promise.all([pullChats(), pullState()]);
+        const { chats: remote, state } = await pullAll();
         if (cancelled) return;
         for (const c of remote) syncedRef.current.set(c.id, c.updatedAt ?? 0);
         setChats((prev) => mergeChats(prev, remote));
@@ -186,34 +210,14 @@ export default function ZamilApp() {
   }, [memories, projects, account, syncReady]);
 
   const signedIn = account !== null;
-  // Private beta: is this account invited to use the AI? (null = not known yet)
-  const [invited, setInvited] = useState<boolean | null>(null);
   const authHeader = useCallback(async (): Promise<Record<string, string>> => {
     const token = signedIn ? await accessToken() : null;
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [signedIn]);
 
-  useEffect(() => {
-    if (!account) return;
-    let alive = true;
-    void (async () => {
-      try {
-        const res = await fetch("/api/ai/usage", { method: "POST", headers: await authHeader() });
-        const d = (await res.json()) as { allowed?: boolean };
-        if (alive && res.ok) setInvited(d.allowed !== false);
-      } catch {
-        // Unknown: let the server decide per request.
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [account, authHeader]);
-
   async function handleSignOut() {
-    await signOut();
+    signOut();
     setAccount(null);
-    setInvited(null);
     setSyncReady(false);
     syncedRef.current.clear();
     // This device no longer keeps the account's data.
@@ -743,21 +747,16 @@ export default function ZamilApp() {
         await applyJsonReply(chatId, agentId, data);
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
-        if (data.error === "not_invited") {
-          setInvited(false);
-          updateAgentMessage(chatId, agentId, { text: t(lang, "betaBody"), error: true, quota: "user" });
-          return;
-        }
         if (data.error === "auth_required") {
           updateAgentMessage(chatId, agentId, { text: t(lang, "authExpired"), error: true, quota: "guest" });
           return;
         }
         if (data.error === "quota_exceeded") {
-          const key = data.tier === "pro" ? "quotaPro" : data.tier === "user" ? "quotaUser" : "quotaGuest";
+          const key = data.tier === "pro" ? "quotaPro" : "quotaUser";
           updateAgentMessage(chatId, agentId, {
             text: t(lang, key).replace("{n}", String(data.limit ?? "")),
             error: true,
-            quota: data.tier === "pro" ? "pro" : data.tier === "user" ? "user" : "guest",
+            quota: data.tier === "pro" ? "pro" : "user",
           });
           return;
         }
@@ -869,7 +868,7 @@ export default function ZamilApp() {
     try {
       const res = await fetch("/api/share", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({ title: activeChat.title, messages }),
       });
       const data = (await res.json()) as { url?: string };
@@ -1059,7 +1058,7 @@ export default function ZamilApp() {
         account={account}
         authAvailable={authAvailable}
         syncError={syncError}
-        onSignIn={() => void signInWithGoogle()}
+        onSignIn={() => void startSignIn()}
         onSignOut={() => void handleSignOut()}
       />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -1133,9 +1132,9 @@ export default function ZamilApp() {
         )}
         <main className="min-h-0 flex-1 bg-white dark:bg-black">
           {authAvailable && !account && view !== "settings" ? (
-            authChecked ? <SignInGate lang={lang} onSignIn={() => void signInWithGoogle()} /> : null
-          ) : account && invited === false && view !== "settings" ? (
-            <PrivateBeta lang={lang} email={account.email} onSignOut={() => void handleSignOut()} />
+            authChecked || !isPi ? (
+              <SignInGate lang={lang} onSignIn={() => void startSignIn()} busy={signingIn} error={signInError} inPi={isPi} />
+            ) : null
           ) : view === "chat" ? (
             <ChatPanel
               lang={lang}
@@ -1155,7 +1154,8 @@ export default function ZamilApp() {
               needsKey={needsKey}
               userName={userName}
               onOpenSettings={() => go("settings")}
-              onSignIn={authAvailable && !account ? () => void signInWithGoogle() : undefined}
+              onSignIn={!account ? () => void startSignIn() : undefined}
+              onOpenPlans={() => go("settings")}
             />
           ) : view === "projects" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
@@ -1189,7 +1189,7 @@ export default function ZamilApp() {
                 onToggleMemory={() => setMemoryOn((v) => !v)}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
-                extra={<UsageCard lang={lang} authHeader={authHeader} ownKey={false} />}
+                extra={account ? <PlansCard lang={lang} authHeader={authHeader} /> : null}
               />
             </div>
           )}

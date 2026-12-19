@@ -339,3 +339,51 @@ export function allVersionsOf(m: ChatMessage): ReplyVersion[] {
   void _v;
   return [...m.versions, versionOf(latest as ChatMessage)];
 }
+
+/** Chats as stored (localStorage / cloud sync): no temporary chats, no inline
+ * bytes (data URLs live in IndexedDB), no transient streaming state. */
+export function storableChats(chats: ChatConversation[]): ChatConversation[] {
+  return chats.filter((c) => !c.temporary).map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => {
+      const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, pendingVideos: _pv, ...rest } = m;
+      void _f;
+      void _s;
+      void _t;
+      void _p;
+      void _pv;
+      return {
+        ...rest,
+        // Stored media keep their https URL; inline data/blob URLs live in IndexedDB.
+        // Older reply versions: keep text and stored media only.
+        ...(rest.versions
+          ? {
+              versions: rest.versions.map((v) => ({
+                ...v,
+                images: v.images?.filter((i) => i.url.startsWith("https://")),
+                files: v.files?.filter((f) => f.url).map((f) => ({ ...f, base64: "" })),
+                videos: v.videos?.filter((x) => x.url?.startsWith("https://")),
+              })),
+            }
+          : {}),
+        // Generated files: keep the stored (30-day) copy, drop the inline bytes.
+        ...(_f?.some((f) => f.url)
+          ? { files: _f.filter((f) => f.url).map((f) => ({ ...f, base64: "" })) }
+          : {}),
+        ...(rest.images ? { images: rest.images.map((i) => (i.url.startsWith("https://") ? i : { ...i, url: "" })) } : {}),
+        ...(rest.videos
+          ? { videos: rest.videos.map(({ url, ...v }) => (url?.startsWith("https://") ? { ...v, url } : v)) }
+          : {}),
+        ...(rest.attachments
+          ? {
+              attachments: rest.attachments.map(({ dataUrl: _d, text: _x, ...att }) => {
+                void _d;
+                void _x;
+                return att;
+              }),
+            }
+          : {}),
+      };
+    }),
+  }));
+}

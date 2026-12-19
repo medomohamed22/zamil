@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { ChatConversation } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
+import type { Account } from "@/lib/client/sync";
 
 export type View = "chat" | "settings" | "library" | "projects";
 
@@ -25,6 +26,11 @@ interface SidebarProps {
   onGo: (view: View) => void;
   /** Sections that exist yet (shown in the nav). */
   sections?: { library?: boolean; projects?: boolean };
+  account?: Account | null;
+  authAvailable?: boolean;
+  syncError?: boolean;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
 }
 
 type Group = { key: "pinned" | "today" | "yesterday" | "week" | "older"; chats: ChatConversation[] };
@@ -216,6 +222,45 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
       </div>
 
       <div className="shrink-0 border-t border-black/10 px-3 py-2 dark:border-white/10">
+        {props.account ? (
+          <div className="flex items-center gap-2.5 px-2 py-2">
+            {props.account.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element -- Google profile picture
+              <img src={props.account.avatar} alt="" referrerPolicy="no-referrer" className="h-8 w-8 shrink-0 rounded-full" />
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black text-xs font-bold uppercase text-white dark:bg-white dark:text-black">
+                {props.account.name.charAt(0)}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span dir="auto" className="block truncate text-sm font-semibold">{props.account.name}</span>
+              <span className={`block truncate text-[11px] ${props.syncError ? "text-red-600" : "text-neutral-500"}`}>
+                {props.syncError ? t(lang, "syncError") : t(lang, "synced")}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={props.onSignOut}
+              className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-semibold text-neutral-500 transition hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              {t(lang, "signOut")}
+            </button>
+          </div>
+        ) : props.authAvailable ? (
+          <button
+            type="button"
+            onClick={props.onSignIn}
+            className="mb-1 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-black/15 bg-white px-3 text-sm font-semibold transition hover:bg-neutral-50 dark:border-white/20 dark:bg-black dark:hover:bg-neutral-900"
+          >
+            <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z" />
+              <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
+              <path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.2z" />
+              <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z" />
+            </svg>
+            {t(lang, "signInGoogle")}
+          </button>
+        ) : null}
         {nav("settings", "settings", t(lang, "settings"))}
       </div>
     </div>

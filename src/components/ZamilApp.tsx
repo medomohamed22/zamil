@@ -17,6 +17,20 @@ import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
+import {
+  accountOf,
+  deleteRemoteChats,
+  mergeChats,
+  pullChats,
+  pullState,
+  pushChats,
+  pushState,
+  signInWithGoogle,
+  signOut,
+  supabaseBrowser,
+  unionById,
+  type Account,
+} from "@/lib/client/sync";
 import { Icon } from "@/components/icons";
 import {
   detectInitialLang,
@@ -40,6 +54,7 @@ import {
   MEMORY_ON_STORAGE,
   MEMORY_STORAGE,
   messagesForApi,
+  storableChats,
   displayed,
   versionOf,
   nameFromMemories,
@@ -95,6 +110,91 @@ export default function ZamilApp() {
   const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
   const [projects, setProjects] = useState<Project[]>(() => readProjects());
   useEffect(() => saveProjects(projects), [projects]);
+
+  /* ---------------- Account (Google via Supabase) + cloud sync ---------------- */
+  const authAvailable = supabaseBrowser() !== null;
+  const [account, setAccount] = useState<Account | null>(null);
+  const [syncReady, setSyncReady] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const syncedRef = useRef(new Map<string, number>());
+  useEffect(() => {
+    const sb = supabaseBrowser();
+    if (!sb) return;
+    void sb.auth.getSession().then(({ data }) => {
+      setAccount(accountOf(data.session?.user));
+      // Drop the OAuth code/error from the address bar after the redirect.
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("code") || url.searchParams.has("error")) {
+        window.history.replaceState(null, "", url.pathname);
+      }
+    });
+    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => setAccount(accountOf(session?.user)));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+  // After sign-in: pull the cloud copy once and merge it with this device.
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [remote, state] = await Promise.all([pullChats(), pullState()]);
+        if (cancelled) return;
+        for (const c of remote) syncedRef.current.set(c.id, c.updatedAt ?? 0);
+        setChats((prev) => mergeChats(prev, remote));
+        if (state) {
+          setMemories((prev) => unionById(prev, state.memories));
+          setProjects((prev) => unionById(prev, state.projects));
+        }
+        setSyncError(false);
+        setSyncReady(true);
+      } catch {
+        if (!cancelled) setSyncError(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Push changed chats (debounced; skips chats that are still streaming).
+  useEffect(() => {
+    if (!account || !syncReady) return;
+    const timer = setTimeout(() => {
+      const busy = new Set(chats.filter((c) => c.messages.some((m) => m.streaming)).map((c) => c.id));
+      const changed = storableChats(chats).filter(
+        (c) => c.messages.length > 0 && !busy.has(c.id) && (syncedRef.current.get(c.id) ?? -1) < (c.updatedAt ?? 0),
+      );
+      if (changed.length === 0) return;
+      void pushChats(account.id, changed)
+        .then((ids) => {
+          for (const c of changed) if (ids.includes(c.id)) syncedRef.current.set(c.id, c.updatedAt ?? 0);
+          setSyncError(false);
+        })
+        .catch(() => setSyncError(true));
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [chats, account, syncReady]);
+  // Push memories and projects (debounced).
+  useEffect(() => {
+    if (!account || !syncReady) return;
+    const timer = setTimeout(() => {
+      void pushState(account.id, memories, projects).catch(() => setSyncError(true));
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [memories, projects, account, syncReady]);
+
+  async function handleSignOut() {
+    await signOut();
+    setAccount(null);
+    setSyncReady(false);
+    syncedRef.current.clear();
+    // This device no longer keeps the account's data.
+    void clearBlobs();
+    savedImagesRef.current.clear();
+    setChats([]);
+    setActiveChatId(null);
+    setMemories([]);
+    setProjects([]);
+  }
   const abortRef = useRef<AbortController | null>(null);
   const memoriesRef = useRef(memories);
   useEffect(() => {
@@ -218,49 +318,7 @@ export default function ZamilApp() {
     }
     try {
       // Temporary chats are never written to storage.
-      const stripped = chats.filter((c) => !c.temporary).map((c) => ({
-        ...c,
-        messages: c.messages.map((m) => {
-          const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, pendingVideos: _pv, ...rest } = m;
-          void _f;
-          void _s;
-          void _t;
-          void _p;
-          void _pv;
-          return {
-            ...rest,
-            // Stored media keep their https URL; inline data/blob URLs live in IndexedDB.
-            // Older reply versions: keep text and stored media only.
-            ...(rest.versions
-              ? {
-                  versions: rest.versions.map((v) => ({
-                    ...v,
-                    images: v.images?.filter((i) => i.url.startsWith("https://")),
-                    files: v.files?.filter((f) => f.url).map((f) => ({ ...f, base64: "" })),
-                    videos: v.videos?.filter((x) => x.url?.startsWith("https://")),
-                  })),
-                }
-              : {}),
-            // Generated files: keep the stored (30-day) copy, drop the inline bytes.
-            ...(_f?.some((f) => f.url)
-              ? { files: _f.filter((f) => f.url).map((f) => ({ ...f, base64: "" })) }
-              : {}),
-            ...(rest.images ? { images: rest.images.map((i) => (i.url.startsWith("https://") ? i : { ...i, url: "" })) } : {}),
-            ...(rest.videos
-              ? { videos: rest.videos.map(({ url, ...v }) => (url?.startsWith("https://") ? { ...v, url } : v)) }
-              : {}),
-            ...(rest.attachments
-              ? {
-                  attachments: rest.attachments.map(({ dataUrl: _d, text: _x, ...att }) => {
-                    void _d;
-                    void _x;
-                    return att;
-                  }),
-                }
-              : {}),
-          };
-        }),
-      }));
+      const stripped = storableChats(chats);
       localStorage.setItem(CHATS_KEY, JSON.stringify(stripped));
     } catch {
       // Storage full or unavailable — the app keeps working in memory.
@@ -395,6 +453,10 @@ export default function ZamilApp() {
   }
 
   function deleteChat(id: string) {
+    if (account) {
+      syncedRef.current.delete(id);
+      void deleteRemoteChats(account.id, [id]);
+    }
     const gone = chats.filter((c) => c.id === id);
     void deleteBlobs(imageIdsOf(gone));
     setChats((prev) => prev.filter((c) => c.id !== id));
@@ -802,11 +864,11 @@ export default function ZamilApp() {
   function renameChat(id: string, title: string) {
     const clean = title.trim().slice(0, 80);
     if (!clean) return;
-    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, title: clean } : c)));
+    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, title: clean, updatedAt: Date.now() } : c)));
   }
 
   function togglePin(id: string) {
-    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
+    setChats((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned, updatedAt: Date.now() } : c)));
   }
 
   function go(next: View) {
@@ -917,6 +979,10 @@ export default function ZamilApp() {
   }
 
   function clearHistory() {
+    if (account) {
+      syncedRef.current.clear();
+      void deleteRemoteChats(account.id);
+    }
     void clearBlobs();
     savedImagesRef.current.clear();
     setChats([]);
@@ -955,6 +1021,11 @@ export default function ZamilApp() {
         onTogglePin={togglePin}
         onGo={go}
         sections={{ library: true, projects: true }}
+        account={account}
+        authAvailable={authAvailable}
+        syncError={syncError}
+        onSignIn={() => void signInWithGoogle()}
+        onSignOut={() => void handleSignOut()}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-1 bg-white px-2 dark:bg-black sm:px-3">

@@ -4,6 +4,7 @@
 // Actions (POST ?action=...):
 //   upload  - raw body = file bytes; headers x-media-id, x-media-kind, x-original-bytes, content-type
 //   cleanup - delete expired files + rows (called daily by pg_cron)
+//   selftest - upload, sign, read back and delete a tiny file (health check)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -67,6 +68,22 @@ async function cleanup() {
   return { deleted, evicted: await enforceQuota() };
 }
 
+// 1x1 WebP.
+const TINY_WEBP = Uint8Array.from(atob("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="), (c) => c.charCodeAt(0));
+
+async function selftest() {
+  const path = `images/selftest/img_selftest${Date.now()}.webp`;
+  const up = await supabase.storage.from(BUCKET).upload(path, TINY_WEBP, { contentType: "image/webp", upsert: true });
+  if (up.error) return { ok: false, step: "upload", error: up.error.message };
+  const signed = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
+  if (signed.error || !signed.data) return { ok: false, step: "sign", error: signed.error?.message };
+  const res = await fetch(signed.data.signedUrl);
+  const got = (await res.arrayBuffer()).byteLength;
+  const db = await supabase.from("media").select("id", { count: "exact", head: true });
+  await supabase.storage.from(BUCKET).remove([path]);
+  return { ok: res.ok && got === TINY_WEBP.length && !db.error, readBack: got, dbCount: db.count ?? null, dbError: db.error?.message ?? null };
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const secret = req.headers.get("x-zamil-secret") ?? "";
@@ -77,6 +94,7 @@ Deno.serve(async (req) => {
   const action = new URL(req.url).searchParams.get("action");
   try {
     if (action === "cleanup") return json(await cleanup());
+    if (action === "selftest") return json(await selftest());
     if (action !== "upload") return json({ error: "unknown_action" }, 400);
 
     const id = req.headers.get("x-media-id") ?? "";

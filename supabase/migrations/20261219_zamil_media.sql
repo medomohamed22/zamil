@@ -32,7 +32,7 @@ grant execute on function public.zamil_media_secret_ok(text) to service_role;
 
 -- Daily cleanup (03:17 UTC) of expired files through the Edge Function.
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 select cron.schedule('zamil-media-cleanup', '17 3 * * *', $$
   select net.http_post(
     url := 'https://xncapmzlwuisupkjlftb.supabase.co/functions/v1/zamil-media?action=cleanup',

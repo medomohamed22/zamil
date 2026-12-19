@@ -55,9 +55,19 @@ export interface ProducedVideo {
   url?: string;
 }
 
+export const MEMORY_KINDS = ["profile", "preference", "style", "work", "project", "other"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
 export interface MemoryItem {
   id: string;
   text: string;
+  /** What the memory is about (shown as a label; groups the prompt). */
+  kind?: MemoryKind;
+  /** Set for a memory that belongs to one project only. */
+  projectId?: string;
+  /** "auto" when Zamil noticed it by itself, "user" when asked to remember. */
+  source?: "auto" | "user";
+  updatedAt?: number;
 }
 
 export type MemoryChange = { action: "saved"; item: MemoryItem } | { action: "forgot"; id: string };
@@ -170,6 +180,8 @@ export interface ToolContext {
   clientId: string;
   /** What the agent remembers about the user (sent by the client). */
   memories: MemoryItem[];
+  /** The project this chat belongs to, if any (project-scoped memories). */
+  projectId?: string;
   /** Record that an image was used as an ingredient of a new one (or only viewed). */
   noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
   /** Shared-key daily limits; throws a model-readable error when the limit is reached. */

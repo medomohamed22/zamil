@@ -1,5 +1,6 @@
 "use client";
 
+import { applyMemoryOps, fetchMemoryOps, memoriesFor } from "@/lib/client/memory";
 import Link from "next/link";
 import { isAdminUsername } from "@/lib/admin";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -666,6 +667,32 @@ export default function ZamilApp() {
     // A stream cut mid-reply keeps its partial text.
   }
 
+  /** Automatic memory: after a reply, let Zamil note lasting facts about the
+   *  user (or the project). Silent; a small note shows under the reply. */
+  async function autoMemory(chatId: string, agentId: string) {
+    const chat = chatsRef.current.find((c) => c.id === chatId);
+    if (!chat) return;
+    const i = chat.messages.findIndex((m) => m.id === agentId);
+    const reply = chat.messages[i];
+    const user = chat.messages.slice(0, i).reverse().find((m) => m.role === "user");
+    if (!reply?.text || reply.error || !user?.text) return;
+    const project = projects.find((p) => p.id === chat.projectId);
+    const userTurns = chat.messages.filter((m) => m.role === "user").length;
+    const ops = await fetchMemoryOps(await authHeader(), {
+      user: user.text,
+      assistant: reply.text,
+      memories: memoriesFor(memoriesRef.current, chat.projectId),
+      ...(project ? { project: { name: project.name } } : {}),
+      // Now and then, look even without an obvious cue.
+      force: userTurns % 6 === 0,
+    });
+    if (!ops || ops.add.length + ops.update.length + ops.remove.length === 0) return;
+    const { memories: next, notes } = applyMemoryOps(memoriesRef.current, ops, chat.projectId);
+    memoriesRef.current = next;
+    setMemories(next);
+    if (notes.length) updateAgentMessage(chatId, agentId, (m) => ({ memoryNotes: [...(m.memoryNotes ?? []), ...notes] }));
+  }
+
   /** Apply a plain JSON reply (demo mode) to the agent message. */
   async function applyJsonReply(
     chatId: string,
@@ -711,7 +738,15 @@ export default function ZamilApp() {
     const chatSummary = chats.find((c) => c.id === chatId)?.summary;
     const isTemp = chats.find((c) => c.id === chatId)?.temporary === true;
     const projectId = chats.find((c) => c.id === chatId)?.projectId;
-    const project = projectForApi(projects.find((p) => p.id === projectId));
+    const lastApi = historyForApi[historyForApi.length - 1];
+    const question =
+      typeof lastApi?.content === "string"
+        ? lastApi.content
+        : (lastApi?.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join(" ");
+    const project = projectForApi(
+      projects.find((p) => p.id === projectId),
+      question.replace(/<document[\s\S]*?<\/document>/g, " ").slice(0, 2000),
+    );
     const fail = (code?: AgentErrorCode) =>
       updateAgentMessage(chatId, agentId, (m) => ({
         text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
@@ -734,7 +769,7 @@ export default function ZamilApp() {
           ...(apiKey ? { apiKey } : {}),
           ...(model ? { model } : {}),
           memory: memoryOn && !isTemp,
-          ...(memoryOn && !isTemp ? { memories } : {}),
+          ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
         }),
         signal: controller.signal,
@@ -742,6 +777,7 @@ export default function ZamilApp() {
       const contentType = res.headers.get("content-type") ?? "";
       if (res.ok && contentType.includes("text/event-stream") && res.body) {
         await consumeStream(res.body, chatId, agentId, apiKey ?? "");
+        if (memoryOn && !isTemp) window.setTimeout(() => void autoMemory(chatId, agentId), 300);
       } else if (res.ok) {
         // Demo mode (no key yet) answers with plain JSON.
         const data = (await res.json()) as { mode?: string; reply?: ApiReply };
@@ -878,6 +914,8 @@ export default function ZamilApp() {
   function deleteProject(id: string) {
     setProjects((prev) => prev.filter((p) => p.id !== id));
     setChats((prev) => prev.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
+    // The project's own memories go with it.
+    setMemories((prev) => prev.filter((m) => m.projectId !== id));
   }
 
   function newChatInProject(projectId: string) {
@@ -1151,6 +1189,8 @@ export default function ZamilApp() {
                 onDelete={deleteProject}
                 onNewChat={newChatInProject}
                 onOpenChat={selectChat}
+                memories={memories}
+                onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
               />
             </div>
           ) : view === "library" ? (

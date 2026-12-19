@@ -206,6 +206,7 @@ export async function POST(req: NextRequest) {
       consumeQuota: toolQuota,
       clientId,
       memories,
+      projectId: project?.id,
       toolGroups,
       preloadGroups: [
         ...new Set([

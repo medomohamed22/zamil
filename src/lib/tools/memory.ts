@@ -5,9 +5,11 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Tool } from "@/lib/agent/types";
+import { MEMORY_KINDS, type MemoryKind, type Tool } from "@/lib/agent/types";
 
 export const MAX_MEMORIES = 50;
+/** Memories one project can hold. */
+export const MAX_PROJECT_MEMORIES = 30;
 export const MAX_MEMORY_CHARS = 300;
 
 export const memorySaveTool: Tool = {
@@ -16,10 +18,15 @@ export const memorySaveTool: Tool = {
     "Remember a lasting fact or preference about the user for future chats (name, job, city, language or dialect, " +
     "projects, tone they like, recurring needs). Call it when the user asks you to remember something, or shares a " +
     "stable personal detail that will clearly help later. Do NOT save passwords, card numbers, health details or " +
-    "one-off task details. Write one short sentence in the user's language. Briefly tell the user you will remember it.",
+    "one-off task details. Write one short sentence in the user's language. Briefly tell the user you will remember it. " +
+    'In a project chat, facts about the project itself (goal, audience, decisions, terms) use scope "project".',
   parameters: {
     type: "object",
-    properties: { fact: { type: "string", description: "One short sentence." } },
+    properties: {
+      fact: { type: "string", description: "One short sentence." },
+      kind: { type: "string", enum: [...MEMORY_KINDS], description: "profile (name, job, city), preference, style (tone/format), work, project, other." },
+      scope: { type: "string", enum: ["user", "project"], description: "user (default): about the user everywhere. project: only this project." },
+    },
     required: ["fact"],
     additionalProperties: false,
   },
@@ -29,10 +36,21 @@ export const memorySaveTool: Tool = {
     if (!fact) throw new Error("fact is required.");
     if (fact.length > MAX_MEMORY_CHARS) throw new Error(`Keep it under ${MAX_MEMORY_CHARS} characters.`);
     if (/(?:\d[ -]?){12,18}\d/.test(fact)) throw new Error("That looks like a card number; it was not saved.");
-    if (ctx.memories.length >= MAX_MEMORIES) {
-      throw new Error(`Memory is full (${MAX_MEMORIES}). Ask the user which memory to forget first.`);
+    const projectId = args.scope === "project" && ctx.projectId ? ctx.projectId : undefined;
+    const sameScope = ctx.memories.filter((m) => (projectId ? m.projectId === projectId : !m.projectId));
+    const cap = projectId ? MAX_PROJECT_MEMORIES : MAX_MEMORIES;
+    if (sameScope.length >= cap) {
+      throw new Error(`Memory is full (${cap}). Ask the user which memory to forget first.`);
     }
-    const item = { id: `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`, text: fact };
+    const kind = typeof args.kind === "string" && (MEMORY_KINDS as readonly string[]).includes(args.kind) ? (args.kind as MemoryKind) : undefined;
+    const item = {
+      id: `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`,
+      text: fact,
+      ...(kind ? { kind } : {}),
+      ...(projectId ? { projectId } : {}),
+      source: "user" as const,
+      updatedAt: Date.now(),
+    };
     ctx.memories.push(item);
     return { text: `Saved to memory as ${item.id}.`, memory: { action: "saved", item } };
   },

@@ -3,7 +3,7 @@
  */
 
 import { isStoredMediaUrl } from "@/lib/server/media";
-import type { ChatTurn, MemoryItem, MessageContent, MessageContentPart } from "./types";
+import { MEMORY_KINDS, type ChatTurn, type MemoryItem, type MemoryKind, type MessageContent, type MessageContentPart } from "./types";
 
 /** ~6 MB of image bytes per photo (base64 is 4/3 of the bytes). */
 export const MAX_IMAGE_DATA_URL_CHARS = 8_000_000;
@@ -125,14 +125,21 @@ export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): Chat
 const MEMORY_ID = /^m_[a-z0-9]{4,20}$/;
 
 /** The user's saved memories, sent by the client (untrusted, size-capped). */
+const PROJECT_ID = /^[\w-]{1,64}$/;
+
 export function parseMemories(raw: unknown): MemoryItem[] {
   if (!Array.isArray(raw)) return [];
   const out: MemoryItem[] = [];
-  for (const m of raw.slice(0, 50)) {
+  for (const m of raw.slice(0, 90)) {
     if (typeof m !== "object" || m === null) continue;
-    const { id, text } = m as { id?: unknown; text?: unknown };
+    const { id, text, kind, projectId } = m as { id?: unknown; text?: unknown; kind?: unknown; projectId?: unknown };
     if (typeof id === "string" && MEMORY_ID.test(id) && typeof text === "string" && text.trim()) {
-      out.push({ id, text: text.replace(/\s+/g, " ").trim().slice(0, 300) });
+      out.push({
+        id,
+        text: text.replace(/\s+/g, " ").trim().slice(0, 300),
+        ...(typeof kind === "string" && (MEMORY_KINDS as readonly string[]).includes(kind) ? { kind: kind as MemoryKind } : {}),
+        ...(typeof projectId === "string" && PROJECT_ID.test(projectId) ? { projectId } : {}),
+      });
     }
   }
   return out;
@@ -218,6 +225,7 @@ export function applyRewrite(turns: ChatTurn[], rewrite: Rewrite | undefined, pr
 
 /** A project: shared instructions and reference files for every chat in it. */
 export interface ProjectContext {
+  id?: string;
   name: string;
   instructions: string;
   files: { name: string; text: string }[];
@@ -243,7 +251,8 @@ export function parseProject(raw: unknown): ProjectContext | null {
     }
   }
   if (!name && !instructions && files.length === 0) return null;
-  return { name, instructions, files };
+  const id = typeof r.id === "string" && PROJECT_ID.test(r.id) ? r.id : undefined;
+  return { ...(id ? { id } : {}), name, instructions, files };
 }
 
 /** Project context as the first turns of the chat (stable → cached with the prefix). */

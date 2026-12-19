@@ -69,6 +69,7 @@ export interface RunAgentInput {
   serverKey?: boolean;
   consumeQuota?: ToolContext["consumeQuota"];
   memories?: MemoryItem[];
+  projectId?: string;
   clientId?: string;
   /** Tool groups the model can switch on with load_tools (keeps the default tool list small). */
   toolGroups?: ToolGroup[];
@@ -261,6 +262,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     consumeQuota: input.consumeQuota,
     clientId: input.clientId ?? "anonymous",
     memories: input.memories ?? [],
+    projectId: input.projectId,
     emit: input.emit,
     noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
   };

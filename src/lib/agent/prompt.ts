@@ -89,10 +89,13 @@ export function buildSystemPrompt(
           .join("\n")}`
       : "";
   const memoryOn = tools.some((t) => t.name === "memory_save");
+  const line = (m: MemoryItem) => `- [${m.id}]${m.kind ? ` (${m.kind})` : ""} ${m.text}`;
+  const about = memories.filter((m) => !m.projectId);
+  const project = memories.filter((m) => m.projectId);
   const memorySection = memoryOn
-    ? `\n\n# Memory\nWhat you remember about the user from earlier chats (use it naturally; do not list it unless asked):\n${
-        memories.length ? memories.map((m) => `- [${m.id}] ${m.text}`).join("\n") : "(nothing yet)"
-      }`
+    ? `\n\n# Memory\nWhat you know from earlier chats. Use it naturally to personalise answers (language, tone, format, examples from their work); do not list it unless asked, and do not mention it needlessly. If something here is contradicted, trust the newer information.\n## About the user\n${
+        about.length ? about.map(line).join("\n") : "(nothing yet)"
+      }${project.length ? `\n## This project\n${project.map(line).join("\n")}` : ""}`
     : "";
   const date = now.toISOString().slice(0, 10);
   // Memories change rarely; the date changes daily — both go last for prompt caching.

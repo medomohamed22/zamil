@@ -3,12 +3,16 @@
 import { piAuthHeader } from "@/lib/client/pi";
 import { useRef, useState } from "react";
 import type { ChatConversation } from "@/lib/agents";
+import type { MemoryItem } from "@/lib/agent/types";
 import type { Project } from "@/lib/client/projects";
 import { sizeText } from "@/lib/client/chatUtils";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
+/** Text kept per file and per project. Long files work: each question sends their relevant parts. */
+const MAX_FILE_CHARS = 200_000;
+const MAX_PROJECT_CHARS = 400_000;
 const newId = (prefix = "") => `${prefix}${Math.random().toString(36).slice(2, 10)}`;
 
 /** Projects: shared instructions + reference files for a group of chats. */
@@ -20,6 +24,8 @@ export function ProjectsView({
   onDelete,
   onNewChat,
   onOpenChat,
+  memories = [],
+  onDeleteMemory,
 }: {
   lang: UILang;
   projects: Project[];
@@ -28,6 +34,9 @@ export function ProjectsView({
   onDelete: (id: string) => void;
   onNewChat: (projectId: string) => void;
   onOpenChat: (id: string) => void;
+  /** All memories; this view shows the open project's. */
+  memories?: MemoryItem[];
+  onDeleteMemory?: (id: string) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(projects[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
@@ -67,16 +76,21 @@ export function ProjectsView({
           const data = (await res.json()) as { text?: string };
           text = data.text ?? "";
         }
-        if (text.trim()) added.push({ id: newId(), name: f.name, size: f.size, text: text.slice(0, 60_000) });
+        if (text.trim()) added.push({ id: newId(), name: f.name, size: f.size, text: text.slice(0, MAX_FILE_CHARS) });
         else setError(t(lang, "fileNotRead"));
       } catch {
         setError(t(lang, "fileNotRead"));
       }
     }
-    if (added.length) onChange({ ...open, files: [...open.files, ...added] });
+    // Keep the project under its total size (oldest files stay; new ones that don't fit are skipped).
+    let room = MAX_PROJECT_CHARS - open.files.reduce((n, f) => n + f.text.length, 0);
+    const fitting = added.filter((f) => (room -= f.text.length) >= 0);
+    if (fitting.length < added.length) setError(t(lang, "projectFull"));
+    if (fitting.length) onChange({ ...open, files: [...open.files, ...fitting] });
     setBusy(false);
   }
 
+  const projectMemories = open ? memories.filter((m) => m.projectId === open.id) : [];
   const used = open ? open.instructions.length + open.files.reduce((n, f) => n + f.text.length, 0) : 0;
 
   return (
@@ -162,7 +176,7 @@ export function ProjectsView({
               />
             </div>
             <p className="text-xs text-neutral-500">
-              {t(lang, "projectFilesHint")} · {Math.round((used / 60_000) * 100)}%
+              {t(lang, "projectFilesHint")} · {Math.round((used / MAX_PROJECT_CHARS) * 100)}%
             </p>
             {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
             <ul className="mt-2 space-y-1.5">
@@ -182,6 +196,36 @@ export function ProjectsView({
                 </li>
               ))}
             </ul>
+          </div>
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <Icon name="brain" className="h-4 w-4" />
+              {t(lang, "projectMemory")}
+            </p>
+            <p className="text-xs text-neutral-500">{t(lang, "projectMemoryNote")}</p>
+            {projectMemories.length === 0 ? (
+              <p className="mt-2 text-xs text-neutral-400">{t(lang, "projectMemoryEmpty")}</p>
+            ) : (
+              <ul className="mt-2 space-y-1.5">
+                {projectMemories.map((m) => (
+                  <li key={m.id} className="flex items-start gap-2 rounded-xl border border-black/10 px-3 py-2 dark:border-white/10">
+                    <span dir="auto" className="min-w-0 flex-1 text-sm leading-relaxed">
+                      {m.text}
+                    </span>
+                    {onDeleteMemory && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMemory(m.id)}
+                        aria-label={t(lang, "memoryDelete")}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                      >
+                        <Icon name="trash" className="h-4 w-4" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div>
             <div className="flex items-center justify-between">

@@ -6,6 +6,8 @@
 //   cleanup - delete expired files + rows (called daily by pg_cron)
 //   selftest - upload, sign, read back and delete a tiny file (health check)
 //   log_run - insert one agent_runs metrics row (JSON body, metadata only)
+//   share_create - store a read-only conversation snapshot (JSON {title, messages}) for 30 days
+//   share_get - read one snapshot (?id=...)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -74,7 +76,11 @@ async function cleanup() {
     if (!data || data.length === 0) break;
     deleted += await removeRows(data as { id: string; path: string }[]);
   }
-  return { deleted, evicted: await enforceQuota() };
+  const { count: sharesDeleted } = await supabase
+    .from("shares")
+    .delete({ count: "exact" })
+    .lt("expires_at", new Date().toISOString());
+  return { deleted, evicted: await enforceQuota(), sharesDeleted: sharesDeleted ?? 0 };
 }
 
 // 1x1 WebP.
@@ -117,6 +123,35 @@ async function logRun(b: Record<string, unknown>) {
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+const MAX_SHARE_BYTES = 300_000;
+
+async function shareCreate(body: { title?: unknown; messages?: unknown }) {
+  if (!Array.isArray(body.messages) || body.messages.length === 0) return json({ error: "bad_messages" }, 400);
+  const payload = { messages: body.messages.slice(0, 200) };
+  const raw = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(raw).length;
+  if (bytes > MAX_SHARE_BYTES) return json({ error: "too_large" }, 413);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const title = typeof body.title === "string" ? body.title.slice(0, 120) : "";
+  const expiresAt = new Date(Date.now() + TTL_SECONDS * 1000).toISOString();
+  const { error } = await supabase.from("shares").insert({ id, title, payload, bytes, expires_at: expiresAt });
+  if (error) return json({ error: `db: ${error.message}` }, 502);
+  return json({ id, expires_at: expiresAt });
+}
+
+async function shareGet(id: string) {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(id)) return json({ error: "not_found" }, 404);
+  const { data, error } = await supabase
+    .from("shares")
+    .select("title,payload,created_at,expires_at")
+    .eq("id", id)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (error) return json({ error: error.message }, 502);
+  if (!data) return json({ error: "not_found" }, 404);
+  return json(data);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const secret = req.headers.get("x-zamil-secret") ?? "";
@@ -129,6 +164,8 @@ Deno.serve(async (req) => {
     if (action === "cleanup") return json(await cleanup());
     if (action === "selftest") return json(await selftest());
     if (action === "log_run") return json(await logRun(await req.json()));
+    if (action === "share_create") return await shareCreate(await req.json());
+    if (action === "share_get") return await shareGet(new URL(req.url).searchParams.get("id") ?? "");
     if (action !== "upload") return json({ error: "unknown_action" }, 400);
 
     const id = req.headers.get("x-media-id") ?? "";

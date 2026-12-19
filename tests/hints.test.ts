@@ -42,3 +42,17 @@ describe("no-key reply", () => {
     expect(generateLocalDemo("make a study plan").text).toContain("API key");
   });
 });
+
+import { parseProject, projectTurns } from "@/lib/agent/request";
+
+describe("projects", () => {
+  it("parses and budgets project context", () => {
+    const p = parseProject({ name: "متجر", instructions: "رد بالمصري", files: [{ name: "a.txt", text: "x".repeat(70_000) }, { name: "b.txt", text: "y" }] });
+    expect(p?.files[0].text.length).toBeLessThanOrEqual(60_000);
+    expect(p?.files.length).toBe(1);
+    const turns = projectTurns(p);
+    expect(turns).toHaveLength(2);
+    expect(String(turns[0].content)).toContain("رد بالمصري");
+    expect(parseProject({})).toBeNull();
+  });
+});

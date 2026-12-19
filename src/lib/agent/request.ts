@@ -215,3 +215,45 @@ export function applyRewrite(turns: ChatTurn[], rewrite: Rewrite | undefined, pr
     typeof last.content === "string" ? last.content + note : [...last.content, { type: "text", text: note.trim() }];
   return [...turns.slice(0, -1), { ...last, content }];
 }
+
+/** A project: shared instructions and reference files for every chat in it. */
+export interface ProjectContext {
+  name: string;
+  instructions: string;
+  files: { name: string; text: string }[];
+}
+
+export const MAX_PROJECT_CHARS = 60_000;
+
+export function parseProject(raw: unknown): ProjectContext | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const name = typeof r.name === "string" ? r.name.trim().slice(0, 80) : "";
+  const instructions = typeof r.instructions === "string" ? r.instructions.trim().slice(0, 8000) : "";
+  let budget = MAX_PROJECT_CHARS - instructions.length;
+  const files: { name: string; text: string }[] = [];
+  if (Array.isArray(r.files)) {
+    for (const f of r.files.slice(0, 20)) {
+      if (!f || typeof f !== "object") continue;
+      const fr = f as Record<string, unknown>;
+      if (typeof fr.name !== "string" || typeof fr.text !== "string" || budget <= 0) continue;
+      const text = fr.text.slice(0, budget);
+      budget -= text.length;
+      files.push({ name: fr.name.slice(0, 120), text });
+    }
+  }
+  if (!name && !instructions && files.length === 0) return null;
+  return { name, instructions, files };
+}
+
+/** Project context as the first turns of the chat (stable → cached with the prefix). */
+export function projectTurns(p: ProjectContext | null): ChatTurn[] {
+  if (!p) return [];
+  const parts = [`[Project: ${p.name || "untitled"}] Follow these project instructions in every answer of this chat.`];
+  if (p.instructions) parts.push(`Instructions:\n${p.instructions}`);
+  for (const f of p.files) parts.push(`<document name="${f.name.replace(/"/g, "'")}">\n${f.text}\n</document>`);
+  return [
+    { role: "user", content: parts.join("\n\n") },
+    { role: "assistant", content: "Understood — I'll follow the project instructions and use its files." },
+  ];
+}

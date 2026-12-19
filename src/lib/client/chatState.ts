@@ -4,7 +4,7 @@
  * functions (no React), so ZamilApp stays about UI and effects.
  */
 
-import type { ChatConversation, ChatMessage, ThinkingLevel } from "@/lib/agents";
+import type { ChatConversation, ChatMessage, ThinkingLevel, ReplyVersion } from "@/lib/agents";
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
 import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
@@ -193,6 +193,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
     .slice(-3)
     .map((m) => m.id);
   return recent
+    .map(displayed)
     .map((m): ApiOutMessage | null => {
       if (m.role === "agent") {
         let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
@@ -305,4 +306,36 @@ export function nameFromMemories(memories: { text: string }[]): string | undefin
     if (hit) return hit[1];
   }
   return undefined;
+}
+
+/** Snapshot of a reply's visible content (for the versions switcher). */
+export function versionOf(m: ChatMessage): ReplyVersion {
+  const shown = displayed(m);
+  return {
+    text: shown.text,
+    images: shown.images,
+    files: shown.files,
+    sources: shown.sources,
+    videos: shown.videos,
+    suggestions: shown.suggestions,
+    usage: shown.usage,
+    steps: shown.steps,
+    draft: shown.draft,
+    createdAt: shown.createdAt,
+  };
+}
+
+/** The message as the user currently sees it (an older version when one is selected). */
+export function displayed(m: ChatMessage): ChatMessage {
+  if (m.versionView === undefined || !m.versions?.[m.versionView]) return m;
+  const v = m.versions[m.versionView];
+  return { ...m, text: v.text, images: v.images, files: v.files, sources: v.sources, videos: v.videos, suggestions: v.suggestions, usage: v.usage, steps: v.steps, draft: v.draft };
+}
+
+/** All versions of a reply (older ones, then the latest) — the latest is the message itself. */
+export function allVersionsOf(m: ChatMessage): ReplyVersion[] {
+  if (!m.versions?.length) return [];
+  const { versionView: _v, ...latest } = m;
+  void _v;
+  return [...m.versions, versionOf(latest as ChatMessage)];
 }

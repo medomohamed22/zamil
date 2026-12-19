@@ -10,9 +10,13 @@ import type {
 import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
+import type { ReplyVersion } from "@/lib/agents";
+import { ShareButton } from "@/components/ShareButton";
 import type { Rewrite } from "@/lib/agent/request";
 import { SettingsView } from "@/components/SettingsView";
 import { LibraryView } from "@/components/LibraryView";
+import { ProjectsView } from "@/components/ProjectsView";
+import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import { Icon } from "@/components/icons";
 import {
   detectInitialLang,
@@ -36,6 +40,8 @@ import {
   MEMORY_ON_STORAGE,
   MEMORY_STORAGE,
   messagesForApi,
+  displayed,
+  versionOf,
   nameFromMemories,
   newConversation,
   afterSummary,
@@ -87,6 +93,8 @@ export default function ZamilApp() {
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
   const [memories, setMemories] = useState<MemoryItem[]>(() => readMemories());
   const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
+  const [projects, setProjects] = useState<Project[]>(() => readProjects());
+  useEffect(() => saveProjects(projects), [projects]);
   const abortRef = useRef<AbortController | null>(null);
   const memoriesRef = useRef(memories);
   useEffect(() => {
@@ -222,6 +230,17 @@ export default function ZamilApp() {
           return {
             ...rest,
             // Stored media keep their https URL; inline data/blob URLs live in IndexedDB.
+            // Older reply versions: keep text and stored media only.
+            ...(rest.versions
+              ? {
+                  versions: rest.versions.map((v) => ({
+                    ...v,
+                    images: v.images?.filter((i) => i.url.startsWith("https://")),
+                    files: v.files?.filter((f) => f.url).map((f) => ({ ...f, base64: "" })),
+                    videos: v.videos?.filter((x) => x.url?.startsWith("https://")),
+                  })),
+                }
+              : {}),
             // Generated files: keep the stored (30-day) copy, drop the inline bytes.
             ...(_f?.some((f) => f.url)
               ? { files: _f.filter((f) => f.url).map((f) => ({ ...f, base64: "" })) }
@@ -584,20 +603,29 @@ export default function ZamilApp() {
     chatId: string,
     historyForApi: ApiOutMessage[],
     aiOverride?: { apiKey?: string; model?: string },
-    opts: { regenerate?: boolean; toolHint?: ToolHint; rewrite?: Rewrite; previous?: string } = {},
+    opts: { regenerate?: boolean; toolHint?: ToolHint; rewrite?: Rewrite; previous?: string; versions?: ReplyVersion[] } = {},
   ) {
     const agentId = uid();
     const apiKey = aiOverride?.apiKey ?? ai.key;
     const model = aiOverride?.model ?? ai.model;
     updateChatMessages(chatId, (msgs) => [
       ...msgs,
-      { id: agentId, role: "agent", text: "", streaming: true, createdAt: Date.now() },
+      {
+        id: agentId,
+        role: "agent",
+        text: "",
+        streaming: true,
+        createdAt: Date.now(),
+        ...(opts.versions?.length ? { versions: opts.versions.slice(-9) } : {}),
+      },
     ]);
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
     const chatSummary = chats.find((c) => c.id === chatId)?.summary;
     const isTemp = chats.find((c) => c.id === chatId)?.temporary === true;
+    const projectId = chats.find((c) => c.id === chatId)?.projectId;
+    const project = projectForApi(projects.find((p) => p.id === projectId));
     const fail = (code?: AgentErrorCode) =>
       updateAgentMessage(chatId, agentId, (m) => ({
         text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
@@ -614,6 +642,7 @@ export default function ZamilApp() {
           chatId,
           ...(opts.regenerate ? { regenerate: true } : {}),
           ...(opts.toolHint ? { toolHint: opts.toolHint } : {}),
+          ...(project ? { project } : {}),
           ...(opts.rewrite ? { rewrite: opts.rewrite, previous: opts.previous } : {}),
           imageRefs: imageRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           ...(apiKey ? { apiKey } : {}),
@@ -721,6 +750,55 @@ export default function ZamilApp() {
     setView("chat");
   }
 
+  /** Show another version of a reply (index into versions; the last index = latest). */
+  function selectVersion(messageId: string, index: number) {
+    if (!activeChatId) return;
+    updateChatMessages(activeChatId, (msgs) =>
+      msgs.map((m) =>
+        m.id === messageId && m.versions ? { ...m, versionView: index >= m.versions.length ? undefined : index } : m,
+      ),
+    );
+  }
+
+  /** Create a read-only share link for the current chat (text + stored media). */
+  async function shareChat(): Promise<string | null> {
+    if (!activeChat) return null;
+    const messages = activeChat.messages.map(displayed).map((m) => ({
+      role: m.role,
+      text: m.role === "agent" ? visibleText(m.text ?? "") : (m.text ?? ""),
+      images: (m.images ?? []).filter((i) => i.url.startsWith("https://")).map((i) => ({ url: i.url, prompt: i.prompt })),
+      files: (m.files ?? []).filter((f) => f.url).map((f) => ({ name: f.name, url: f.url })),
+    }));
+    try {
+      const res = await fetch("/api/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: activeChat.title, messages }),
+      });
+      const data = (await res.json()) as { url?: string };
+      return res.ok && data.url ? data.url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function upsertProject(p: Project) {
+    setProjects((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev]));
+  }
+
+  function deleteProject(id: string) {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    setChats((prev) => prev.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
+  }
+
+  function newChatInProject(projectId: string) {
+    const chat = { ...newConversation(), projectId };
+    setChats((prev) => [chat, ...prev]);
+    setActiveChatId(chat.id);
+    setView("chat");
+    setDrawerOpen(false);
+  }
+
   function renameChat(id: string, title: string) {
     const clean = title.trim().slice(0, 80);
     if (!clean) return;
@@ -754,7 +832,12 @@ export default function ZamilApp() {
     while (userIdx >= 0 && chat.messages[userIdx].role !== "user") userIdx -= 1;
     if (userIdx < 0) return;
     const kept = chat.messages.slice(0, userIdx + 1);
-    const previous = chat.messages[idx].text;
+    const old = chat.messages[idx];
+    const previous = displayed(old).text;
+    // Keep the old answer (and its older versions) so the user can switch back.
+    const { versions: oldVersions, versionView: _vv, ...oldLatest } = old;
+    void _vv;
+    const versions = old.text || old.images?.length || old.files?.length ? [...(oldVersions ?? []), versionOf(oldLatest as ChatMessage)] : oldVersions;
     dropBlobsOf(chat.messages.slice(userIdx + 1), kept);
     setChats((prev) =>
       prev.map((c) =>
@@ -765,7 +848,7 @@ export default function ZamilApp() {
       activeChatId,
       messagesForApi(kept),
       undefined,
-      rewrite ? { rewrite, previous, regenerate: rewrite === "smarter" } : { regenerate: true },
+      rewrite ? { rewrite, previous, regenerate: rewrite === "smarter", versions } : { regenerate: true, versions },
     );
   }
 
@@ -852,7 +935,7 @@ export default function ZamilApp() {
   const needsKey = !ai.key && serverKey === false;
   const userName = memoryOn ? nameFromMemories(memories) : undefined;
   const headerTitle =
-    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
@@ -871,7 +954,7 @@ export default function ZamilApp() {
         onRenameChat={renameChat}
         onTogglePin={togglePin}
         onGo={go}
-        sections={{ library: true }}
+        sections={{ library: true, projects: true }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-1 bg-white px-2 dark:bg-black sm:px-3">
@@ -884,6 +967,16 @@ export default function ZamilApp() {
           >
             <Icon name={collapsed ? "sidebar" : "menu"} className="h-5 w-5" />
           </button>
+          {view === "chat" && activeChat?.projectId && (
+            <button
+              type="button"
+              onClick={() => go("projects")}
+              className="flex h-8 max-w-[40%] shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 text-xs font-semibold dark:bg-neutral-900"
+            >
+              <Icon name="folder" className="h-3.5 w-3.5 shrink-0" />
+              <span dir="auto" className="truncate">{projects.find((p) => p.id === activeChat.projectId)?.name}</span>
+            </button>
+          )}
           {headerTitle ? (
             <h1 dir="auto" className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold">
               {headerTitle}
@@ -908,6 +1001,9 @@ export default function ZamilApp() {
               <Icon name="clock" className="h-4 w-4" />
               <span className="hidden sm:inline">{t(lang, "tempChat")}</span>
             </button>
+          )}
+          {view === "chat" && activeChat && activeChat.messages.length > 0 && !activeChat.temporary && !sending && (
+            <ShareButton lang={lang} onShare={shareChat} />
           )}
           <button
             type="button"
@@ -943,12 +1039,25 @@ export default function ZamilApp() {
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}
               onRewrite={(id, kind) => void regenerateMessage(id, kind)}
+              onSelectVersion={selectVersion}
               onEditMessage={editMessage}
               onFeedback={setFeedback}
               needsKey={needsKey}
               userName={userName}
               onOpenSettings={() => go("settings")}
             />
+          ) : view === "projects" ? (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <ProjectsView
+                lang={lang}
+                projects={projects}
+                chats={chats}
+                onChange={upsertProject}
+                onDelete={deleteProject}
+                onNewChat={newChatInProject}
+                onOpenChat={selectChat}
+              />
+            </div>
           ) : view === "library" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
               <LibraryView lang={lang} chats={chats} onOpenChat={selectChat} />

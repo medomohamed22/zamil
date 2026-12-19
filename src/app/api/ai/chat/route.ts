@@ -17,6 +17,8 @@ import {
   parseToolHint,
   applyRewrite,
   parseRewrite,
+  parseProject,
+  projectTurns,
 } from "@/lib/agent/request";
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
@@ -148,6 +150,7 @@ export async function POST(req: NextRequest) {
   const toolGroups = buildToolGroups();
   const imageRefs = parseImageRefs(body.imageRefs);
   const toolHint = parseToolHint(body.toolHint);
+  const project = parseProject(body.project);
   const rewrite = parseRewrite(body.rewrite);
   const previousAnswer = typeof body.previous === "string" ? body.previous : undefined;
   const labeled = applyRewrite(applyToolHint(labelUploads(allTurns, imageRefs), toolHint), rewrite, previousAnswer);
@@ -172,7 +175,7 @@ export async function POST(req: NextRequest) {
         // Keep going without a new summary (older messages are just dropped).
       }
     }
-    const turns = summary ? [...summaryTurns(summary), ...kept] : kept;
+    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...kept];
     const result = await runAgent({
       auth,
       model,

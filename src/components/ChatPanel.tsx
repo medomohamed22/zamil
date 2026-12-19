@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import type { Attachment, ChatMessage } from "@/lib/agents";
 import { t } from "@/lib/i18n";
 import type { UILang } from "@/lib/i18n";
@@ -22,6 +22,7 @@ import {
 import { TodoList, ToolSteps } from "./ToolSteps";
 import { useSpeech } from "./useSpeech";
 import { StartScreen } from "./StartScreen";
+import { displayed } from "@/lib/client/chatState";
 import { SourcesBar } from "./SourcesBar";
 import { TodayCard } from "./TodayCard";
 import type { ImageAction } from "./ImageGallery";
@@ -83,6 +84,7 @@ interface ChatPanelProps {
   onSaveDraft: (messageId: string, body: string) => void;
   onRegenerate: (messageId: string) => void;
   onRewrite: (messageId: string, kind: Rewrite) => void;
+  onSelectVersion: (messageId: string, index: number) => void;
   onEditMessage: (messageId: string, text: string) => void;
   onFeedback: (messageId: string, value: "like" | "dislike") => void;
 }
@@ -104,7 +106,7 @@ function UsageLine({ usage, lang }: { usage: NonNullable<ChatMessage["usage"]>; 
 
 export function ChatPanel({
   lang,
-  messages,
+  messages: rawMessages,
   sending,
   aiKey,
   aiModel,
@@ -114,6 +116,7 @@ export function ChatPanel({
   onSaveDraft,
   onRegenerate,
   onRewrite,
+  onSelectVersion,
   onEditMessage,
   onFeedback,
   needsKey,
@@ -121,6 +124,8 @@ export function ChatPanel({
   onOpenSettings,
   startExtra,
 }: ChatPanelProps) {
+  // Show the selected version of each reply.
+  const messages = useMemo(() => rawMessages.map(displayed), [rawMessages]);
   const [input, setInput] = useState("");
   // Voice input appends to whatever was typed before the mic was opened.
   const typedBeforeVoice = useRef("");
@@ -497,6 +502,7 @@ export function ChatPanel({
                         onCopy={() => copyMessage(msg)}
                         onRegenerate={() => onRegenerate(msg.id)}
                         onRewrite={(kind) => onRewrite(msg.id, kind)}
+                        onSelectVersion={(i) => onSelectVersion(msg.id, i)}
                         onFeedback={(value) => onFeedback(msg.id, value)}
                       />
                     )}

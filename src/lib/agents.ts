@@ -33,6 +33,12 @@ export function normalizeThinkingLevel(value: unknown): ThinkingLevel {
 /** A file produced by a tool, kept in memory for the session only. */
 export type ChatFile = ProducedFile;
 
+/** A previous answer kept when the user regenerates or adjusts a reply. */
+export type ReplyVersion = Pick<
+  ChatMessage,
+  "text" | "images" | "files" | "sources" | "videos" | "suggestions" | "usage" | "steps" | "draft" | "createdAt"
+>;
+
 export interface ChatMessage {
   id: string;
   role: "user" | "agent";
@@ -69,6 +75,10 @@ export interface ChatMessage {
   pendingVideos?: { id: string; width: number; height: number; progress: number }[];
   /** Images being made right now (placeholders, transient). */
   pendingImages?: { id: string; width: number; height: number }[];
+  /** Earlier answers to the same question (regenerate / adjust), oldest first. */
+  versions?: ReplyVersion[];
+  /** Which version is shown (index into versions); undefined = the latest. */
+  versionView?: number;
   /** Set when the turn failed, so the UI can offer a retry. */
   error?: boolean;
   createdAt: number;

@@ -281,6 +281,7 @@ export function MessageActions({
   onCopy,
   onRegenerate,
   onRewrite,
+  onSelectVersion,
   onFeedback,
 }: {
   message: ChatMessage;
@@ -290,6 +291,7 @@ export function MessageActions({
   onCopy: () => void;
   onRegenerate: () => void;
   onRewrite: (kind: Rewrite) => void;
+  onSelectVersion?: (index: number) => void;
   onFeedback: (value: "like" | "dislike") => void;
 }) {
   const [speaking, setSpeaking] = useState(false);
@@ -327,6 +329,37 @@ export function MessageActions({
   const idle = "text-neutral-500 hover:bg-black/5 hover:text-black dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white";
   return (
     <div className="mt-2.5 flex items-center gap-1 border-t border-black/10 pt-1.5 dark:border-white/10">
+      {message.versions && message.versions.length > 0 && onSelectVersion && (
+        <span dir="ltr" className="me-1 flex items-center rounded-lg text-xs font-semibold tabular-nums text-neutral-500 dark:text-neutral-400">
+          {(() => {
+            const total = message.versions.length + 1;
+            const cur = message.versionView ?? total - 1;
+            return (
+              <>
+                <button
+                  type="button"
+                  disabled={cur === 0 || sending}
+                  onClick={() => onSelectVersion(cur - 1)}
+                  aria-label={t(lang, "prevVersion")}
+                  className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
+                >
+                  <Icon name="chevron-left" className="h-4 w-4" />
+                </button>
+                <span aria-label={t(lang, "version")}>{cur + 1}/{total}</span>
+                <button
+                  type="button"
+                  disabled={cur === total - 1 || sending}
+                  onClick={() => onSelectVersion(cur + 1)}
+                  aria-label={t(lang, "nextVersion")}
+                  className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
+                >
+                  <Icon name="chevron-right" className="h-4 w-4" />
+                </button>
+              </>
+            );
+          })()}
+        </span>
+      )}
       <button type="button" onClick={onCopy} title={t(lang, "copy")} className={`${base} ${idle}`}>
         <Icon name={copied ? "check" : "copy"} className="h-3.5 w-3.5" />
         {copied ? t(lang, "copied") : t(lang, "copy")}

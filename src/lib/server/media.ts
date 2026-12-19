@@ -218,3 +218,76 @@ export async function storeProducedFile<T extends { name: string; mime: string; 
     return file;
   }
 }
+
+/* ------------------------------ Share links ------------------------------ */
+
+export interface SharedMessage {
+  role: "user" | "agent";
+  text: string;
+  images?: { url: string; prompt: string }[];
+  files?: { name: string; url: string }[];
+}
+
+export interface SharedChat {
+  title: string;
+  messages: SharedMessage[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** Keep only safe, small fields: text plus our own stored media (https on our Supabase). */
+export function sanitizeShare(raw: unknown): SharedMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SharedMessage[] = [];
+  for (const m of raw.slice(0, 200)) {
+    if (!m || typeof m !== "object") continue;
+    const r = m as Record<string, unknown>;
+    const role = r.role === "user" ? "user" : r.role === "agent" ? "agent" : null;
+    if (!role) continue;
+    const text = typeof r.text === "string" ? r.text.slice(0, 20_000) : "";
+    const images = Array.isArray(r.images)
+      ? r.images
+          .filter((i): i is { url: string; prompt?: unknown } => !!i && typeof (i as { url?: unknown }).url === "string" && isStoredMediaUrl((i as { url: string }).url))
+          .slice(0, 8)
+          .map((i) => ({ url: i.url, prompt: typeof i.prompt === "string" ? i.prompt.slice(0, 500) : "" }))
+      : [];
+    const files = Array.isArray(r.files)
+      ? r.files
+          .filter((f): f is { url: string; name: string } => !!f && typeof (f as { url?: unknown }).url === "string" && typeof (f as { name?: unknown }).name === "string" && isStoredMediaUrl((f as { url: string }).url))
+          .slice(0, 8)
+          .map((f) => ({ name: f.name.slice(0, 120), url: f.url }))
+      : [];
+    if (!text && images.length === 0 && files.length === 0) continue;
+    out.push({ role, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) });
+  }
+  return out;
+}
+
+async function callFunction(action: string, init: { body?: unknown; query?: string; signal?: AbortSignal }) {
+  const url = functionUrl();
+  const secret = process.env.ZAMIL_MEDIA_SECRET;
+  if (!url || !secret) throw new Error("Storage is not configured.");
+  return fetch(`${url}?action=${action}${init.query ?? ""}`, {
+    method: "POST",
+    headers: { "x-zamil-secret": secret, "Content-Type": "application/json" },
+    body: JSON.stringify(init.body ?? {}),
+    signal: init.signal,
+    cache: "no-store",
+  });
+}
+
+export async function createShare(title: string, messages: SharedMessage[], signal?: AbortSignal): Promise<{ id: string; expiresAt: string }> {
+  const res = await callFunction("share_create", { body: { title, messages }, signal });
+  const data = (await res.json().catch(() => ({}))) as { id?: string; expires_at?: string; error?: string };
+  if (!res.ok || !data.id) throw new Error(data.error ?? `share failed (${res.status})`);
+  return { id: data.id, expiresAt: data.expires_at ?? "" };
+}
+
+export async function getShare(id: string): Promise<SharedChat | null> {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(id)) return null;
+  const res = await callFunction("share_get", { query: `&id=${encodeURIComponent(id)}` });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`share read failed (${res.status})`);
+  const data = (await res.json()) as { title: string; payload: { messages: SharedMessage[] }; created_at: string; expires_at: string };
+  return { title: data.title, messages: sanitizeShare(data.payload?.messages), createdAt: data.created_at, expiresAt: data.expires_at };
+}

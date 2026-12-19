@@ -16,6 +16,7 @@ function ctx(over: Partial<ToolContext> = {}): ToolContext & { events: AgentEven
     imageRefs: new Map(),
     serverKey: false,
     clientId: "c",
+    memories: [],
     emit: (e) => events.push(e),
     events,
     ...over,

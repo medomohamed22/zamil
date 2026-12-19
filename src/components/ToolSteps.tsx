@@ -21,6 +21,8 @@ const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
   load_skill: { icon: "book", en: "Loaded a skill", ar: "تحميل مهارة" },
   todo_write: { icon: "list", en: "Updated the plan", ar: "تحديث خطة العمل" },
   calculate: { icon: "code", en: "Calculated", ar: "عملية حسابية" },
+  memory_save: { icon: "brain", en: "Saved to memory", ar: "حفظ في الذاكرة" },
+  memory_forget: { icon: "brain", en: "Removed from memory", ar: "حذف من الذاكرة" },
 };
 
 export function toolLabel(name: string, lang: UILang): { icon: IconName; label: string } {

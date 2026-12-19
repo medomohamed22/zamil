@@ -17,6 +17,8 @@ import type {
   EmailDraft,
   ProducedFile,
   ProducedImage,
+  ProducedVideo,
+  MemoryItem,
   Source,
   TodoItem,
   Tool,
@@ -40,6 +42,7 @@ export interface RunAgentInput {
   imageRefs?: Map<string, string>;
   /** True when running on the shared server key. */
   serverKey?: boolean;
+  memories?: MemoryItem[];
   clientId?: string;
   /** Test seam: replaces the streaming call. */
   chat?: typeof streamChat;
@@ -104,6 +107,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const images: ProducedImage[] = [];
   let draft: EmailDraft | undefined;
   let todos: TodoItem[] | undefined;
+  const videos: ProducedVideo[] = [];
   let text = "";
   const usage = { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
@@ -116,6 +120,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     imageRefs: input.imageRefs ?? new Map(),
     serverKey: input.serverKey ?? false,
     clientId: input.clientId ?? "anonymous",
+    memories: input.memories ?? [],
     emit: input.emit,
   };
 
@@ -170,6 +175,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         }
       }
       if (result.draft) draft = result.draft;
+      if (result.videos) {
+        videos.push(...result.videos);
+        for (const v of result.videos) input.emit({ type: "video", video: v });
+      }
+      if (result.memory) input.emit({ type: "memory", change: result.memory });
       if (result.todos) {
         todos = result.todos;
         input.emit({ type: "todos", todos: result.todos });
@@ -182,6 +192,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ...(numbered.length ? { sources: numbered } : {}),
         ...(result.files?.length ? { files: result.files.map((f) => ({ name: f.name, size: f.size })) } : {}),
         ...(result.images?.length ? { images: result.images.map((i) => ({ image_id: i.id })) } : {}),
+        ...(result.videos?.length ? { videos: result.videos.map((v) => ({ video_id: v.id })) } : {}),
       });
     } catch (err) {
       if (input.signal?.aborted) throw err;
@@ -223,6 +234,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(images.length ? { images } : {}),
     ...(draft ? { draft } : {}),
     ...(todos ? { todos } : {}),
+    ...(videos.length ? { videos } : {}),
   };
   return { reply, steps, usage };
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { THINKING_LEVELS, type ThinkingLevel } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
+import type { MemoryItem } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { Icon } from "./icons";
 
@@ -24,6 +25,10 @@ interface SettingsViewProps {
   onSetLang: (lang: UILang) => void;
   theme: "light" | "dark";
   onSetTheme: (theme: "light" | "dark") => void;
+  memoryOn: boolean;
+  onToggleMemory: () => void;
+  memories: MemoryItem[];
+  onDeleteMemory: (id: string) => void;
 }
 
 const THINKING_LABEL_KEY: Record<ThinkingLevel, "thinkingMinimal" | "thinkingLow" | "thinkingMedium" | "thinkingHigh"> = {
@@ -60,6 +65,10 @@ export function SettingsView({
   onSetLang,
   theme,
   onSetTheme,
+  memoryOn,
+  onToggleMemory,
+  memories,
+  onDeleteMemory,
 }: SettingsViewProps) {
   const [keyInput, setKeyInput] = useState(aiKey);
   const [showKey, setShowKey] = useState(false);
@@ -392,6 +401,54 @@ export function SettingsView({
           <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{t(lang, "keyNote")}</span>
         </p>
+      </section>
+
+      <section
+        aria-label={t(lang, "memorySection")}
+        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-base font-bold">
+              <Icon name="brain" className="h-4 w-4" />
+              {t(lang, "memorySection")}
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "memoryNote")}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={memoryOn}
+            aria-label={t(lang, "memorySection")}
+            onClick={onToggleMemory}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition ${memoryOn ? "bg-black dark:bg-white" : "bg-neutral-300 dark:bg-neutral-700"}`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all dark:bg-black ${memoryOn ? "start-[22px]" : "start-0.5"}`}
+            />
+          </button>
+        </div>
+        {memories.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">{t(lang, "memoryEmpty")}</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-black/10 rounded-xl border border-black/10 dark:divide-white/10 dark:border-white/10">
+            {memories.map((m) => (
+              <li key={m.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                <span className="min-w-0 text-sm leading-relaxed" dir="auto">
+                  {m.text}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteMemory(m.id)}
+                  aria-label={t(lang, "memoryDelete")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+                >
+                  <Icon name="trash" className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section

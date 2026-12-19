@@ -21,7 +21,14 @@ import {
   t,
   type UILang,
 } from "@/lib/i18n";
-import type { AgentErrorCode, AgentEvent, AgentReply, MessageContentPart, ToolStep } from "@/lib/agent/types";
+import type {
+  AgentErrorCode,
+  AgentEvent,
+  AgentReply,
+  MemoryItem,
+  MessageContentPart,
+  ToolStep,
+} from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { clearBlobs, deleteBlobs, getBlobs, putBlobs } from "@/lib/client/blobStore";
 
@@ -31,6 +38,8 @@ const AI_MODEL_STORAGE = "zamil-ai-model";
 const AI_THINKING_STORAGE = "zamil-ai-thinking";
 const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
 const THEME_STORAGE = "zamil-theme";
+const MEMORY_STORAGE = "zamil-memories";
+const MEMORY_ON_STORAGE = "zamil-memory-on";
 const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
 const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
@@ -223,9 +232,45 @@ function imageIdsOf(chats: ChatConversation[]): string[] {
   return chats.flatMap((c) =>
     c.messages.flatMap((m) => [
       ...(m.images ?? []).map((i) => i.id),
+      ...(m.videos ?? []).map((v) => `video:${v.id}`),
       ...(m.attachments ?? []).map((a) => (a.mime.startsWith("image/") ? a.id : `text:${a.id}`)),
     ]),
   );
+}
+
+function readMemories(): MemoryItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MEMORY_STORAGE) ?? "[]") as MemoryItem[];
+    return Array.isArray(parsed) ? parsed.filter((m) => m && typeof m.id === "string" && typeof m.text === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Memory is ON unless the user turned it off. */
+function readMemoryOn(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(MEMORY_ON_STORAGE) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Download a finished video through our proxy and return an object URL. */
+async function downloadVideo(id: string, apiKey: string): Promise<Blob | null> {
+  try {
+    const res = await fetch("/api/media/video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...(apiKey ? { apiKey } : {}) }),
+    });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
 }
 
 /** Max characters of one document sent to the model. */
@@ -244,6 +289,8 @@ export default function ZamilApp() {
   const [ai, setAi] = useState<{ key: string; model: string }>(() => readAiSettings());
   const [thinking, setThinking] = useState<ThinkingLevel>(() => readThinking());
   const [webSearch, setWebSearch] = useState<boolean>(() => readWebSearch());
+  const [memories, setMemories] = useState<MemoryItem[]>(() => readMemories());
+  const [memoryOn, setMemoryOn] = useState<boolean>(() => readMemoryOn());
   const abortRef = useRef<AbortController | null>(null);
   const demoStopRef = useRef<(() => void) | null>(null);
 
@@ -267,6 +314,15 @@ export default function ZamilApp() {
       // Storage unavailable — the setting still applies in memory.
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MEMORY_STORAGE, JSON.stringify(memories));
+      localStorage.setItem(MEMORY_ON_STORAGE, memoryOn ? "1" : "0");
+    } catch {
+      // Storage unavailable — memory still works for this session.
+    }
+  }, [memories, memoryOn]);
 
   // Persist chats (client only). Produced files stay in memory only (their
   // downloads are gone after a reload, by design). Image data lives in
@@ -295,14 +351,16 @@ export default function ZamilApp() {
       const stripped = chats.map((c) => ({
         ...c,
         messages: c.messages.map((m) => {
-          const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, ...rest } = m;
+          const { files: _f, streaming: _s, activeTool: _t, pendingImages: _p, pendingVideos: _pv, ...rest } = m;
           void _f;
           void _s;
           void _t;
           void _p;
+          void _pv;
           return {
             ...rest,
             ...(rest.images ? { images: rest.images.map((i) => ({ ...i, url: "" })) } : {}),
+            ...(rest.videos ? { videos: rest.videos.map(({ url: _u, ...v }) => (void _u, v)) } : {}),
             ...(rest.attachments
               ? {
                   attachments: rest.attachments.map(({ dataUrl: _d, text: _x, ...att }) => {
@@ -334,15 +392,31 @@ export default function ZamilApp() {
           ...c,
           messages: c.messages.map((m) => ({
             ...m,
-            ...(m.images ? { images: m.images.map((i) => (i.url ? i : { ...i, url: found.get(i.id) ?? "" })) } : {}),
+            ...(m.images
+              ? {
+                  images: m.images.map((i) => {
+                    const v = found.get(i.id);
+                    return i.url || typeof v !== "string" ? i : { ...i, url: v };
+                  }),
+                }
+              : {}),
+            ...(m.videos
+              ? {
+                  videos: m.videos.map((v) => {
+                    const blob = found.get(`video:${v.id}`);
+                    return v.url || !(blob instanceof Blob) ? v : { ...v, url: URL.createObjectURL(blob) };
+                  }),
+                }
+              : {}),
             ...(m.attachments
               ? {
                   attachments: m.attachments.map((a) => {
                     if (a.mime.startsWith("image/")) {
-                      return a.dataUrl || !found.has(a.id) ? a : { ...a, dataUrl: found.get(a.id) };
+                      const v = found.get(a.id);
+                      return a.dataUrl || typeof v !== "string" ? a : { ...a, dataUrl: v };
                     }
                     const text = found.get(`text:${a.id}`);
-                    return a.text || !text ? a : { ...a, text };
+                    return a.text || typeof text !== "string" ? a : { ...a, text };
                   }),
                 }
               : {}),
@@ -486,6 +560,7 @@ export default function ZamilApp() {
     body: ReadableStream<Uint8Array>,
     chatId: string,
     agentId: string,
+    apiKeyForTurn: string,
   ): Promise<void> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
@@ -503,6 +578,32 @@ export default function ZamilApp() {
           const running = steps.filter((s) => s.status === "running");
           return { steps, activeTool: running.length > 0 ? running[running.length - 1].name : undefined };
         });
+      } else if (event.type === "video_pending") {
+        updateAgentMessage(chatId, agentId, (m) => ({
+          pendingVideos: [
+            ...(m.pendingVideos ?? []).filter((p) => p.id !== event.id),
+            { id: event.id, width: event.width, height: event.height, progress: event.progress },
+          ],
+        }));
+      } else if (event.type === "video") {
+        const video = event.video;
+        void downloadVideo(video.id, apiKeyForTurn).then((blob) => {
+          if (blob) void putBlobs([{ id: `video:${video.id}`, url: blob }]);
+          updateAgentMessage(chatId, agentId, (m) => ({
+            videos: [
+              ...(m.videos ?? []).filter((v) => v.id !== video.id),
+              { ...video, ...(blob ? { url: URL.createObjectURL(blob) } : {}) },
+            ],
+            pendingVideos: (m.pendingVideos ?? []).filter((p) => p.id !== video.id),
+          }));
+        });
+      } else if (event.type === "memory") {
+        const change = event.change;
+        setMemories((prev) =>
+          change.action === "saved"
+            ? [...prev.filter((x) => x.id !== change.item.id), change.item]
+            : prev.filter((x) => x.id !== change.id),
+        );
       } else if (event.type === "todos") {
         updateAgentMessage(chatId, agentId, { todos: event.todos });
       } else if (event.type === "image_pending") {
@@ -516,7 +617,11 @@ export default function ZamilApp() {
         }));
       } else if (event.type === "done") {
         setMode("live");
-        updateAgentMessage(chatId, agentId, replyPatch(event.reply));
+        updateAgentMessage(chatId, agentId, (m) => {
+          const patch = replyPatch(event.reply);
+          // Videos arrive by their own event and download separately: keep those.
+          return { ...patch, videos: m.videos ?? patch.videos };
+        });
         done = true;
       } else if (event.type === "error") {
         throw Object.assign(new Error(event.message), { code: event.code });
@@ -595,6 +700,7 @@ export default function ZamilApp() {
       updateAgentMessage(chatId, agentId, (m) => ({
         text: m.text && m.text.trim() !== "" ? `${m.text}\n\n⚠️ ${t(lang, errorKey(code))}` : t(lang, errorKey(code)),
         error: true,
+        pendingVideos: undefined,
       }));
     try {
       const res = await fetch("/api/ai/chat", {
@@ -607,13 +713,15 @@ export default function ZamilApp() {
           ...(model ? { model } : {}),
           thinking,
           webSearch,
+          memory: memoryOn,
+          ...(memoryOn ? { memories } : {}),
           stream: true,
         }),
         signal: controller.signal,
       });
       const contentType = res.headers.get("content-type") ?? "";
       if (res.ok && contentType.includes("text/event-stream") && res.body) {
-        await consumeStream(res.body, chatId, agentId);
+        await consumeStream(res.body, chatId, agentId, apiKey ?? "");
       } else if (res.ok) {
         // Demo mode (no key yet) answers with plain JSON.
         const data = (await res.json()) as { mode?: string; reply?: ApiReply };
@@ -847,6 +955,10 @@ export default function ZamilApp() {
               onSetLang={setLangAndClose}
               theme={theme}
               onSetTheme={setTheme}
+              memoryOn={memoryOn}
+              onToggleMemory={() => setMemoryOn((v) => !v)}
+              memories={memories}
+              onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
             />
           </div>
         )}

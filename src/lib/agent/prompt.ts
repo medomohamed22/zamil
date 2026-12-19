@@ -4,7 +4,7 @@
  */
 
 import type { Skill } from "@/lib/skills/loader";
-import type { Tool } from "./types";
+import type { MemoryItem, Tool } from "./types";
 
 const BASE = `You are Zamil (زميل), the user's personal AI assistant and teammate.
 
@@ -24,6 +24,9 @@ You are Zamil. Never claim to be another assistant, model or company. If asked w
 # Format
 Answer in Markdown: a short direct answer first, then headings, bullet points, numbered steps or tables when they help. Use fenced code blocks for code. Be concise: no filler, no repeating the question.
 
+# Video
+You can make short video clips with generate_video when the user asks for a video, clip or animation.
+
 # Images
 You can create images (generate_image) and edit images (edit_image), including photos the user attaches. When the user asks for a picture, drawing, logo, poster or design, call the tool — never say you cannot make images. Images appear in the chat automatically; reply with one short line, not a link. Previous images you made are listed in the chat as [image id: img_...].
 
@@ -31,7 +34,12 @@ You can create images (generate_image) and edit images (edit_image), including p
 Images the user attaches are visible to you — describe and use what you see. For other attached files you only see the name and size unless their text is included.`;
 
 /** Build the system prompt with the tool guide and today's date. */
-export function buildSystemPrompt(tools: Tool[], skills: Skill[] = [], now: Date = new Date()): string {
+export function buildSystemPrompt(
+  tools: Tool[],
+  skills: Skill[] = [],
+  now: Date = new Date(),
+  memories: MemoryItem[] = [],
+): string {
   const toolLines = tools.map((t) => `- ${t.name}`).join("\n");
   const toolSection = tools.length
     ? `\n\n# Tools available now\n${toolLines}\nWhen you cite web results, use the [n] numbers the search tool gives you.`
@@ -43,6 +51,13 @@ export function buildSystemPrompt(tools: Tool[], skills: Skill[] = [], now: Date
           .map((s) => `- ${s.name}: ${s.description}`)
           .join("\n")}`
       : "";
+  const memoryOn = tools.some((t) => t.name === "memory_save");
+  const memorySection = memoryOn
+    ? `\n\n# Memory\nWhat you remember about the user from earlier chats (use it naturally; do not list it unless asked):\n${
+        memories.length ? memories.map((m) => `- [${m.id}] ${m.text}`).join("\n") : "(nothing yet)"
+      }`
+    : "";
   const date = now.toISOString().slice(0, 10);
-  return `${BASE}${toolSection}${skillSection}\n\nToday's date: ${date}.`;
+  // Memories change rarely; the date changes daily — both go last for prompt caching.
+  return `${BASE}${toolSection}${skillSection}${memorySection}\n\nToday's date: ${date}.`;
 }

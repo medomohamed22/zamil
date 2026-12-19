@@ -1,4 +1,4 @@
-import type { ProducedFile, ProducedImage, TodoItem, ToolStep } from "@/lib/agent/types";
+import type { ProducedFile, ProducedImage, ProducedVideo, TodoItem, ToolStep } from "@/lib/agent/types";
 
 /**
  * Zamil — one AI teammate. There are no separate bots anymore: a single
@@ -57,6 +57,10 @@ export interface ChatMessage {
   images?: ProducedImage[];
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
+  /** Videos made for this reply (url is a browser object URL once downloaded). */
+  videos?: ProducedVideo[];
+  /** Videos being made right now (placeholders, transient). */
+  pendingVideos?: { id: string; width: number; height: number; progress: number }[];
   /** Images being made right now (placeholders, transient). */
   pendingImages?: { id: string; width: number; height: number }[];
   /** Set when the turn failed, so the UI can offer a retry. */

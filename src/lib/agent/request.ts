@@ -2,7 +2,7 @@
  * Validate and normalize the chat request body (untrusted client input).
  */
 
-import type { ChatTurn, MessageContent, MessageContentPart } from "./types";
+import type { ChatTurn, MemoryItem, MessageContent, MessageContentPart } from "./types";
 
 /** ~6 MB of image bytes per photo (base64 is 4/3 of the bytes). */
 export const MAX_IMAGE_DATA_URL_CHARS = 8_000_000;
@@ -110,4 +110,20 @@ export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): Chat
     }
     return { role: "user", content: parts };
   });
+}
+
+const MEMORY_ID = /^m_[a-z0-9]{4,20}$/;
+
+/** The user's saved memories, sent by the client (untrusted, size-capped). */
+export function parseMemories(raw: unknown): MemoryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MemoryItem[] = [];
+  for (const m of raw.slice(0, 50)) {
+    if (typeof m !== "object" || m === null) continue;
+    const { id, text } = m as { id?: unknown; text?: unknown };
+    if (typeof id === "string" && MEMORY_ID.test(id) && typeof text === "string" && text.trim()) {
+      out.push({ id, text: text.replace(/\s+/g, " ").trim().slice(0, 300) });
+    }
+  }
+  return out;
 }

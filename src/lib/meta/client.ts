@@ -386,3 +386,52 @@ export async function editImages(
   );
   return imagesFrom((await res.json()) as ImagesResponse);
 }
+
+/* ------------------------------ Videos ----------------------------- */
+
+export interface VideoJob {
+  id: string;
+  status: "queued" | "in_progress" | "completed" | "failed" | string;
+  progress?: number;
+  size?: string;
+  seconds?: string;
+  error?: { message?: string } | null;
+}
+
+/** POST /videos — starts an async muse-video-2.0 job. */
+export async function createVideo(
+  auth: MetaAuth,
+  req: { model: string; prompt: string; duration: number; ratio: string; referenceImages?: string[]; signal?: AbortSignal },
+): Promise<VideoJob> {
+  const { res } = await metaFetch(
+    auth,
+    "/videos",
+    {
+      body: {
+        model: req.model,
+        prompt: req.prompt,
+        duration: req.duration,
+        ratio: req.ratio,
+        ...(req.referenceImages?.length ? { reference_images: req.referenceImages.map((u) => ({ image_url: u })) } : {}),
+      },
+    },
+    { signal: req.signal, timeoutMs: 60_000, retries: 1 },
+  );
+  return (await res.json()) as VideoJob;
+}
+
+export async function getVideo(auth: MetaAuth, id: string, signal?: AbortSignal): Promise<VideoJob> {
+  const { res } = await metaFetch(auth, `/videos/${encodeURIComponent(id)}`, { method: "GET" }, { signal, timeoutMs: 30_000, retries: 2 });
+  return (await res.json()) as VideoJob;
+}
+
+/** GET /videos/{id}/content — the MP4 as a stream (not buffered). */
+export async function videoContent(auth: MetaAuth, id: string, signal?: AbortSignal): Promise<Response> {
+  const { res } = await metaFetch(
+    auth,
+    `/videos/${encodeURIComponent(id)}/content`,
+    { method: "GET" },
+    { signal, timeoutMs: 60_000, retries: 1 },
+  );
+  return res;
+}

@@ -4,7 +4,14 @@ import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
-import { contentText, labelUploads, nonEmptyString, normalizeTurns, parseImageRefs } from "@/lib/agent/request";
+import {
+  contentText,
+  labelUploads,
+  nonEmptyString,
+  normalizeTurns,
+  parseImageRefs,
+  parseMemories,
+} from "@/lib/agent/request";
 import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
@@ -103,7 +110,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const tools = buildTools({ webSearch });
+  const memoryOn = body.memory === true;
+  const memories = memoryOn ? parseMemories(body.memories) : [];
+  const tools = buildTools({ webSearch, memory: memoryOn });
   const imageRefs = parseImageRefs(body.imageRefs);
   const turns = fitToBudget(labelUploads(allTurns, imageRefs), { budget: HISTORY_BUDGET });
   const started = Date.now();
@@ -113,7 +122,7 @@ export async function POST(req: NextRequest) {
       auth: { apiKey, baseURL: baseUrlFromEnv() },
       model,
       thinking,
-      systemPrompt: buildSystemPrompt(tools, loadSkills()),
+      systemPrompt: buildSystemPrompt(tools, loadSkills(), new Date(), memories),
       turns,
       tools,
       emit,
@@ -121,6 +130,7 @@ export async function POST(req: NextRequest) {
       imageRefs,
       serverKey: !userKey,
       clientId,
+      memories,
     });
     // Metadata only — never the key or the user's content.
     console.info(
@@ -132,6 +142,7 @@ export async function POST(req: NextRequest) {
         usage: result.usage,
         files: result.reply.files?.length ?? 0,
         images: result.reply.images?.length ?? 0,
+        videos: result.reply.videos?.length ?? 0,
       }),
     );
     const reply = result.reply;

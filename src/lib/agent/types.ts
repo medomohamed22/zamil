@@ -32,6 +32,25 @@ export interface ProducedImage {
   prompt: string;
 }
 
+/** A video made by a tool. Bytes are fetched by the client from /api/media/video. */
+export interface ProducedVideo {
+  /** Meta's video id (video_…). */
+  id: string;
+  width: number;
+  height: number;
+  seconds: number;
+  prompt: string;
+  /** Object URL in the browser once downloaded (client only). */
+  url?: string;
+}
+
+export interface MemoryItem {
+  id: string;
+  text: string;
+}
+
+export type MemoryChange = { action: "saved"; item: MemoryItem } | { action: "forgot"; id: string };
+
 export interface TodoItem {
   content: string;
   status: "pending" | "in_progress" | "completed";
@@ -52,6 +71,8 @@ export interface ToolResult {
   sources?: Source[];
   draft?: EmailDraft;
   todos?: TodoItem[];
+  videos?: ProducedVideo[];
+  memory?: MemoryChange;
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -73,6 +94,7 @@ export interface AgentReply {
   files?: ProducedFile[];
   images?: ProducedImage[];
   todos?: TodoItem[];
+  videos?: ProducedVideo[];
 }
 
 /** One tool call as the UI shows it (Claude-style step list). */
@@ -93,6 +115,9 @@ export type AgentEvent =
   | { type: "image_pending"; id: string; width: number; height: number }
   | { type: "image"; image: ProducedImage }
   | { type: "todos"; todos: TodoItem[] }
+  | { type: "video_pending"; id: string; width: number; height: number; progress: number }
+  | { type: "video"; video: ProducedVideo }
+  | { type: "memory"; change: MemoryChange }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
 
@@ -117,6 +142,8 @@ export interface ToolContext {
   serverKey: boolean;
   /** Stable per-client id for rate limits (IP for now). */
   clientId: string;
+  /** What the agent remembers about the user (sent by the client). */
+  memories: MemoryItem[];
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
 }

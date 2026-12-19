@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ProducedImage } from "@/lib/agent/types";
+import type { ProducedImage, ProducedVideo } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -133,6 +133,78 @@ export function ImageGallery({
         ),
       )}
       {open && <Lightbox img={open} lang={lang} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** Generated videos under a reply, with a progress placeholder while they render. */
+export function VideoGallery({
+  videos,
+  pending,
+  lang,
+}: {
+  videos: ProducedVideo[];
+  pending: { id: string; width: number; height: number; progress: number }[];
+  lang: UILang;
+}) {
+  const waiting = pending.filter((p) => !videos.some((v) => v.id === p.id && v.url));
+  return (
+    <div className="mt-2.5 space-y-2">
+      {waiting.map((p) => (
+        <div
+          key={p.id}
+          role="status"
+          aria-label={t(lang, "creatingVideo")}
+          style={{ aspectRatio: `${p.width} / ${p.height}` }}
+          className="relative w-full max-w-sm overflow-hidden rounded-xl bg-neutral-200 dark:bg-neutral-800"
+        >
+          <div className="animate-zamil-shimmer absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent dark:via-white/10" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-neutral-500 dark:text-neutral-400">
+            <Icon name="video" className="h-7 w-7" />
+            <span className="text-xs font-medium" dir="auto">
+              {t(lang, "creatingVideo")} {p.progress > 0 ? `${p.progress}%` : ""}
+            </span>
+          </div>
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/10 dark:bg-white/10">
+            <div className="h-full bg-black transition-all dark:bg-white" style={{ width: `${Math.max(4, p.progress)}%` }} />
+          </div>
+        </div>
+      ))}
+      {videos
+        .filter((v) => !waiting.some((p) => p.id === v.id))
+        .map((v) =>
+          v.url ? (
+            <figure key={v.id} className="w-full max-w-sm">
+              <video
+                src={v.url}
+                controls
+                playsInline
+                preload="metadata"
+                style={{ aspectRatio: `${v.width} / ${v.height}` }}
+                className="animate-zamil-rise w-full rounded-xl border border-black/10 bg-black dark:border-white/10"
+              >
+                <track kind="captions" />
+              </video>
+              <figcaption className="mt-1 flex items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+                <span className="truncate" dir="auto">
+                  {v.prompt}
+                </span>
+                <a href={v.url} download={`zamil-${v.id}.mp4`} className="flex shrink-0 items-center gap-1 font-semibold hover:text-black dark:hover:text-white">
+                  <Icon name="download" className="h-3.5 w-3.5" />
+                  {t(lang, "download")}
+                </a>
+              </figcaption>
+            </figure>
+          ) : (
+            <div
+              key={v.id}
+              style={{ aspectRatio: `${v.width} / ${v.height}` }}
+              className="flex w-full max-w-sm items-center justify-center rounded-xl border border-dashed border-black/20 text-xs text-neutral-500 dark:border-white/20"
+            >
+              {t(lang, "videoUnavailable")}
+            </div>
+          ),
+        )}
     </div>
   );
 }

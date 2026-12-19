@@ -9,7 +9,8 @@ import type {
 import { greeting, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 import { TodoList, ToolSteps } from "./ToolSteps";
-import { ImageGallery } from "./ImageGallery";
+import { ImageGallery, VideoGallery } from "./ImageGallery";
+import { useSpeech } from "./useSpeech";
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -707,6 +708,12 @@ export function ChatPanel({
   onFeedback,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
+  // Voice input appends to whatever was typed before the mic was opened.
+  const typedBeforeVoice = useRef("");
+  const speech = useSpeech(lang, (spoken) => {
+    const base = typedBeforeVoice.current;
+    setInput(base ? `${base} ${spoken}` : spoken);
+  });
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -804,6 +811,7 @@ export function ChatPanel({
   const stillReading = attachments.some((a) => a.extract === "reading");
 
   function submit() {
+    if (speech.listening) speech.stop();
     const text = input.trim();
     if ((!text && attachments.length === 0) || sending || stillReading) return;
     const atts = attachments;
@@ -966,7 +974,7 @@ export function ChatPanel({
                     {/* While the streaming reply has no text yet, the bubble
                      shows the pending state: the file-creation animation
                      for file requests, the typing dots otherwise. */}
-                    {msg.streaming && !msg.text && !(msg.pendingImages && msg.pendingImages.length > 0) && (
+                    {msg.streaming && !msg.text && !msg.pendingImages?.length && !msg.pendingVideos?.length && (
                       <div className="mt-1.5">
                         {creatingFileKind !== null ? (
                           <FileCreatingContents fileKind={creatingFileKind} lang={lang} />
@@ -995,6 +1003,9 @@ export function ChatPanel({
                     )}
                     {((msg.images && msg.images.length > 0) || (msg.pendingImages && msg.pendingImages.length > 0)) && (
                       <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} />
+                    )}
+                    {((msg.videos && msg.videos.length > 0) || (msg.pendingVideos && msg.pendingVideos.length > 0)) && (
+                      <VideoGallery videos={msg.videos ?? []} pending={msg.pendingVideos ?? []} lang={lang} />
                     )}
                     {msg.files && msg.files.length > 0 && (
                       <FileAttachments files={msg.files} lang={lang} />
@@ -1149,6 +1160,28 @@ export function ChatPanel({
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-black text-white transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
               >
                 <Icon name="stop" className="h-5 w-5" />
+              </button>
+            ) : speech.supported && (speech.listening || (input.trim() === "" && attachments.length === 0)) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (speech.listening) {
+                    speech.stop();
+                  } else {
+                    typedBeforeVoice.current = input.trim();
+                    speech.start();
+                  }
+                }}
+                aria-label={speech.listening ? t(lang, "voiceStop") : t(lang, "voiceInput")}
+                title={speech.listening ? t(lang, "listening") : t(lang, "voiceInput")}
+                aria-pressed={speech.listening}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition ${
+                  speech.listening
+                    ? "animate-pulse bg-red-600 text-white"
+                    : "border border-black/15 bg-white text-black hover:bg-neutral-100 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-neutral-900"
+                }`}
+              >
+                <Icon name={speech.listening ? "stop" : "mic"} className="h-5 w-5" />
               </button>
             ) : (
               <button

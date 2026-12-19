@@ -44,15 +44,17 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
   );
 }
 
-export async function putBlobs(entries: { id: string; url: string }[]): Promise<void> {
+export type BlobValue = string | Blob;
+
+export async function putBlobs(entries: { id: string; url: BlobValue }[]): Promise<void> {
   if (entries.length === 0) return;
   await tx("readwrite", (store) => {
     for (const e of entries) store.put(e.url, e.id);
   }).catch(() => {});
 }
 
-export async function getBlobs(ids: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+export async function getBlobs(ids: string[]): Promise<Map<string, BlobValue>> {
+  const out = new Map<string, BlobValue>();
   if (ids.length === 0) return out;
   const db = await open().catch(() => null);
   if (!db) return out;
@@ -62,7 +64,7 @@ export async function getBlobs(ids: string[]): Promise<Map<string, string>> {
     for (const id of ids) {
       const r = store.get(id);
       r.onsuccess = () => {
-        if (typeof r.result === "string") out.set(id, r.result);
+        if (typeof r.result === "string" || r.result instanceof Blob) out.set(id, r.result);
       };
     }
     t.oncomplete = () => resolve();

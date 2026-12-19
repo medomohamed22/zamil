@@ -309,3 +309,23 @@ export function piAuthHeader(): Record<string, string> {
   const token = sessionToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+
+/**
+ * Open a sign-in page (e.g. Google, for connecting an app) outside Pi
+ * Browser: Google refuses sign-in inside embedded browsers. Elsewhere, a new tab.
+ */
+export async function openExternal(url: string): Promise<void> {
+  if (inPiBrowser()) {
+    try {
+      const pi = await loadPiSdk();
+      if (pi.openUrlInSystemBrowser) {
+        await pi.openUrlInSystemBrowser(url);
+        return;
+      }
+    } catch {
+      // Fall back to a normal link.
+    }
+  }
+  const w = window.open(url, "_blank", "noopener");
+  if (!w) window.location.href = url;
+}

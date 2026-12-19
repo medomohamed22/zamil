@@ -155,7 +155,7 @@ export interface PiUser {
 
 export type Tier = "free" | "weekly" | "plus" | "pro";
 export type Item = "weekly" | "plus" | "pro" | "images";
-export type LimitKind = "message" | "image" | "code" | "smart";
+export type LimitKind = "message" | "image" | "code" | "smart" | "app";
 
 const num = (v: string | undefined, d: number) => {
   const n = Number(v);
@@ -167,10 +167,10 @@ export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const e = process.env;
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
-    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 1), code: t("FREE", "CODE", 2), smart: t("FREE", "SMART", 0) },
-    weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2) },
-    plus: { message: t("PLUS", "MESSAGE", 50), image: t("PLUS", "IMAGE", 5), code: t("PLUS", "CODE", 10), smart: t("PLUS", "SMART", 3) },
-    pro: { message: t("PRO", "MESSAGE", 120), image: t("PRO", "IMAGE", 10), code: t("PRO", "CODE", 30), smart: t("PRO", "SMART", 5) },
+    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 1), code: t("FREE", "CODE", 2), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 5) },
+    weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2), app: t("WEEKLY", "APP", 20) },
+    plus: { message: t("PLUS", "MESSAGE", 50), image: t("PLUS", "IMAGE", 5), code: t("PLUS", "CODE", 10), smart: t("PLUS", "SMART", 3), app: t("PLUS", "APP", 30) },
+    pro: { message: t("PRO", "MESSAGE", 120), image: t("PRO", "IMAGE", 10), code: t("PRO", "CODE", 30), smart: t("PRO", "SMART", 5), app: t("PRO", "APP", 60) },
   };
 }
 
@@ -381,6 +381,7 @@ export function piQuotaToolError(kind: LimitKind | "video", tier: Tier, limit?: 
       ? "This month's video is already used (Zamil Pro includes one 8-second video per 30-day pass). Tell the user it renews with their next Pro pass."
       : "Video generation is only in Zamil Pro (one 8-second video per 30-day pass). Tell the user they can get Pro from Settings → Plans.";
   }
-  const what = kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : "messages";
+  const what =
+    kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : kind === "app" ? "connected-app actions" : "messages";
   return `Daily limit for ${what} reached on the ${tier} plan (${limit ?? 0}/day). It resets tomorrow. Tell the user plainly; a bigger pass is in Settings → Plans.`;
 }

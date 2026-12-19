@@ -26,6 +26,7 @@ import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
+import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
 import { notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, sessionFromHeaders, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
@@ -164,6 +165,29 @@ export async function POST(req: NextRequest) {
   const memories = memoryOn ? parseMemories(body.memories) : [];
   const tools = buildTools({ webSearch, memory: memoryOn });
   const toolGroups = buildToolGroups();
+  // Connected apps (Composio): only when the message is about the user's apps,
+  // so other messages don't wait on Composio.
+  let appsReady = false;
+  if (connectorsEnabled() && APP_WORDS.test(lastText)) {
+    try {
+      const host = req.headers.get("host") ?? "zamil-two.vercel.app";
+      const appSession = await userSession(session.uid, `https://${host}/connected`);
+      const tools = await appTools(appSession, async () => {
+        const q = await piQuota(session.uid, "app", 1, req.signal);
+        if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
+      });
+      if (tools.length) {
+        toolGroups.push({
+          name: "apps",
+          description: "the user's connected apps: Gmail, Google Calendar, Drive, Sheets, Docs, Notion, GitHub, Slack (read, search, create)",
+          tools,
+        });
+        appsReady = true;
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ event: "apps_unavailable", message: err instanceof Error ? err.message : String(err) }));
+    }
+  }
   const imageRefs = parseImageRefs(body.imageRefs);
   const toolHint = parseToolHint(body.toolHint);
   const project = parseProject(body.project);
@@ -212,6 +236,7 @@ export async function POST(req: NextRequest) {
         ...new Set([
           ...routeGroups(lastText, imageRefs.size > 0),
           ...hintGroups(toolHint),
+          ...(appsReady ? ["apps"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),

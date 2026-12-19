@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { APP_WORDS, composioUserId, CONNECTOR_TOOLKITS, connectorsEnabled } from "@/lib/server/connectors";
+import { tierLimits } from "@/lib/server/pi";
+
+describe("connected apps", () => {
+  it("preloads the apps tools only for app-related messages", () => {
+    expect(APP_WORDS.test("لخصلي آخر الإيميلات في الجيميل")).toBe(true);
+    expect(APP_WORDS.test("ايه مواعيدي بكرة في الكالندر؟")).toBe(true);
+    expect(APP_WORDS.test("Summarise my unread emails")).toBe(true);
+    expect(APP_WORDS.test("اكتبلي قصيدة عن البحر")).toBe(false);
+  });
+
+  it("uses a stable per-user id and a fixed app list", () => {
+    expect(composioUserId("abc")).toBe("pi_abc");
+    expect(CONNECTOR_TOOLKITS).toContain("gmail");
+  });
+
+  it("has a daily app allowance for every plan", () => {
+    const l = tierLimits();
+    expect(l.free.app).toBeGreaterThan(0);
+    expect(l.pro.app).toBeGreaterThan(l.free.app);
+  });
+
+  it("is off without a Composio key", () => {
+    const prev = process.env.COMPOSIO_API_KEY;
+    delete process.env.COMPOSIO_API_KEY;
+    expect(connectorsEnabled()).toBe(false);
+    if (prev !== undefined) process.env.COMPOSIO_API_KEY = prev;
+  });
+});

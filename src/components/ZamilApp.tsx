@@ -1,5 +1,6 @@
 "use client";
 
+import { ConnectorsCard } from "@/components/ConnectorsCard";
 import { applyMemoryOps, fetchMemoryOps, memoriesFor } from "@/lib/client/memory";
 import Link from "next/link";
 import { isAdminUsername } from "@/lib/admin";
@@ -1222,6 +1223,7 @@ export default function ZamilApp() {
                         </Link>
                       )}
                       <PlansCard lang={lang} authHeader={authHeader} />
+                      <ConnectorsCard lang={lang} />
                     </>
                   ) : null
                 }

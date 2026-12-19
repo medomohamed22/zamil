@@ -8,7 +8,7 @@ import type {
 } from "@/lib/agents";
 import { greeting, t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
-import { ToolSteps } from "./ToolSteps";
+import { TodoList, ToolSteps } from "./ToolSteps";
 import { ImageGallery } from "./ImageGallery";
 
 function uid(): string {
@@ -674,6 +674,8 @@ function downscaleImage(file: File): Promise<string> {
 
 const MAX_ATTACHMENTS = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Documents are read on the server; Vercel caps uploads at 4.5 MB. */
+const MAX_DOC_BYTES = 4 * 1024 * 1024;
 
 interface ChatPanelProps {
   lang: UILang;
@@ -749,10 +751,31 @@ export function ChatPanel({
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
   }
 
+  /** Read a document's text on the server (PDF, Word, Excel, CSV, TXT…). */
+  async function readDocument(att: Attachment, file: File) {
+    const patch = (p: Partial<Attachment>) =>
+      setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
+    if (file.size > MAX_DOC_BYTES) {
+      patch({ extract: "failed", extractError: t(lang, "fileTooLarge") });
+      return;
+    }
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/files/extract", { method: "POST", body: form });
+      const data = (await res.json()) as { text?: string; info?: string | null; message?: string };
+      if (res.ok && data.text) patch({ extract: "ready", text: data.text, textInfo: data.info ?? undefined });
+      else patch({ extract: "failed", extractError: data.message ?? t(lang, "fileUnreadable") });
+    } catch {
+      patch({ extract: "failed", extractError: t(lang, "fileUnreadable") });
+    }
+  }
+
   async function handleFiles(list: FileList | null) {
     if (!list) return;
     const picked = [...list].slice(0, Math.max(0, MAX_ATTACHMENTS - attachments.length));
     const next: Attachment[] = [];
+    const docs: [Attachment, File][] = [];
     for (const f of picked) {
       if (f.size > MAX_FILE_BYTES) continue;
       const att: Attachment = {
@@ -763,20 +786,26 @@ export function ChatPanel({
       };
       if (f.type.startsWith("image/")) {
         att.dataUrl = await downscaleImage(f);
+      } else {
+        att.extract = "reading";
+        docs.push([att, f]);
       }
       next.push(att);
     }
     if (next.length > 0) setAttachments((prev) => [...prev, ...next]);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    await Promise.all(docs.map(([a, f]) => readDocument(a, f)));
   }
 
   function removeAttachment(id: string) {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }
 
+  const stillReading = attachments.some((a) => a.extract === "reading");
+
   function submit() {
     const text = input.trim();
-    if ((!text && attachments.length === 0) || sending) return;
+    if ((!text && attachments.length === 0) || sending || stillReading) return;
     const atts = attachments;
     setInput("");
     setAttachments([]);
@@ -923,6 +952,7 @@ export function ChatPanel({
                     {msg.steps && msg.steps.length > 0 && (
                       <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming} />
                     )}
+                    {msg.todos && msg.todos.length > 0 && <TodoList todos={msg.todos} lang={lang} />}
                     {msg.text && (
                       <div className="mt-1">
                         <MarkdownText
@@ -1041,8 +1071,17 @@ export function ChatPanel({
                     <span className="block max-w-[140px] truncate text-xs font-semibold" dir="auto">
                       {a.name}
                     </span>
-                    <span className="block text-[11px] text-neutral-500 dark:text-neutral-400">
-                      {sizeText(a.size)}
+                    <span
+                      className={`block text-[11px] ${a.extract === "failed" ? "text-red-600 dark:text-red-400" : "text-neutral-500 dark:text-neutral-400"}`}
+                      title={a.extractError}
+                    >
+                      {a.extract === "reading"
+                        ? t(lang, "fileReading")
+                        : a.extract === "ready"
+                          ? `${sizeText(a.size)} · ${t(lang, "fileRead")}`
+                          : a.extract === "failed"
+                            ? t(lang, "fileNotRead")
+                            : sizeText(a.size)}
                     </span>
                   </span>
                   <button
@@ -1062,7 +1101,7 @@ export function ChatPanel({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+              accept="image/*,.pdf,.docx,.xlsx,.txt,.csv,.md,.json,.html"
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}
@@ -1115,7 +1154,7 @@ export function ChatPanel({
               <button
                 type="button"
                 onClick={submit}
-                disabled={input.trim() === "" && attachments.length === 0}
+                disabled={(input.trim() === "" && attachments.length === 0) || stillReading}
                 aria-label={t(lang, "sendMessage")}
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-black text-white transition hover:bg-neutral-800 disabled:cursor-default disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
               >

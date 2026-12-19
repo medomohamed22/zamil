@@ -32,6 +32,11 @@ export interface ProducedImage {
   prompt: string;
 }
 
+export interface TodoItem {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
 export interface EmailDraft {
   subject: string;
   body: string;
@@ -46,6 +51,7 @@ export interface ToolResult {
   images?: ProducedImage[];
   sources?: Source[];
   draft?: EmailDraft;
+  todos?: TodoItem[];
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -66,6 +72,7 @@ export interface AgentReply {
   sources?: Source[];
   files?: ProducedFile[];
   images?: ProducedImage[];
+  todos?: TodoItem[];
 }
 
 /** One tool call as the UI shows it (Claude-style step list). */
@@ -85,6 +92,7 @@ export type AgentEvent =
   | { type: "tool"; step: ToolStep }
   | { type: "image_pending"; id: string; width: number; height: number }
   | { type: "image"; image: ProducedImage }
+  | { type: "todos"; todos: TodoItem[] }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
 
@@ -119,6 +127,8 @@ export interface Tool {
   description: string;
   /** JSON Schema of the arguments. */
   parameters: Record<string, unknown>;
+  /** Max characters of the result text sent back to the model (default 8000). */
+  maxResultChars?: number;
   /** One-line preview of the arguments for the step list (no secrets). */
   preview?: (args: Record<string, unknown>) => string | undefined;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;

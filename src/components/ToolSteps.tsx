@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ToolStep } from "@/lib/agent/types";
+import type { TodoItem, ToolStep } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
 
@@ -87,6 +87,45 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
           })}
         </ol>
       )}
+    </div>
+  );
+}
+
+/** The agent's live task plan (todo_write), shown as a checklist. */
+export function TodoList({ todos, lang }: { todos: TodoItem[]; lang: UILang }) {
+  if (todos.length === 0) return null;
+  const done = todos.filter((t) => t.status === "completed").length;
+  return (
+    <div className="mt-2 rounded-xl border border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-black">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+        <Icon name="list" className="h-3.5 w-3.5" />
+        <span dir="auto">
+          {t(lang, "plan")} · {done}/{todos.length}
+        </span>
+      </p>
+      <ol className="mt-1.5 space-y-1">
+        {todos.map((item, i) => (
+          <li key={i} className="flex items-start gap-2 text-sm">
+            {item.status === "completed" ? (
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded bg-black text-white dark:bg-white dark:text-black">
+                <Icon name="check" className="h-3 w-3" />
+              </span>
+            ) : item.status === "in_progress" ? (
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                <StatusIcon status="running" />
+              </span>
+            ) : (
+              <span className="mt-0.5 h-4 w-4 shrink-0 rounded border-2 border-black/25 dark:border-white/30" />
+            )}
+            <span
+              dir="auto"
+              className={item.status === "completed" ? "text-neutral-400 line-through dark:text-neutral-500" : item.status === "in_progress" ? "font-medium" : ""}
+            >
+              {item.content}
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

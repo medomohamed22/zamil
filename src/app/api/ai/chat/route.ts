@@ -10,6 +10,7 @@ import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { resolveChatModel } from "@/lib/meta/models";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { buildTools } from "@/lib/tools";
+import { loadSkills } from "@/lib/skills/loader";
 import { isArabicText } from "@/lib/i18n";
 
 /** Tool loops (search, files, images) can take well over a minute. */
@@ -19,7 +20,7 @@ export const maxDuration = 300;
 const SERVER_KEY_LIMIT = 30;
 const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
-const HISTORY_BUDGET = 24_000;
+const HISTORY_BUDGET = 48_000;
 
 function errorInfo(err: unknown): { code: AgentErrorCode; message: string } {
   if (err instanceof MetaApiError) return { code: err.code, message: err.message };
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest) {
       auth: { apiKey, baseURL: baseUrlFromEnv() },
       model,
       thinking,
-      systemPrompt: buildSystemPrompt(tools),
+      systemPrompt: buildSystemPrompt(tools, loadSkills()),
       turns,
       tools,
       emit,

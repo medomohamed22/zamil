@@ -1,12 +1,12 @@
 /**
- * Browser image store (IndexedDB). Chats live in localStorage, which is too
- * small for images, so image data URLs (generated images and the user's
- * attached photos) are kept here by id and re-attached on load.
- * Temporary until images move to Supabase Storage.
+ * Browser blob store (IndexedDB). Chats live in localStorage, which is too
+ * small for images and documents, so image data URLs (generated images and
+ * attached photos) and the text read from attached files are kept here by
+ * key and re-attached on load. Temporary until Supabase Storage.
  */
 
 const DB_NAME = "zamil";
-const STORE = "images";
+const STORE = "images"; // keeps its original name so existing data stays readable
 const VERSION = 1;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -44,14 +44,14 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
   );
 }
 
-export async function putImages(entries: { id: string; url: string }[]): Promise<void> {
+export async function putBlobs(entries: { id: string; url: string }[]): Promise<void> {
   if (entries.length === 0) return;
   await tx("readwrite", (store) => {
     for (const e of entries) store.put(e.url, e.id);
   }).catch(() => {});
 }
 
-export async function getImages(ids: string[]): Promise<Map<string, string>> {
+export async function getBlobs(ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (ids.length === 0) return out;
   const db = await open().catch(() => null);
@@ -71,13 +71,13 @@ export async function getImages(ids: string[]): Promise<Map<string, string>> {
   return out;
 }
 
-export async function deleteImages(ids: string[]): Promise<void> {
+export async function deleteBlobs(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await tx("readwrite", (store) => {
     for (const id of ids) store.delete(id);
   }).catch(() => {});
 }
 
-export async function clearImages(): Promise<void> {
+export async function clearBlobs(): Promise<void> {
   await tx("readwrite", (store) => store.clear()).catch(() => {});
 }

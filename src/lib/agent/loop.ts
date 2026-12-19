@@ -18,6 +18,7 @@ import type {
   ProducedFile,
   ProducedImage,
   Source,
+  TodoItem,
   Tool,
   ToolContext,
   ToolResult,
@@ -102,6 +103,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const files: ProducedFile[] = [];
   const images: ProducedImage[] = [];
   let draft: EmailDraft | undefined;
+  let todos: TodoItem[] | undefined;
   let text = "";
   const usage = { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
@@ -168,11 +170,15 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         }
       }
       if (result.draft) draft = result.draft;
+      if (result.todos) {
+        todos = result.todos;
+        input.emit({ type: "todos", todos: result.todos });
+      }
       const numbered = numberSources(sources, result.sources);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
       return JSON.stringify({
         ok: true,
-        result: truncateForModel(result.text),
+        result: truncateForModel(result.text, tool.maxResultChars),
         ...(numbered.length ? { sources: numbered } : {}),
         ...(result.files?.length ? { files: result.files.map((f) => ({ name: f.name, size: f.size })) } : {}),
         ...(result.images?.length ? { images: result.images.map((i) => ({ image_id: i.id })) } : {}),
@@ -216,6 +222,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(files.length ? { files } : {}),
     ...(images.length ? { images } : {}),
     ...(draft ? { draft } : {}),
+    ...(todos ? { todos } : {}),
   };
   return { reply, steps, usage };
 }

@@ -1,4 +1,4 @@
-import type { ProducedFile, ProducedImage, ToolStep } from "@/lib/agent/types";
+import type { ProducedFile, ProducedImage, TodoItem, ToolStep } from "@/lib/agent/types";
 
 /**
  * Zamil — one AI teammate. There are no separate bots anymore: a single
@@ -55,6 +55,8 @@ export interface ChatMessage {
   steps?: ToolStep[];
   /** Images generated or edited for this reply (url is "" until loaded from IndexedDB). */
   images?: ProducedImage[];
+  /** The agent's task plan for this reply (todo_write). */
+  todos?: TodoItem[];
   /** Images being made right now (placeholders, transient). */
   pendingImages?: { id: string; width: number; height: number }[];
   /** Set when the turn failed, so the UI can offer a retry. */
@@ -72,6 +74,13 @@ export interface Attachment {
   size: number;
   /** Data URL for images only (in-memory; stripped before persistence). */
   dataUrl?: string;
+  /** Text read from a document (PDF, Word, Excel, CSV…); kept in IndexedDB. */
+  text?: string;
+  /** e.g. "PDF, 12 pages". */
+  textInfo?: string;
+  /** Reading state for documents. */
+  extract?: "reading" | "ready" | "failed";
+  extractError?: string;
 }
 
 export interface ChatConversation {

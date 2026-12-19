@@ -3,6 +3,7 @@
  * between requests so Meta's prompt cache can reuse them; the date goes last.
  */
 
+import type { Skill } from "@/lib/skills/loader";
 import type { Tool } from "./types";
 
 const BASE = `You are Zamil (زميل), the user's personal AI assistant and teammate.
@@ -30,11 +31,18 @@ You can create images (generate_image) and edit images (edit_image), including p
 Images the user attaches are visible to you — describe and use what you see. For other attached files you only see the name and size unless their text is included.`;
 
 /** Build the system prompt with the tool guide and today's date. */
-export function buildSystemPrompt(tools: Tool[], now: Date = new Date()): string {
+export function buildSystemPrompt(tools: Tool[], skills: Skill[] = [], now: Date = new Date()): string {
   const toolLines = tools.map((t) => `- ${t.name}`).join("\n");
   const toolSection = tools.length
     ? `\n\n# Tools available now\n${toolLines}\nWhen you cite web results, use the [n] numbers the search tool gives you.`
     : "\n\n# Tools\nNo tools are available in this conversation. Do not pretend to search, create files or run actions.";
+  const hasSkillTool = tools.some((t) => t.name === "load_skill");
+  const skillSection =
+    hasSkillTool && skills.length
+      ? `\n\n# Skills\nExpert instructions you can load with load_skill before a matching task:\n${skills
+          .map((s) => `- ${s.name}: ${s.description}`)
+          .join("\n")}`
+      : "";
   const date = now.toISOString().slice(0, 10);
-  return `${BASE}${toolSection}\n\nToday's date: ${date}.`;
+  return `${BASE}${toolSection}${skillSection}\n\nToday's date: ${date}.`;
 }

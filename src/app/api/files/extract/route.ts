@@ -1,0 +1,59 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { extractFile, kindOf } from "@/lib/extract";
+import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+
+/** Vercel caps request bodies at 4.5 MB. */
+const MAX_BYTES = 4 * 1024 * 1024;
+/** Characters of text returned (≈ 25k tokens). */
+const MAX_CHARS = 80_000;
+
+export const maxDuration = 60;
+
+/**
+ * POST /api/files/extract — multipart form with one `file`.
+ * Returns { text, info, chars, truncated }. Files are processed in memory
+ * and never stored. No Meta key is needed (no model call).
+ */
+export async function POST(req: NextRequest) {
+  const limit = rateLimit(`extract:${clientIp(req.headers)}`, 60, 60 * 60 * 1000);
+  if (!limit.ok) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
+  }
+  let file: File | null = null;
+  try {
+    const form = await req.formData();
+    const f = form.get("file");
+    file = f instanceof File ? f : null;
+  } catch {
+    return NextResponse.json({ error: "bad_request", message: "Expected a multipart form with a file." }, { status: 400 });
+  }
+  if (!file) return NextResponse.json({ error: "bad_request", message: "No file." }, { status: 400 });
+  if (file.size > MAX_BYTES) {
+    return NextResponse.json({ error: "too_large", message: "Files up to 4 MB can be read." }, { status: 413 });
+  }
+  if (!kindOf(file.name, file.type)) {
+    return NextResponse.json({ error: "unsupported", message: "This file type can't be read yet." }, { status: 415 });
+  }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { text, info } = await extractFile(bytes, file.name, file.type);
+    if (!text.trim()) {
+      return NextResponse.json(
+        { error: "empty", message: "No text found (a scanned PDF needs OCR — send its pages as images instead)." },
+        { status: 422 },
+      );
+    }
+    const truncated = text.length > MAX_CHARS;
+    return NextResponse.json({
+      text: truncated ? `${text.slice(0, MAX_CHARS)}\n…[truncated]` : text,
+      info: info ?? null,
+      chars: text.length,
+      truncated,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: "failed", message: err instanceof Error ? err.message : "Could not read the file." },
+      { status: 422 },
+    );
+  }
+}

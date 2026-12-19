@@ -23,7 +23,7 @@ import {
 } from "@/lib/i18n";
 import type { AgentErrorCode, AgentEvent, AgentReply, MessageContentPart, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
-import { clearImages, deleteImages, getImages, putImages } from "@/lib/client/imageStore";
+import { clearBlobs, deleteBlobs, getBlobs, putBlobs } from "@/lib/client/blobStore";
 
 const CHATS_KEY = "zamil-chats";
 const AI_KEY_STORAGE = "zamil-ai-key";
@@ -128,6 +128,7 @@ function replyPatch(reply: ApiReply): Partial<ChatMessage> {
     sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
     files: reply.files && reply.files.length > 0 ? reply.files : undefined,
     images: reply.images && reply.images.length > 0 ? reply.images : undefined,
+    todos: reply.todos && reply.todos.length > 0 ? reply.todos : undefined,
     streaming: false,
     activeTool: undefined,
   };
@@ -186,10 +187,13 @@ function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         : [];
       const others = (m.attachments ?? []).filter((a) => !a.mime.startsWith("image/"));
       let fullText = text;
-      if (others.length > 0) {
-        const note = others.map((a) => `${a.name} (${sizeText(a.size)})`).join(", ");
-        fullText =
-          `${fullText}\n\n[Attached files: ${note}] — the contents of these files are not readable yet, only their names and sizes.`;
+      for (const a of others) {
+        if (a.text) {
+          const body = a.text.length > DOC_CHARS ? `${a.text.slice(0, DOC_CHARS)}\n…[document truncated]` : a.text;
+          fullText += `\n\n<document name="${a.name.replace(/"/g, "'")}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
+        } else {
+          fullText += `\n\n[Attached file: ${a.name} (${sizeText(a.size)}) — its content could not be read.]`;
+        }
       }
       if (images.length === 0) {
         return fullText.trim() === "" ? null : { role: "user", content: fullText };
@@ -213,15 +217,19 @@ function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string }[] {
     .map((i) => ({ id: i.id, url: i.url }));
 }
 
-/** Ids of every image stored for these chats (generated + attached photos). */
+/** Keys of every blob stored for these chats: generated images, attached
+ * photos, and document text ("text:<attachment id>"). */
 function imageIdsOf(chats: ChatConversation[]): string[] {
   return chats.flatMap((c) =>
     c.messages.flatMap((m) => [
       ...(m.images ?? []).map((i) => i.id),
-      ...(m.attachments ?? []).filter((a) => a.mime.startsWith("image/")).map((a) => a.id),
+      ...(m.attachments ?? []).map((a) => (a.mime.startsWith("image/") ? a.id : `text:${a.id}`)),
     ]),
   );
 }
+
+/** Max characters of one document sent to the model. */
+const DOC_CHARS = 60_000;
 
 export default function ZamilApp() {
   const [lang, setLang] = useState<UILang>(() => detectInitialLang());
@@ -274,12 +282,14 @@ export default function ZamilApp() {
         }
         for (const a of m.attachments ?? []) {
           if (a.dataUrl && !savedImagesRef.current.has(a.id)) toSave.push({ id: a.id, url: a.dataUrl });
+          const textKey = `text:${a.id}`;
+          if (a.text && !savedImagesRef.current.has(textKey)) toSave.push({ id: textKey, url: a.text });
         }
       }
     }
     if (toSave.length > 0) {
       for (const e of toSave) savedImagesRef.current.add(e.id);
-      void putImages(toSave);
+      void putBlobs(toSave);
     }
     try {
       const stripped = chats.map((c) => ({
@@ -295,8 +305,9 @@ export default function ZamilApp() {
             ...(rest.images ? { images: rest.images.map((i) => ({ ...i, url: "" })) } : {}),
             ...(rest.attachments
               ? {
-                  attachments: rest.attachments.map(({ dataUrl: _d, ...att }) => {
+                  attachments: rest.attachments.map(({ dataUrl: _d, text: _x, ...att }) => {
                     void _d;
+                    void _x;
                     return att;
                   }),
                 }
@@ -315,7 +326,7 @@ export default function ZamilApp() {
     const ids = imageIdsOf(chats);
     if (ids.length === 0) return;
     let cancelled = false;
-    void getImages(ids).then((found) => {
+    void getBlobs(ids).then((found) => {
       if (cancelled || found.size === 0) return;
       for (const id of found.keys()) savedImagesRef.current.add(id);
       setChats((prev) =>
@@ -325,7 +336,15 @@ export default function ZamilApp() {
             ...m,
             ...(m.images ? { images: m.images.map((i) => (i.url ? i : { ...i, url: found.get(i.id) ?? "" })) } : {}),
             ...(m.attachments
-              ? { attachments: m.attachments.map((a) => (a.dataUrl || !found.has(a.id) ? a : { ...a, dataUrl: found.get(a.id) })) }
+              ? {
+                  attachments: m.attachments.map((a) => {
+                    if (a.mime.startsWith("image/")) {
+                      return a.dataUrl || !found.has(a.id) ? a : { ...a, dataUrl: found.get(a.id) };
+                    }
+                    const text = found.get(`text:${a.id}`);
+                    return a.text || !text ? a : { ...a, text };
+                  }),
+                }
               : {}),
           })),
         })),
@@ -406,7 +425,7 @@ export default function ZamilApp() {
 
   function deleteChat(id: string) {
     const gone = chats.filter((c) => c.id === id);
-    void deleteImages(imageIdsOf(gone));
+    void deleteBlobs(imageIdsOf(gone));
     setChats((prev) => prev.filter((c) => c.id !== id));
     if (activeChatId === id) setActiveChatId(null);
   }
@@ -484,6 +503,8 @@ export default function ZamilApp() {
           const running = steps.filter((s) => s.status === "running");
           return { steps, activeTool: running.length > 0 ? running[running.length - 1].name : undefined };
         });
+      } else if (event.type === "todos") {
+        updateAgentMessage(chatId, agentId, { todos: event.todos });
       } else if (event.type === "image_pending") {
         updateAgentMessage(chatId, agentId, (m) => ({
           pendingImages: [...(m.pendingImages ?? []), { id: event.id, width: event.width, height: event.height }],
@@ -742,7 +763,7 @@ export default function ZamilApp() {
   }
 
   function clearHistory() {
-    void clearImages();
+    void clearBlobs();
     savedImagesRef.current.clear();
     setChats([]);
     setActiveChatId(null);

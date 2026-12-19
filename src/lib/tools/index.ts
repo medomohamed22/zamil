@@ -7,6 +7,10 @@ import type { Tool } from "@/lib/agent/types";
 import { documentTools } from "./documents";
 import { draftEmailTool } from "./draftEmail";
 import { editImageTool, generateImageTool } from "./images";
+import { calculateTool } from "./calculate";
+import { loadSkillTool } from "./loadSkill";
+import { todoTool } from "./todo";
+import { webFetchTool } from "./webFetch";
 import { webSearchTool } from "./webSearch";
 
 export interface ToolOptions {
@@ -15,10 +19,13 @@ export interface ToolOptions {
 
 export function buildTools(opts: ToolOptions): Tool[] {
   return [
-    ...(opts.webSearch ? [webSearchTool] : []),
+    ...(opts.webSearch ? [webSearchTool, webFetchTool] : []),
     generateImageTool,
     editImageTool,
     ...documentTools,
     draftEmailTool,
+    calculateTool,
+    todoTool,
+    loadSkillTool,
   ];
 }

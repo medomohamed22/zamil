@@ -127,6 +127,46 @@ export function slugify(title: string): string {
   return /\p{L}/u.test(slug) ? slug : "document";
 }
 
+interface LayoutGlyph {
+  id: number;
+  codePoints: number[];
+  advanceWidth: number;
+}
+
+/**
+ * pdf-lib (non-subset embedding) builds the font's ToUnicode map and width
+ * table only from glyphs reachable through the font's cmap. Amiri's layout
+ * substitutes some glyphs (e.g. the period after Latin letters becomes an
+ * alternate glyph), so those were missing: copy-paste showed "ኹ" instead
+ * of "." and viewers used a default width. This hook records every glyph
+ * the layout produces and adds missing ones to the embedder's glyph list
+ * (kept sorted by id), before the font is written on save.
+ */
+function trackLayoutGlyphs(font: PDFFont): void {
+  const embedder = (font as unknown as {
+    embedder?: {
+      font?: { layout: (t: string, f?: unknown) => { glyphs: LayoutGlyph[] } };
+      fontFeatures?: unknown;
+      glyphCache?: { access: () => LayoutGlyph[] };
+      encodeText: (t: string) => unknown;
+    };
+  }).embedder;
+  if (!embedder?.font || !embedder.glyphCache) return;
+  const cache = embedder.glyphCache.access();
+  const known = new Set(cache.map((g) => g.id));
+  const original = embedder.encodeText.bind(embedder);
+  embedder.encodeText = (text: string) => {
+    for (const g of embedder.font!.layout(text, embedder.fontFeatures).glyphs) {
+      if (known.has(g.id) || g.codePoints.length === 0) continue;
+      known.add(g.id);
+      let i = cache.length;
+      while (i > 0 && cache[i - 1].id > g.id) i--;
+      cache.splice(i, 0, g);
+    }
+    return original(text);
+  };
+}
+
 function toFile(name: string, mime: string, bytes: Uint8Array): ProducedFile {
   const buf = Buffer.from(bytes);
   return { name, mime, base64: buf.toString("base64"), size: buf.length };
@@ -178,6 +218,7 @@ export async function createPdf(args: Record<string, unknown>): Promise<ToolResu
     // embedding costs ~310KB per PDF — acceptable for correct Arabic.
     subset: false,
   });
+  trackLayoutGlyphs(font);
   const measure = (text: string, size: number) => font.widthOfTextAtSize(text, size);
 
   let cursor = newPdfPage(doc);

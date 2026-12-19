@@ -16,13 +16,13 @@ create table if not exists public.zamil_user_state (
 );
 alter table public.zamil_chats enable row level security;
 alter table public.zamil_user_state enable row level security;
-create policy "own chats: select" on public.zamil_chats for select to authenticated using ((select auth.uid()) = user_id);
-create policy "own chats: insert" on public.zamil_chats for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy "own chats: update" on public.zamil_chats for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-create policy "own chats: delete" on public.zamil_chats for delete to authenticated using ((select auth.uid()) = user_id);
-create policy "own state: select" on public.zamil_user_state for select to authenticated using ((select auth.uid()) = user_id);
-create policy "own state: insert" on public.zamil_user_state for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy "own state: update" on public.zamil_user_state for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+-- Real (non-anonymous) signed-in users, own rows only.
+create policy "own chats" on public.zamil_chats as permissive for all to authenticated
+  using ((select auth.uid()) = user_id and not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false))
+  with check ((select auth.uid()) = user_id and not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false));
+create policy "own state" on public.zamil_user_state as permissive for all to authenticated
+  using ((select auth.uid()) = user_id and not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false))
+  with check ((select auth.uid()) = user_id and not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false));
 revoke all on table public.zamil_chats, public.zamil_user_state from anon;
 grant select, insert, update, delete on table public.zamil_chats to authenticated;
 grant select, insert, update on table public.zamil_user_state to authenticated;

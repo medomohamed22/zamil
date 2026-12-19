@@ -29,3 +29,14 @@ describe("connected apps", () => {
     if (prev !== undefined) process.env.COMPOSIO_API_KEY = prev;
   });
 });
+
+describe("composioApiKey", () => {
+  it("cleans common paste mistakes", async () => {
+    const { composioApiKey } = await import("@/lib/server/connectors");
+    expect(composioApiKey("ak_abc123")).toBe("ak_abc123");
+    expect(composioApiKey("COMPOSIO_API_KEY=ak_abc123")).toBe("ak_abc123");
+    expect(composioApiKey(' export COMPOSIO_API_KEY="ak_abc123" ')).toBe("ak_abc123");
+    expect(composioApiKey("COMPOSIO_API_KEY: 'ak_abc123'")).toBe("ak_abc123");
+    expect(composioApiKey(undefined)).toBe("");
+  });
+});

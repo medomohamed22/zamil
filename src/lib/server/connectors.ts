@@ -19,14 +19,24 @@ export const CONNECTOR_TOOLKITS = ["gmail", "googlecalendar", "googledrive", "go
 /** Bump when the session config changes, so users get a fresh session. */
 const SESSION_VERSION = "v1";
 
+/**
+ * The project key from the environment, cleaned of common paste mistakes:
+ * a copied "COMPOSIO_API_KEY=" prefix, "export ", quotes or spaces.
+ */
+export function composioApiKey(raw: string | undefined = process.env.COMPOSIO_API_KEY): string {
+  let v = (raw ?? "").trim();
+  v = v.replace(/^export\s+/i, "").replace(/^COMPOSIO_API_KEY\s*[:=]\s*/i, "").trim();
+  v = v.replace(/^["'`]+|["'`]+$/g, "").trim();
+  return v;
+}
+
 export function connectorsEnabled(): boolean {
-  return Boolean(process.env.COMPOSIO_API_KEY?.trim());
+  return composioApiKey().length > 0;
 }
 
 let client: Composio | null = null;
 function composio(): Composio {
-  // The SDK reads COMPOSIO_API_KEY from the environment.
-  client ??= new Composio();
+  client ??= new Composio({ apiKey: composioApiKey() });
   return client;
 }
 

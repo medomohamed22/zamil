@@ -1,0 +1,255 @@
+/**
+ * Client-side chat state helpers: localStorage settings, building the API
+ * request from stored messages, and applying stream results. Pure
+ * functions (no React), so ZamilApp stays about UI and effects.
+ */
+
+import type { ChatConversation, ChatMessage, ThinkingLevel } from "@/lib/agents";
+import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
+import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ToolStep } from "@/lib/agent/types";
+import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
+import { sizeText } from "./chatUtils";
+
+export const CHATS_KEY = "zamil-chats";
+export const AI_KEY_STORAGE = "zamil-ai-key";
+export const AI_MODEL_STORAGE = "zamil-ai-model";
+export const AI_THINKING_STORAGE = "zamil-ai-thinking";
+export const AI_WEBSEARCH_STORAGE = "zamil-ai-websearch";
+export const THEME_STORAGE = "zamil-theme";
+export const MEMORY_STORAGE = "zamil-memories";
+export const MEMORY_ON_STORAGE = "zamil-memory-on";
+export const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
+export const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
+
+export type View = "chat" | "settings";
+export type Theme = "light" | "dark";
+
+export function uid(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function titleFrom(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const short = clean.length > 28 ? `${clean.slice(0, 27)}…` : clean;
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+export function readAiSettings(): { key: string; model: string } {
+  if (typeof window === "undefined") return { key: "", model: MODEL };
+  try {
+    return {
+      key: localStorage.getItem(AI_KEY_STORAGE) ?? "",
+      // resolveChatModel also repairs ids saved by older versions ("muse-ember").
+      model: resolveChatModel(localStorage.getItem(AI_MODEL_STORAGE), MODEL),
+    };
+  } catch {
+    return { key: "", model: MODEL };
+  }
+}
+
+/** Web search is ON unless the user explicitly turned it off. */
+export function readWebSearch(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(AI_WEBSEARCH_STORAGE) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Thinking level is the default ("low") unless the user picked another one. */
+export function readThinking(): ThinkingLevel {
+  if (typeof window === "undefined") return DEFAULT_THINKING_LEVEL;
+  try {
+    return normalizeThinkingLevel(localStorage.getItem(AI_THINKING_STORAGE));
+  } catch {
+    return DEFAULT_THINKING_LEVEL;
+  }
+}
+
+/** Saved theme wins; otherwise the OS preference decides the first visit. */
+export function readTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // Ignore storage errors.
+  }
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
+export function readChats(): ChatConversation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CHATS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatConversation[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (c) => c && typeof c.id === "string" && Array.isArray(c.messages),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function newConversation(): ChatConversation {
+  const now = Date.now();
+  return { id: uid(), title: "", messages: [], createdAt: now, updatedAt: now };
+}
+
+export type ApiReply = AgentReply;
+
+/** Fields of a finished reply as stored on the agent message. */
+export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
+  return {
+    text: reply.text,
+    draft: reply.draft ? { subject: reply.draft.subject, body: reply.draft.body, status: "pending" } : undefined,
+    sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
+    files: reply.files && reply.files.length > 0 ? reply.files : undefined,
+    images: reply.images && reply.images.length > 0 ? reply.images : undefined,
+    todos: reply.todos && reply.todos.length > 0 ? reply.todos : undefined,
+    streaming: false,
+    activeTool: undefined,
+  };
+}
+
+/** Insert or update a step by id, keeping call order. */
+export function upsertStep(steps: ToolStep[] | undefined, step: ToolStep): ToolStep[] {
+  const list = steps ?? [];
+  const i = list.findIndex((s) => s.id === step.id);
+  if (i === -1) return [...list, step];
+  const next = list.slice();
+  next[i] = { ...list[i], ...step };
+  return next;
+}
+
+/** User-facing i18n key for a server error code. */
+export function errorKey(code: AgentErrorCode | undefined): "errInvalidKey" | "errModel" | "errRateLimit" | "cantReach" {
+  if (code === "invalid_key") return "errInvalidKey";
+  if (code === "model_not_found") return "errModel";
+  if (code === "rate_limited") return "errRateLimit";
+  return "cantReach";
+}
+
+export type ApiOutMessage = {
+  role: "user" | "assistant";
+  content: string | MessageContentPart[];
+};
+
+/**
+ * Build the API history from stored messages. Attached images become vision
+ * parts on the user's message; other files are noted by name/size only —
+ * their contents are NOT read yet (planned Group 2 file reading).
+ */
+export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
+  // The server trims the history to a token budget; this caps the upload
+  // (Vercel limits request bodies to 4.5 MB): photos are sent only for the
+  // two most recent user turns that have any.
+  const recent = msgs.slice(-60);
+  const withPhotos = recent
+    .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
+    .slice(-2)
+    .map((m) => m.id);
+  return recent
+    .map((m): ApiOutMessage | null => {
+      if (m.role === "agent") {
+        let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
+        if (m.draft && m.text) content += `\n\n[Draft shown to the user — subject: ${m.draft.subject}]`;
+        if (m.images && m.images.length > 0) {
+          content += `\n\n${m.images.map((i) => `[image id: ${i.id}]`).join(" ")}`;
+        }
+        return content.trim() === "" ? null : { role: "assistant", content };
+      }
+      const text = m.text ?? "";
+      const images = withPhotos.includes(m.id)
+        ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
+        : [];
+      const others = (m.attachments ?? []).filter((a) => !a.mime.startsWith("image/"));
+      let fullText = text;
+      for (const a of others) {
+        if (a.text) {
+          const body = a.text.length > DOC_CHARS ? `${a.text.slice(0, DOC_CHARS)}\n…[document truncated]` : a.text;
+          fullText += `\n\n<document name="${a.name.replace(/"/g, "'")}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
+        } else {
+          fullText += `\n\n[Attached file: ${a.name} (${sizeText(a.size)}) — its content could not be read.]`;
+        }
+      }
+      if (images.length === 0) {
+        return fullText.trim() === "" ? null : { role: "user", content: fullText };
+      }
+      const parts: MessageContentPart[] = [];
+      if (fullText.trim() !== "") parts.push({ type: "text", text: fullText });
+      for (const img of images) {
+        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string } });
+      }
+      return { role: "user", content: parts };
+    })
+    .filter((m): m is ApiOutMessage => m !== null);
+}
+
+/** The newest generated images (with data loaded), so the agent can edit them. */
+export function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string }[] {
+  return msgs
+    .flatMap((m) => m.images ?? [])
+    .filter((i) => i.url.startsWith("data:image/"))
+    .slice(-3)
+    .map((i) => ({ id: i.id, url: i.url }));
+}
+
+/** Keys of every blob stored for these chats: generated images, attached
+ * photos, and document text ("text:<attachment id>"). */
+export function imageIdsOf(chats: ChatConversation[]): string[] {
+  return chats.flatMap((c) =>
+    c.messages.flatMap((m) => [
+      ...(m.images ?? []).map((i) => i.id),
+      ...(m.videos ?? []).map((v) => `video:${v.id}`),
+      ...(m.attachments ?? []).map((a) => (a.mime.startsWith("image/") ? a.id : `text:${a.id}`)),
+    ]),
+  );
+}
+
+export function readMemories(): MemoryItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MEMORY_STORAGE) ?? "[]") as MemoryItem[];
+    return Array.isArray(parsed) ? parsed.filter((m) => m && typeof m.id === "string" && typeof m.text === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Memory is ON unless the user turned it off. */
+export function readMemoryOn(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(MEMORY_ON_STORAGE) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Download a finished video through our proxy and return an object URL. */
+export async function downloadVideo(id: string, apiKey: string): Promise<Blob | null> {
+  try {
+    const res = await fetch("/api/media/video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...(apiKey ? { apiKey } : {}) }),
+    });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
+
+/** Max characters of one document sent to the model. */
+export const DOC_CHARS = 60_000;

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { errorKey, imageRefsForApi, messagesForApi, upsertStep } from "@/lib/client/chatState";
+import type { ChatMessage } from "@/lib/agents";
+
+const PNG = "data:image/png;base64,AAAA";
+const msg = (m: Partial<ChatMessage>): ChatMessage => ({ id: Math.random().toString(36), role: "user", createdAt: 0, ...m });
+
+describe("messagesForApi", () => {
+  it("sends photos only for the two newest user turns that have them", () => {
+    const photo = { id: "a", name: "p.png", mime: "image/png", size: 1, dataUrl: PNG };
+    const out = messagesForApi([
+      msg({ text: "1", attachments: [photo] }),
+      msg({ role: "agent", text: "ok" }),
+      msg({ text: "2", attachments: [{ ...photo, id: "b" }] }),
+      msg({ role: "agent", text: "ok" }),
+      msg({ text: "3", attachments: [{ ...photo, id: "c" }] }),
+    ]);
+    expect(typeof out[0].content).toBe("string");
+    expect(Array.isArray(out[2].content)).toBe(true);
+    expect(Array.isArray(out[4].content)).toBe(true);
+  });
+
+  it("inlines read documents and labels generated images", () => {
+    const out = messagesForApi([
+      msg({ text: "summarize", attachments: [{ id: "d", name: "a.pdf", mime: "application/pdf", size: 10, text: "Hello doc", textInfo: "PDF, 1 page" }] }),
+      msg({ role: "agent", text: "Here", images: [{ id: "img_abc123def456", url: PNG, mime: "image/png", prompt: "x" }] }),
+    ]);
+    expect(out[0].content).toContain('<document name="a.pdf" info="PDF, 1 page">\nHello doc\n</document>');
+    expect(out[1].content).toContain("[image id: img_abc123def456]");
+  });
+
+  it("returns only loaded generated images as refs, newest three", () => {
+    const imgs = ["1", "2", "3", "4"].map((n) => ({ id: `img_${n}`, url: PNG, mime: "image/png", prompt: "" }));
+    const refs = imageRefsForApi([msg({ role: "agent", images: [...imgs, { id: "img_x", url: "", mime: "image/png", prompt: "" }] })]);
+    expect(refs.map((r) => r.id)).toEqual(["img_2", "img_3", "img_4"]);
+  });
+});
+
+describe("small helpers", () => {
+  it("upserts steps by id in order", () => {
+    const a = upsertStep(undefined, { id: "1", name: "x", status: "running" });
+    const b = upsertStep(a, { id: "2", name: "y", status: "running" });
+    const c = upsertStep(b, { id: "1", name: "x", status: "done" });
+    expect(c.map((s) => `${s.id}:${s.status}`)).toEqual(["1:done", "2:running"]);
+  });
+  it("maps error codes to messages", () => {
+    expect(errorKey("invalid_key")).toBe("errInvalidKey");
+    expect(errorKey(undefined)).toBe("cantReach");
+  });
+});

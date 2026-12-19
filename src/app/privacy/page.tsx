@@ -21,18 +21,27 @@ export default function PrivacyPage() {
           title: "What we store",
           body: [
             "Your chats, memories and projects, so you can use them on any device. You can delete them in Settings at any time.",
-            "Images, videos and files Zamil creates are stored compressed for 30 days, then deleted automatically.",
+            "Memory: Zamil may save short facts you share that help later — your name, work, language and the style you like — by itself or when you ask. It never saves passwords, card or ID numbers, exact addresses, or health, religious, political or sexual details. See and delete them in Settings → Memory, or turn memory off. Temporary chats are never remembered.",
+            "Images and files Zamil creates are stored for 30 days, then deleted automatically.",
             "Share links: when you tap Share, a read-only copy of that chat is kept for 30 days; anyone with the link can view it.",
             "Your plan and payments: the Pi payment ID, the amount in Pi, the transaction ID and the date. Payments are made in Pi through the Pi Wallet; we never handle card or bank details.",
-            "Usage counts (how many messages, images and so on you used today) to apply daily limits, kept for 7 days.",
+            "Usage counts (how many messages, images, app actions and so on you used each day) to apply daily limits, kept for 35 days.",
             "Service metrics without content (model, token counts, tools used, duration) to keep costs and quality in check, deleted after 90 days.",
             "Anonymous visit statistics (Vercel Web Analytics): pages, country and device type, without cookies.",
           ],
         },
         {
+          title: "Connected apps (optional, paid passes)",
+          body: [
+            "If you connect an app (Gmail, Google Calendar, Google Drive, Sheets, Docs, Notion, GitHub or Slack) in Settings → Apps, you sign in with that service through Composio, which keeps the access securely; Zamil never sees your passwords or tokens.",
+            "Zamil uses a connected app only when you ask in a chat. Anything that sends, creates, changes or deletes something waits for you to tap Approve on a card. What it reads (for example email subjects) is used to answer you and appears in that chat; we don't keep a separate copy.",
+            "Disconnect any app in Settings → Apps at any time; you can also remove the access from your Google or other account settings.",
+          ],
+        },
+        {
           title: "Who processes your data",
           body: [
-            "Pi Network (sign-in, payments, notifications); Meta (the AI models that answer your messages, generate images and videos and search the web); Supabase and Vercel (hosting and storage).",
+            "Pi Network (sign-in, payments, notifications); Meta (the AI models that answer your messages, generate images and search the web); Composio (connected apps, only if you connect one); Supabase and Vercel (hosting and storage).",
             "Public-information services, called without your personal data: Open-Meteo (weather), ExchangeRate-API (currencies), Wikipedia, Google News, Aladhan (prayer times) and OKX (the live Pi price used to price passes).",
             "We don't sell your data or use it for advertising.",
           ],
@@ -54,24 +63,34 @@ export default function PrivacyPage() {
           title: "ما نحفظه",
           body: [
             "محادثاتك وذاكرتك ومشاريعك، لتستخدمها من أي جهاز، ويمكنك حذفها من الإعدادات في أي وقت.",
-            "الصور والفيديوهات والملفات التي يصنعها زميل تُحفظ مضغوطة لمدة 30 يومًا ثم تُحذف تلقائيًا.",
+            "الذاكرة: قد يحفظ زميل معلومات قصيرة تفيد لاحقًا — اسمك وعملك ولغتك والأسلوب الذي تحبه — من تلقاء نفسه أو عندما تطلب. لا يحفظ أبدًا كلمات السر أو أرقام البطاقات والهوية أو العناوين الدقيقة أو التفاصيل الصحية أو الدينية أو السياسية أو الجنسية. يمكنك رؤيتها وحذفها من الإعدادات ← الذاكرة أو إيقاف الذاكرة. المحادثات المؤقتة لا تُحفظ أبدًا.",
+            "الصور والملفات التي يصنعها زميل تُحفظ لمدة 30 يومًا ثم تُحذف تلقائيًا.",
             "روابط المشاركة: عند الضغط على «مشاركة» نحفظ نسخة للقراءة فقط لمدة 30 يومًا، ويراها أي شخص معه الرابط.",
             "باقتك ومدفوعاتك: معرّف الدفعة في Pi والمبلغ بعملة Pi ومعرّف المعاملة والتاريخ. الدفع يتم بعملة Pi عبر محفظة Pi، ولا نتعامل مع بطاقات أو حسابات بنكية.",
-            "عدادات الاستخدام اليومي لتطبيق الحدود، وتُحفظ 7 أيام.",
+            "عدادات الاستخدام اليومي (الرسائل والصور وعمليات التطبيقات…) لتطبيق الحدود، وتُحفظ 35 يومًا.",
             "بيانات تشغيل بدون محتوى (النموذج وعدد التوكنز والأدوات والمدة)، وتُحذف بعد 90 يومًا.",
             "إحصاءات زيارات مجهولة الهوية (Vercel Web Analytics) دون ملفات تعريف ارتباط.",
           ],
         },
         {
+          title: "التطبيقات المتصلة (اختيارية، في الباقات المدفوعة)",
+          body: [
+            "إذا وصّلت تطبيقًا (Gmail أو تقويم جوجل أو Google Drive أو Sheets أو Docs أو Notion أو GitHub أو Slack) من الإعدادات ← التطبيقات، فإنك تسجّل الدخول في هذه الخدمة عبر Composio التي تحتفظ بصلاحية الوصول بأمان، ولا يرى زميل كلمات سرك أو مفاتيح الوصول.",
+            "يستخدم زميل التطبيق المتصل فقط عندما تطلب ذلك في المحادثة. أي عملية ترسل أو تنشئ أو تغيّر أو تحذف شيئًا تنتظر ضغطك على «موافقة» في بطاقة. ما يقرؤه (مثل عناوين الإيميلات) يُستخدم للرد عليك ويظهر في تلك المحادثة، ولا نحتفظ بنسخة منفصلة.",
+            "افصل أي تطبيق من الإعدادات ← التطبيقات في أي وقت، ويمكنك أيضًا إلغاء الصلاحية من إعدادات حسابك في جوجل أو غيره.",
+          ],
+        },
+        {
           title: "من يعالج بياناتك",
           body: [
-            "شبكة Pi (الدخول والدفع والإشعارات)، وMeta (نماذج الذكاء الاصطناعي التي ترد على رسائلك وتصنع الصور والفيديو وتبحث في الويب)، وSupabase وVercel (الاستضافة والتخزين).",
+            "شبكة Pi (الدخول والدفع والإشعارات)، وMeta (نماذج الذكاء الاصطناعي التي ترد على رسائلك وتصنع الصور وتبحث في الويب)، وComposio (التطبيقات المتصلة، فقط إذا وصّلت تطبيقًا)، وSupabase وVercel (الاستضافة والتخزين).",
             "خدمات معلومات عامة دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وأخبار جوجل، وAladhan لمواقيت الصلاة، وOKX لسعر Pi الحالي المستخدم في تسعير الباقات.",
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],
         },
         { title: "اختياراتك", body: ["احذف المحادثات من الإعدادات. لحذف حسابك وكل بياناته تواصل معنا عبر تطبيق Pi، وسننفذ الطلب خلال 30 يومًا."] },
         { title: "الأطفال", body: ["زميل غير موجه للأطفال دون 13 عامًا."] },
+        { title: "التغييرات", body: ["قد نحدّث هذه السياسة، والتاريخ في الأعلى يوضح آخر نسخة."] },
       ]}
     />
   );

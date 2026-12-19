@@ -10,7 +10,7 @@ const COPY = {
     badge: "AI assistant for Pioneers · English & Arabic",
     h1a: "Your AI teammate",
     h1b: "writes, searches, designs and makes your files.",
-    lead: "Ask anything, get an image or a PDF report, check prayer times and currency rates, and study with a clear plan — in English or Arabic, signed in with your Pi account.",
+    lead: "Ask anything, get an image or a PDF report, work with your Gmail and Calendar, check the live Pi price and study with a clear plan — in English or Arabic, signed in with your Pi account.",
     cta: "Start chatting free →",
     ctaNote: "Sign in with Pi · works in Pi Browser and any browser",
     sample: {
@@ -26,12 +26,15 @@ const COPY = {
     features: [
       ["chat", "Understands you", "Write in English, Arabic or your dialect — Zamil answers the same way, clearly and to the point."],
       ["brush", "Creates and edits images", "Design images and greeting cards with clean Arabic text, and edit any area with a brush."],
-      ["file", "Makes files", "PDF reports, Word documents, Excel sheets and slide decks, ready to download in seconds."],
+      ["file", "Makes and previews files", "PDF reports, Word documents, Excel sheets and slide decks with clean Arabic and English — preview them in the app, change them by asking, and download."],
+      ["link", "Works with your apps", "Connect Gmail, Google Calendar, Drive, Notion and more (paid passes). Zamil reads for you and asks your approval in a card before sending or changing anything."],
       ["search", "Searches the web", "News, prices and fresh facts — with sources so you can check."],
-      ["moon", "Daily life, easier", "Prayer times, weather, currency rates and today's news in one tap."],
+      ["globe", "Made for Pioneers", "Live Pi price in any currency, and clear answers about KYC, Mainnet and the Pi Wallet — with safety tips against scams."],
+      ["moon", "Daily life, easier", "Ask for prayer times, the weather, currency rates or today's news anytime."],
       ["graduation", "Study and health", "Step-by-step lessons and quizzes, and plain-language explanations of lab results."],
       ["mic", "Voice conversation", "Talk to Zamil and hear the answer; translate photos and speech."],
-      ["folder", "Projects and memory", "Remembers what matters and keeps your chats in your Pi account on every device."],
+      ["brain", "Smart memory and projects", "Remembers your name, work and the style you like by itself; each project keeps its own memory and files. Everything stays in your Pi account."],
+      ["book", "Answers from long files", "Attach a long PDF or document and ask — Zamil reads the parts that answer your question."],
     ] as [IconName, string, string][],
     stepsTitle: "Start in 3 steps",
     steps: [
@@ -42,7 +45,7 @@ const COPY = {
     plansTitle: "Plans, paid in Pi",
     plansSub: "Start free. Passes are paid in Pi at the live market rate, locked for 10 minutes when you buy.",
     plan: { free: "Free", weekly: "Weekly", plus: "Plus", pro: "Pro", forever: "forever", d7: "7 days", d30: "30 days" },
-    perDay: { msg: "messages a day", img: "images a day", smart: "advanced answers a day" },
+    perDay: { msg: "messages a day", img: "images a day", smart: "advanced answers a day", app: "app actions a day (Gmail, Calendar…)" },
     video: "Video generation — coming soon",
     faqTitle: "Questions",
     faq: [
@@ -50,6 +53,8 @@ const COPY = {
       ["How do I pay?", "In the Pi Browser, open Settings → Plans and pay from your Pi wallet. The price in Pi follows the live market rate."],
       ["Can I use it outside the Pi Browser?", "Yes — sign in with Pi from any browser and chat. Buying a pass needs the Pi Browser."],
       ["Are my chats private?", "Your chats are tied to your Pi account and nobody else can see them. We don't sell data. Generated images and files are deleted after 30 days."],
+      ["What are connected apps?", "On a paid pass you can connect Gmail, Google Calendar, Drive, Sheets, Docs, Notion, GitHub or Slack in Settings → Apps. Zamil reads when you ask, and anything that sends or changes something waits for your Approve in a card. Disconnect any time."],
+      ["Does Zamil make videos?", "Not yet — video generation is coming soon."],
     ],
     finalTitle: "Ready to try Zamil?",
     finalSub: "Free to start with your Pi account.",
@@ -64,7 +69,7 @@ const COPY = {
     badge: "مساعد ذكي لرواد Pi · عربي وإنجليزي",
     h1a: "زميلك الذكي",
     h1b: "يكتب، يبحث، يرسم، ويصنع ملفاتك.",
-    lead: "اسأل أي سؤال، اطلب صورة أو تقرير PDF، اعرف مواقيت الصلاة وأسعار العملات، وذاكر بخطة مرتبة. كل ده بالعربي أو الإنجليزي، وبحسابك في Pi.",
+    lead: "اسأل أي سؤال، اطلب صورة أو تقرير PDF، اشتغل على إيميلك وتقويمك، اعرف سعر Pi لحظيًا، وذاكر بخطة مرتبة. كل ده بالعربي أو الإنجليزي، وبحسابك في Pi.",
     cta: "ابدأ المحادثة مجانًا ←",
     ctaNote: "تسجيل الدخول بحساب Pi · يعمل في متصفح Pi وأي متصفح",
     sample: {
@@ -80,12 +85,15 @@ const COPY = {
     features: [
       ["chat", "يفهمك بلهجتك", "اكتب بالمصري أو الخليجي أو الفصحى أو الإنجليزي، ويرد عليك بنفس طريقتك وبإجابات واضحة."],
       ["brush", "يرسم ويعدّل الصور", "صمّم صورًا وكروت مناسبات بخط عربي سليم، وعدّل جزءًا محددًا من الصورة بالفرشاة."],
-      ["file", "يصنع الملفات", "تقارير PDF، ومستندات Word، وجداول Excel، وعروض تقديمية، جاهزة للتحميل في ثوانٍ."],
+      ["file", "يصنع الملفات ويعرضها", "تقارير PDF، ومستندات Word، وجداول Excel، وعروض تقديمية بخط عربي وإنجليزي مرتب — تعاينها داخل التطبيق، وتعدّلها بطلب، وتنزّلها."],
+      ["link", "يشتغل على تطبيقاتك", "وصّل Gmail وتقويم جوجل ودرايف وNotion وغيرها (في الباقات المدفوعة). زميل يقرأ لك، ويطلب موافقتك في بطاقة قبل ما يبعت أو يغيّر أي حاجة."],
       ["search", "يبحث في الويب", "أخبار وأسعار ومعلومات محدّثة، مع المصادر لتتأكد بنفسك."],
-      ["moon", "يومك أسهل", "مواقيت الصلاة، والطقس، وأسعار العملات، وأهم الأخبار بضغطة واحدة."],
+      ["globe", "معمول لرواد Pi", "سعر Pi لحظيًا بأي عملة، وإجابات واضحة عن KYC والـ Mainnet ومحفظة Pi، مع نصائح أمان ضد النصب."],
+      ["moon", "يومك أسهل", "اسأل عن مواقيت الصلاة، والطقس، وأسعار العملات، وأهم الأخبار في أي وقت."],
       ["graduation", "مذاكرة وصحة", "يشرح الدروس خطوة بخطوة ويختبرك، ويقرأ صور التحاليل ويشرحها ببساطة وأمان."],
       ["mic", "محادثة صوتية", "كلّمه بصوتك ويرد عليك بصوت، وتقدر تترجم الصور والكلام."],
-      ["folder", "مشاريع وذاكرة", "يتذكر ما يهمك، ويحفظ محادثاتك في حسابك على Pi لتجدها على كل أجهزتك."],
+      ["brain", "ذاكرة ذكية ومشاريع", "يتذكر اسمك وشغلك والأسلوب اللي بتحبه لوحده، وكل مشروع له ذاكرته وملفاته. كله محفوظ في حسابك على Pi."],
+      ["book", "إجابات من الملفات الطويلة", "ارفع PDF أو مستند طويل واسأل — زميل يقرأ الأجزاء اللي فيها إجابة سؤالك."],
     ] as [IconName, string, string][],
     stepsTitle: "ابدأ في 3 خطوات",
     steps: [
@@ -96,7 +104,7 @@ const COPY = {
     plansTitle: "الباقات، والدفع بعملة Pi",
     plansSub: "ابدأ مجانًا. الباقات تُدفع بـ Pi بسعر السوق الحالي، ويُثبَّت السعر 10 دقائق عند الشراء.",
     plan: { free: "مجاني", weekly: "أسبوعي", plus: "بلس", pro: "برو", forever: "دائمًا", d7: "7 أيام", d30: "30 يومًا" },
-    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود متقدمة يوميًا" },
+    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود متقدمة يوميًا", app: "عملية على تطبيقاتك يوميًا (Gmail، التقويم…)" },
     video: "إنشاء الفيديو — قريبًا",
     faqTitle: "أسئلة شائعة",
     faq: [
@@ -104,6 +112,8 @@ const COPY = {
       ["كيف أدفع؟", "في متصفح Pi افتح الإعدادات ← الباقات وادفع من محفظة Pi. سعر الباقة بالـ Pi يتبع سعر السوق الحالي."],
       ["هل يعمل خارج متصفح Pi؟", "نعم، سجّل الدخول بحساب Pi من أي متصفح وتحدث مع زميل. شراء الباقات فقط يحتاج متصفح Pi."],
       ["هل محادثاتي آمنة؟", "محادثاتك مرتبطة بحسابك في Pi ولا يراها غيرك، ولا نبيع بياناتك. الصور والملفات المولدة تُحذف بعد 30 يومًا."],
+      ["إيه هي التطبيقات المتصلة؟", "في الباقات المدفوعة تقدر توصّل Gmail وتقويم جوجل ودرايف وشيتس ومستندات جوجل وNotion وGitHub وSlack من الإعدادات ← التطبيقات. زميل يقرأ لما تطلب، وأي حاجة بتبعت أو بتغيّر بتستنى موافقتك في بطاقة. وتقدر تفصلها في أي وقت."],
+      ["هل زميل بيعمل فيديو؟", "لسه — إنشاء الفيديو قريبًا."],
     ],
     finalTitle: "جاهز تجرب زميل؟",
     finalSub: "ابدأ مجانًا بحسابك في Pi.",
@@ -245,7 +255,8 @@ export function Landing({ lang }: { lang: Lang }) {
                     <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.message} {c.perDay.msg}</li>
                     <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.image} {c.perDay.img}</li>
                     {p.lim.smart > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.smart} {c.perDay.smart}</li>}
-                    {p.video && <li className="flex items-center gap-2 font-semibold"><Icon name="video" className="h-4 w-4 shrink-0" />{c.video}</li>}
+                    {p.lim.app > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.app} {c.perDay.app}</li>}
+                    {p.video && <li className="flex items-center gap-2 opacity-70"><Icon name="video" className="h-4 w-4 shrink-0" />{c.video}</li>}
                   </ul>
                 </div>
               ))}

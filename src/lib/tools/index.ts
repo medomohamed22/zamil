@@ -21,11 +21,9 @@ import { chartTool, datetimeTool, qrTool, thinkTool, unitsTool } from "./utility
 import { runCodeTool, sandboxAvailable } from "./runCode";
 import { generateVideoTool } from "./video";
 
-/**
- * Video generation is switched off for everyone (too costly for now; coming
- * later). With this false the video tools are never offered to the model.
- */
-export const VIDEO_ENABLED = false;
+import { VIDEO_ENABLED } from "@/lib/features";
+
+export { VIDEO_ENABLED };
 import { webFetchTool } from "./webFetch";
 import { webSearchTool } from "./webSearch";
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { VIDEO_ENABLED } from "@/lib/features";
 import { useMemo, useState } from "react";
 import type { ChatConversation } from "@/lib/agents";
 import type { ProducedFile, ProducedImage, ProducedVideo } from "@/lib/agent/types";
@@ -70,7 +71,7 @@ export function LibraryView({
     <div className="mx-auto w-full max-w-5xl px-4 pb-10">
       <h1 className="text-xl font-bold">{t(lang, "library")}</h1>
       <div role="tablist" className="mt-4 flex gap-1 border-b border-black/10 dark:border-white/10">
-        {(["images", "videos", "files"] as const).map((k) => (
+        {(VIDEO_ENABLED || videos.length > 0 ? (["images", "videos", "files"] as const) : (["images", "files"] as const)).map((k) => (
           <button
             key={k}
             role="tab"

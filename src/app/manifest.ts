@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Zamil",
     short_name: "Zamil",
-    description: "Your AI teammate on Pi: writes, searches, designs images and makes files — in English and Arabic.",
+    description: "Your AI teammate on Pi: writes, searches, designs images, makes files and works with your apps — in English and Arabic.",
     start_url: "/chat",
     scope: "/",
     display: "standalone",

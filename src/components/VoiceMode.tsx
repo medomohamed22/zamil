@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { visibleText } from "@/lib/client/chatState";
+import { speak, stopSpeaking } from "@/lib/client/tts";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -40,7 +41,8 @@ export function speakable(text: string): string {
 
 /**
  * Hands-free conversation: listen → send → read the answer aloud → listen
- * again. Uses the browser's speech recognition and speech synthesis (free).
+ * again. Listening uses the browser's speech recognition; speaking uses the
+ * free reader in lib/client/tts (device voices, else open-source Piper voices).
  */
 export function VoiceMode({
   lang,
@@ -99,16 +101,8 @@ export function VoiceMode({
   useEffect(() => {
     if (phase !== "thinking" || sending || !lastReply || lastReply.id === waitingFor.current) return;
     waitingFor.current = null;
-    const synth = window.speechSynthesis;
-    const u = new SpeechSynthesisUtterance(speakable(lastReply.text));
-    const ar = /[\u0600-\u06FF]/.test(lastReply.text);
-    u.lang = ar ? "ar-EG" : "en-US";
-    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(ar ? "ar" : "en"));
-    if (voice) u.voice = voice;
-    u.onend = () => alive.current && listen();
-    u.onerror = () => alive.current && setPhase("idle");
-    synth.cancel();
-    synth.speak(u);
+    // Same free reader as the speaker button: device voices, else Piper in the browser.
+    void speak(lastReply.text, { onEnd: () => alive.current && listen() }).catch(() => alive.current && setPhase("idle"));
     setPhase("speaking");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, sending, lastReply]);
@@ -120,7 +114,7 @@ export function VoiceMode({
       alive.current = false;
       recRef.current?.abort?.();
       recRef.current?.stop();
-      window.speechSynthesis?.cancel();
+      stopSpeaking();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -136,7 +130,7 @@ export function VoiceMode({
           type="button"
           onClick={() => {
             if (phase === "speaking") {
-              window.speechSynthesis.cancel();
+              stopSpeaking();
               listen();
             } else if (phase === "idle") listen();
             else if (phase === "listening") recRef.current?.stop();

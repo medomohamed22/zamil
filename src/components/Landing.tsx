@@ -14,12 +14,17 @@ const COPY = {
     cta: "Try it free →",
     ctaNote: "Sign in with Pi · works in Pi Browser and any browser",
     sample: {
-      q1: "Make an Eid greeting card for the Ahmed family",
-      a1: "Here's your card — the Arabic text is set cleanly.",
-      card: "Eid Mubarak",
-      cardSub: "Happy Eid · the Ahmed family",
-      q2: "And today's prayer times?",
-      prayers: [["Fajr", "05:13"], ["Dhuhr", "11:52"], ["Asr", "14:39"], ["Maghrib", "17:01"], ["Isha", "18:23"], ["Sunrise", "06:46"]],
+      q1: "Turn our Q4 sales into a short PDF report with a chart",
+      step1: "Created a PDF",
+      a1: "Your report is ready — a one-page summary with a chart.",
+      file: "Q4-report.pdf",
+      fileMeta: "PDF · 2 pages",
+      bars: [["Oct", 62], ["Nov", 78], ["Dec", 94]],
+      preview: "Preview",
+      download: "Download",
+      q2: "What's on my calendar tomorrow?",
+      step2: "Google Calendar · Read events",
+      events: [["10:00", "Team meeting", "Video call · 45 min"], ["15:30", "Call with Sara", "Project review"]],
     },
     featuresTitle: "Everything you need in one assistant",
     featuresSub: "Built for everyday use, in English and Arabic.",
@@ -30,7 +35,7 @@ const COPY = {
       ["link", "Works with your apps", "Connect Gmail, Google Calendar, Drive, Notion and more (paid passes). Zamil reads for you and asks your approval in a card before sending or changing anything."],
       ["search", "Searches the web", "News, prices and fresh facts — with sources so you can check."],
       ["globe", "Made for Pioneers", "Live Pi price in any currency, and clear answers about KYC, Mainnet and the Pi Wallet — with safety tips against scams."],
-      ["moon", "Daily life, easier", "Ask for prayer times, the weather, currency rates or today's news anytime."],
+      ["moon", "Daily life, easier", "Weather, currency rates, today's news and more — just ask."],
       ["graduation", "Study and health", "Step-by-step lessons and quizzes, and plain-language explanations of lab results."],
       ["mic", "Voice conversation", "Talk to Zamil and hear the answer; translate photos and speech."],
       ["brain", "Smart memory and projects", "Remembers your name, work and the style you like by itself; each project keeps its own memory and files. Everything stays in your Pi account."],
@@ -74,12 +79,17 @@ const COPY = {
     cta: "جرّب مجانًا ←",
     ctaNote: "تسجيل الدخول بحساب Pi · يعمل في متصفح Pi وأي متصفح",
     sample: {
-      q1: "اعمل لي كارت تهنئة بالعيد باسم عيلة أحمد",
-      a1: "صممت لك الكارت، والخط العربي مكتوب بوضوح.",
-      card: "عيد مبارك",
-      cardSub: "كل عام وأنتم بخير · عيلة أحمد",
-      q2: "ومواقيت الصلاة النهاردة؟",
-      prayers: [["الفجر", "05:13"], ["الظهر", "11:52"], ["العصر", "14:39"], ["المغرب", "17:01"], ["العشاء", "18:23"], ["الشروق", "06:46"]],
+      q1: "حوّل مبيعات الربع الأخير لتقرير PDF قصير فيه رسم بياني",
+      step1: "إنشاء ملف PDF",
+      a1: "التقرير جاهز — ملخص في صفحة واحدة مع رسم بياني.",
+      file: "تقرير-المبيعات.pdf",
+      fileMeta: "PDF · صفحتين",
+      bars: [["أكتوبر", 62], ["نوفمبر", 78], ["ديسمبر", 94]],
+      preview: "معاينة",
+      download: "تنزيل",
+      q2: "إيه مواعيدي بكرة؟",
+      step2: "تقويم جوجل · قراءة الأحداث",
+      events: [["10:00", "اجتماع الفريق", "مكالمة فيديو · 45 دقيقة"], ["15:30", "مكالمة مع سارة", "مراجعة المشروع"]],
     },
     featuresTitle: "كل اللي محتاجه في مساعد واحد",
     featuresSub: "مصمم للاستخدام اليومي، بالعربي والإنجليزي.",
@@ -90,7 +100,7 @@ const COPY = {
       ["link", "يشتغل على تطبيقاتك", "وصّل Gmail وتقويم جوجل ودرايف وNotion وغيرها (في الباقات المدفوعة). زميل يقرأ لك، ويطلب موافقتك في بطاقة قبل ما يبعت أو يغيّر أي حاجة."],
       ["search", "يبحث في الويب", "أخبار وأسعار ومعلومات محدّثة، مع المصادر لتتأكد بنفسك."],
       ["globe", "معمول لرواد Pi", "سعر Pi لحظيًا بأي عملة، وإجابات واضحة عن KYC والـ Mainnet ومحفظة Pi، مع نصائح أمان ضد النصب."],
-      ["moon", "يومك أسهل", "اسأل عن مواقيت الصلاة، والطقس، وأسعار العملات، وأهم الأخبار في أي وقت."],
+      ["moon", "يومك أسهل", "الطقس، وأسعار العملات، وأهم الأخبار وغيرها — اسأل بس."],
       ["graduation", "مذاكرة وصحة", "يشرح الدروس خطوة بخطوة ويختبرك، ويقرأ صور التحاليل ويشرحها ببساطة وأمان."],
       ["mic", "محادثة صوتية", "كلّمه بصوتك ويرد عليك بصوت، وتقدر تترجم الصور والكلام."],
       ["brain", "ذاكرة ذكية ومشاريع", "يتذكر اسمك وشغلك والأسلوب اللي بتحبه لوحده، وكل مشروع له ذاكرته وملفاته. كله محفوظ في حسابك على Pi."],
@@ -156,7 +166,7 @@ export function Landing({ lang }: { lang: Lang }) {
       </header>
 
       <main>
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-14 md:grid-cols-2 md:pt-24">
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-14 md:grid-cols-2 md:pt-24 [&>*]:min-w-0">
           <div>
             <p className="inline-block rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold dark:bg-neutral-900">{c.badge}</p>
             <h1 className={`mt-5 text-4xl font-bold md:text-6xl ${lang === "ar" ? "leading-[1.35] md:leading-[1.25]" : "leading-[1.1] tracking-tight"}`}>
@@ -174,37 +184,67 @@ export function Landing({ lang }: { lang: Lang }) {
           </div>
 
           {/* A sample conversation, drawn in HTML. */}
-          <div aria-hidden="true" className="relative">
-            <div className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-neutral-100 to-white dark:from-neutral-900 dark:to-black" />
-            <div className="rounded-3xl border border-black/10 bg-white p-5 shadow-2xl shadow-black/10 dark:border-white/10 dark:bg-neutral-950">
+          <div aria-hidden="true" className="relative min-w-0">
+            <div className="absolute -inset-3 -z-10 rounded-[2.5rem] bg-gradient-to-br from-neutral-100 via-white sm:-inset-6 to-neutral-100 dark:from-neutral-900 dark:via-black dark:to-neutral-900" />
+            <div className="space-y-4 rounded-3xl border border-black/10 bg-white p-5 shadow-2xl shadow-black/10 dark:border-white/10 dark:bg-neutral-950">
               <div className={userRow}>
                 <p className={userBubble}>{c.sample.q1}</p>
               </div>
-              <div className="mt-4 flex gap-3">
+              <div className="flex gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black font-display text-sm font-bold text-white dark:bg-white dark:text-black">Z</span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[15px] leading-8">{c.sample.a1}</p>
-                  <div className="mt-2 flex aspect-square max-w-64 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-teal-900 via-teal-800 to-amber-700 text-center text-white">
-                    <svg viewBox="0 0 48 48" className="h-14 w-14" aria-hidden="true">
-                      <path d="M34 30.5A14 14 0 0 1 17.5 12a14 14 0 1 0 16.5 18.5z" fill="#F5D27A" />
-                      <path d="M36 10l1.2 2.8L40 14l-2.8 1.2L36 18l-1.2-2.8L32 14l2.8-1.2z" fill="#FFF6DA" />
-                      <circle cx="29" cy="21" r="1.2" fill="#FFF6DA" />
-                    </svg>
-                    <span className="mt-3 text-3xl font-bold" style={{ fontFamily: "serif" }}>{c.sample.card}</span>
-                    <span className="mt-1 text-sm opacity-90">{c.sample.cardSub}</span>
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
+                    <Icon name="check" className="h-3.5 w-3.5" />
+                    {c.sample.step1}
+                  </p>
+                  <p className="mt-1 text-[15px] leading-7">{c.sample.a1}</p>
+                  {/* File card with a small chart preview */}
+                  <div className="mt-2.5 overflow-hidden rounded-2xl border border-black/10 dark:border-white/10">
+                    <div className="flex h-28 items-end gap-3 bg-gradient-to-b from-neutral-50 to-white px-5 pb-3 pt-4 dark:from-neutral-900 dark:to-neutral-950">
+                      {c.sample.bars.map(([m, v]) => (
+                        <div key={m} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                          <div className="w-full max-w-10 rounded-t-md bg-black dark:bg-white" style={{ height: `${v}%` }} />
+                          <span className="text-[10px] text-neutral-500">{m}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-3 border-t border-black/10 px-3 py-2.5 dark:border-white/10">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black">
+                        <Icon name="file" className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span dir="auto" className="block truncate text-sm font-semibold">{c.sample.file}</span>
+                        <span className="text-xs text-neutral-500">{c.sample.fileMeta}</span>
+                      </span>
+                      <span className="hidden shrink-0 rounded-full border border-black/15 px-2.5 py-1 text-[11px] font-semibold min-[380px]:inline dark:border-white/20">{c.sample.preview}</span>
+                      <span className="shrink-0 rounded-full bg-black px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-white dark:text-black">{c.sample.download}</span>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div className={`mt-4 ${userRow}`}>
+              <div className={userRow}>
                 <p className={userBubble}>{c.sample.q2}</p>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-                {c.sample.prayers.map(([n, v]) => (
-                  <span key={n} className="rounded-xl bg-neutral-100 px-2 py-2 dark:bg-neutral-900">
-                    <span className="block font-semibold">{n}</span>
-                    <span dir="ltr" className="tabular-nums text-neutral-500">{v}</span>
-                  </span>
-                ))}
+              <div className="flex gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black font-display text-sm font-bold text-white dark:bg-white dark:text-black">Z</span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
+                    <Icon name="link" className="h-3.5 w-3.5" />
+                    {c.sample.step2}
+                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {c.sample.events.map(([time, title, sub]) => (
+                      <li key={time} className="flex items-center gap-3 rounded-2xl bg-neutral-100 px-3 py-2.5 dark:bg-neutral-900">
+                        <span dir="ltr" className="w-12 shrink-0 text-sm font-bold tabular-nums">{time}</span>
+                        <span className="h-8 w-1 shrink-0 rounded-full bg-black dark:bg-white" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold">{title}</span>
+                          <span className="block truncate text-xs text-neutral-500">{sub}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </div>
           </div>

@@ -930,7 +930,13 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
       for (const c of numericCols) {
         if (c === 1 || percentCols.has(c)) continue; // a sum of percentages means nothing
         const col = ws.getColumn(c).letter;
-        r.getCell(c).value = { formula: `SUM(${col}${firstData}:${col}${lastData})` };
+        // Save the result too, so viewers that don't recalculate still show the total.
+        let sum = 0;
+        for (let rr = firstData; rr <= lastData; rr++) {
+          const v = ws.getRow(rr).getCell(c).value;
+          if (typeof v === "number") sum += v;
+        }
+        r.getCell(c).value = { formula: `SUM(${col}${firstData}:${col}${lastData})`, result: sum };
         r.getCell(c).numFmt = "#,##0.##";
       }
       r.height = 24;

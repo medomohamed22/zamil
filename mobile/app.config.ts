@@ -10,7 +10,7 @@ const config: ExpoConfig = {
   name: "Zamil",
   slug: "zamil",
   scheme: "zamil",
-  version: "1.0.0",
+  version: "1.0.1",
   orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "app.zamil.android",
-    versionCode: 1,
+    versionCode: 2,
     predictiveBackGestureEnabled: true,
     softwareKeyboardLayoutMode: "resize",
     adaptiveIcon: {
@@ -104,7 +104,7 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Zamil uses the microphone when you talk to it.",
         speechRecognitionPermission: "Zamil turns your voice into text.",
-        androidSpeechServicePackages: ["com.google.android.googlequicksearchbox", "com.google.android.tts"],
+        androidSpeechServicePackages: ["com.google.android.googlequicksearchbox", "com.google.android.as", "com.google.android.tts", "com.samsung.android.bixby.agent"],
       },
     ],
     [

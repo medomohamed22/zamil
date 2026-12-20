@@ -13,6 +13,7 @@ import { ApprovalSheet } from "~/chat/ApprovalSheet";
 import { Composer, type ComposerHandle } from "~/chat/Composer";
 import { MessageRow } from "~/chat/MessageRow";
 import { StartScreen } from "~/chat/StartScreen";
+import { UsageRing } from "~/chat/UsageRing";
 import { askNotificationsOnce } from "~/native/notify";
 import { sendMessage } from "~/store/send";
 import { useActiveChat, useChats } from "~/store/chats";
@@ -100,6 +101,7 @@ export function ChatScreen() {
           </Txt>
         )}
       </View>
+      <UsageRing />
       <IconButton name="compose" label={t("newChat")} onPress={() => useChats.getState().setActive(null)} disabled={!chat} />
     </View>
   );

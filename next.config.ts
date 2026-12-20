@@ -26,15 +26,6 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // The Android app download: Android installs it as an app.
-        source: "/downloads/:file*.apk",
-        headers: [
-          { key: "Content-Type", value: "application/vnd.android.package-archive" },
-          { key: "Content-Disposition", value: 'attachment; filename="zamil.apk"' },
-          { key: "Cache-Control", value: "public, max-age=600" },
-        ],
-      },
-      {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

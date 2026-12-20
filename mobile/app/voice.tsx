@@ -7,9 +7,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSpring, wit
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { visibleText } from "@/lib/client/chatState";
 import { detectSpeechLangCode } from "~/native/speechLang";
-import { useT } from "~/lib/i18n";
+import { useLang, useT } from "~/lib/i18n";
 import { haptic } from "~/native/haptics";
-import { micAllowed, voiceLang } from "~/native/speech";
+import { micAllowed, recognizerOptions, speechErrorText } from "~/native/speech";
 import { sendMessage } from "~/store/send";
 import { useChats } from "~/store/chats";
 import { IconButton } from "~/ui/Button";
@@ -22,6 +22,7 @@ type Phase = "idle" | "listening" | "thinking" | "speaking";
 /** Talk with Zamil: listen → send → read the answer aloud → listen again (Android's own speech engines). */
 export default function VoiceScreen() {
   const t = useT();
+  const lang = useLang();
   const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState<Phase>("idle");
   const [heard, setHeard] = useState("");
@@ -55,7 +56,12 @@ export default function VoiceScreen() {
       void sendMessage(said);
     } else setPhase("idle");
   });
-  useSpeechRecognitionEvent("error", () => alive.current && setPhase("idle"));
+  useSpeechRecognitionEvent("error", (e) => {
+    if (!alive.current) return;
+    setPhase("idle");
+    const msg = speechErrorText(e.error, lang);
+    if (msg) setHeard(msg);
+  });
 
   async function listen() {
     Speech.stop();
@@ -66,13 +72,12 @@ export default function VoiceScreen() {
     text.current = "";
     setHeard("");
     setPhase("listening");
-    ExpoSpeechRecognitionModule.start({
-      lang: voiceLang(),
-      interimResults: true,
-      continuous: false,
-      addsPunctuation: true,
-      volumeChangeEventOptions: { enabled: true, intervalMillis: 80 },
-    });
+    try {
+      ExpoSpeechRecognitionModule.start({ ...recognizerOptions(false), volumeChangeEventOptions: { enabled: true, intervalMillis: 80 } });
+    } catch {
+      setPhase("idle");
+      setHeard(speechErrorText("unknown", lang) ?? "");
+    }
   }
 
   useEffect(() => {

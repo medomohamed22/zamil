@@ -204,9 +204,9 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
             {text.length} / {maxChars}
           </Txt>
         )}
-        {dictation.error === "not-allowed" && (
-          <Txt size={12} color={c.danger} style={{ paddingHorizontal: 10 }}>
-            {t("micPermission")}
+        {dictation.error && (
+          <Txt size={12.5} color={c.danger} style={{ paddingHorizontal: 10 }}>
+            {dictation.error}
           </Txt>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -229,7 +229,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
           )}
           {sending ? (
             <IconButton name="stop" label={t("stop")} filled onPress={stopReply} />
-          ) : canVoice && (dictation.listening || empty) ? (
+          ) : dictation.listening || empty ? (
             <Press
               onPress={() => {
                 haptic.tap();

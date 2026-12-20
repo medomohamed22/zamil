@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { getContentUriAsync } from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
-import * as MediaLibrary from "expo-media-library";
+import { Asset, requestPermissionsAsync as requestMediaPermissions } from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { kv } from "~/lib/kv";
@@ -83,22 +83,18 @@ export async function saveFile(f: ProducedFile) {
   }
 }
 
-/** Save a generated image to the gallery (asks only for "add photos" access). */
+/** Save a generated image to the gallery (asks only for "add photos" access, never to read your photos). */
 export async function saveImage(img: ProducedImage) {
+  let uri: string;
   try {
-    const perm = await MediaLibrary.requestPermissionsAsync(true);
+    uri = await localImage(img);
+  } catch {
+    return toast(t("downloadFailed"));
+  }
+  try {
+    const perm = await requestMediaPermissions(true, ["photo"]);
     if (!perm.granted) return toast(t("downloadFailed"));
-    let uri = img.url;
-    if (uri.startsWith("data:")) {
-      const m = /^data:([^;,]+);base64,(.*)$/s.exec(uri);
-      if (!m) throw new Error("bad");
-      uri = cacheFile(`${img.id}.${m[1].split("/")[1] ?? "png"}`, m[2]);
-    } else if (uri.startsWith("https://")) {
-      const dest = new File(dlDir(), `${img.id}.${img.mime.split("/")[1] ?? "webp"}`);
-      if (dest.exists) dest.delete();
-      uri = (await File.downloadFileAsync(uri, dest)).uri;
-    }
-    await MediaLibrary.saveToLibraryAsync(uri);
+    await Asset.create(uri);
     haptic.success();
     toast(t("savedToGallery"));
   } catch {
@@ -106,18 +102,25 @@ export async function saveImage(img: ProducedImage) {
   }
 }
 
+/** The image as a local file (written from inline data, or downloaded from its link). */
+async function localImage(img: ProducedImage): Promise<string> {
+  const ext = (mime: string) => (mime.split("/")[1] ?? "png").replace("jpeg", "jpg");
+  if (img.url.startsWith("data:")) {
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(img.url);
+    if (!m) throw new Error("bad image");
+    return cacheFile(`${img.id}.${ext(m[1])}`, m[2]);
+  }
+  if (img.url.startsWith("https://")) {
+    const dest = new File(dlDir(), `${img.id}.${ext(img.mime)}`);
+    if (dest.exists) dest.delete();
+    return (await File.downloadFileAsync(img.url, dest)).uri;
+  }
+  return img.url; // already a file on the phone
+}
+
 export async function shareImage(img: ProducedImage) {
   try {
-    let uri = img.url;
-    if (uri.startsWith("data:")) {
-      const m = /^data:([^;,]+);base64,(.*)$/s.exec(uri);
-      if (m) uri = cacheFile(`${img.id}.${m[1].split("/")[1] ?? "png"}`, m[2]);
-    } else if (uri.startsWith("https://")) {
-      const dest = new File(dlDir(), `${img.id}.${img.mime.split("/")[1] ?? "webp"}`);
-      if (dest.exists) dest.delete();
-      uri = (await File.downloadFileAsync(uri, dest)).uri;
-    }
-    await Sharing.shareAsync(uri, { mimeType: img.mime });
+    await Sharing.shareAsync(await localImage(img), { mimeType: img.mime });
   } catch {
     toast(t("downloadFailed"));
   }

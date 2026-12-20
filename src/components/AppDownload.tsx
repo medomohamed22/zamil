@@ -5,8 +5,8 @@ import Link from "next/link";
 import { inPiBrowser, openExternal } from "@/lib/client/pi";
 import { Icon, type IconName } from "./icons";
 
-/** The APK is published as a GitHub release; this link always points to the newest one. */
-const APK_URL = "https://github.com/medomohamed22/zamil/releases/latest/download/zamil.apk";
+/** The signed APK, served by the website (replaced on each new version). */
+const APK_URL = "https://zamil-two.vercel.app/downloads/zamil.apk";
 
 const COPY = {
   en: {

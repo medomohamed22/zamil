@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createShare, mediaStoreEnabled, sanitizeShare } from "@/lib/server/media";
+import { createShare, getShare, mediaStoreEnabled, sanitizeShare } from "@/lib/server/media";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { authSession } from "@/lib/server/pi";
 
@@ -30,5 +30,18 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error(JSON.stringify({ event: "share_failed", error: err instanceof Error ? err.message.slice(0, 300) : String(err) }));
     return NextResponse.json({ error: "failed" }, { status: 502 });
+  }
+}
+
+/** GET /api/share?id=… — a shared chat (public, like its /s/<id> page), for the Android app. */
+export async function GET(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id") ?? "";
+  if (!rateLimit(`share-get:${clientIp(req.headers)}`, 120, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  try {
+    const chat = await getShare(id);
+    if (!chat) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    return NextResponse.json({ chat }, { headers: { "Cache-Control": "public, max-age=300" } });
+  } catch {
+    return NextResponse.json({ error: "upstream_error" }, { status: 502 });
   }
 }

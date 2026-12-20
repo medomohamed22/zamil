@@ -28,6 +28,8 @@ import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, 
 import { logRun } from "@/lib/server/media";
 import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
+import { pushToUsers } from "@/lib/server/push";
+import { saveDetachedReply } from "@/lib/server/detached";
 import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, authSession, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
@@ -122,6 +124,26 @@ export async function POST(req: NextRequest) {
   }
 
   const clientId = clientIp(req.headers);
+  // The Android app keeps a reply going on the server if the phone leaves the
+  // app mid-reply: when it disconnects, the run continues, is saved to the chat
+  // and a notification says it's ready. A Stop in the app sets a flag that ends it.
+  const runId = typeof body.runId === "string" && /^[\w-]{8,64}$/.test(body.runId) ? body.runId : null;
+  const appClient = body.client === "android" && runId !== null;
+  const runCtrl = new AbortController();
+  let detached = false;
+  req.signal.addEventListener("abort", () => {
+    if (!appClient) return runCtrl.abort();
+    detached = true;
+    const poll = setInterval(async () => {
+      if (runCtrl.signal.aborted) return clearInterval(poll);
+      const r = await piDb<{ value?: unknown } | null>("kv_get", { key: `stop:${runId}` }).catch(() => null);
+      if (r?.value) {
+        clearInterval(poll);
+        runCtrl.abort();
+      }
+    }, 3000);
+  });
+  const runSignal = runCtrl.signal;
   const burst = rateLimit(`chat:${session.uid}`, SERVER_KEY_LIMIT, SERVER_KEY_WINDOW_MS);
   if (!burst.ok) {
     return NextResponse.json(
@@ -165,11 +187,11 @@ export async function POST(req: NextRequest) {
   const userKey: string | undefined = undefined;
   const toolQuota = async (kind: "image" | "video" | "code", amount = 1) => {
     if (kind === "video") {
-      const r = await piDb<{ ok?: boolean }>("video_use", { uid: session.uid }, req.signal);
+      const r = await piDb<{ ok?: boolean }>("video_use", { uid: session.uid }, runSignal);
       if (!r.ok) throw new Error(piQuotaToolError("video", msgQuota.tier));
       return;
     }
-    const r = await piQuota(session.uid, kind, amount, req.signal);
+    const r = await piQuota(session.uid, kind, amount, runSignal);
     if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
   };
 
@@ -194,7 +216,7 @@ export async function POST(req: NextRequest) {
       const tools = await appTools(
         appSession,
         async () => {
-          const q = await piQuota(session.uid, "app", 1, req.signal, appLimits);
+          const q = await piQuota(session.uid, "app", 1, runSignal, appLimits);
           if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
         },
         session.uid,
@@ -237,7 +259,7 @@ export async function POST(req: NextRequest) {
     const lastDropped = dropped[dropped.length - 1];
     if (dropped.length > 0 && lastDropped?.id) {
       try {
-        summary = await summarizeTurns(auth, model, prevSummary, dropped, req.signal);
+        summary = await summarizeTurns(auth, model, prevSummary, dropped, runSignal);
         newSummary = { text: summary, upToId: lastDropped.id };
       } catch {
         // Keep going without a new summary (older messages are just dropped).
@@ -260,7 +282,7 @@ export async function POST(req: NextRequest) {
       turns,
       tools,
       emit,
-      signal: req.signal,
+      signal: runSignal,
       imageRefs,
       serverKey: !userKey,
       consumeQuota: toolQuota,
@@ -343,8 +365,26 @@ export async function POST(req: NextRequest) {
 
   if (wantsStream) {
     return sse(async (send) => {
-      const reply = await run(send);
+      // While detached, an approval card can only be answered in the app: say so by push.
+      const emit = (e: AgentEvent) => {
+        if (detached && e.type === "approval") {
+          void pushToUsers([session.uid], {
+            title: { en: "Zamil needs your approval", ar: "زميل ينتظر موافقتك" },
+            body: { en: e.approval.actions.join(", ") || "Open Zamil to approve or reject.", ar: e.approval.actions.join("، ") || "افتح زميل للموافقة أو الرفض." },
+            channel: "approvals",
+            data: { chatId: String(body.chatId ?? "") },
+          });
+        }
+        send(e);
+      };
+      const work = run(emit);
+      // Keep the function alive until the reply is done, even if the phone disconnected.
+      if (appClient) after(() => work.catch(() => undefined));
+      const reply = await work;
       send({ type: "done", reply });
+      if (detached && !runSignal.aborted) {
+        after(() => saveDetachedReply(session.uid, body, allTurns, reply));
+      }
     });
   }
 

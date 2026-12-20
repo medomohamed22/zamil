@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Build the Android release APK on this machine (no Android Studio needed).
+#   ANDROID_HOME   Android SDK (default /opt/android-sdk)
+#   JDK17          JDK 17 for Gradle (default /usr/lib/jvm/java-17-openjdk-amd64)
+#   ZAMIL_KEYSTORE / ZAMIL_KEYSTORE_PASSWORD / ZAMIL_KEY_ALIAS   release signing (optional;
+#                  without them the APK is signed with the debug key, for testing only)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
+JDK17="${JDK17:-/usr/lib/jvm/java-17-openjdk-amd64}"
+export JAVA_HOME="$JDK17"
+export EXPO_NO_TELEMETRY=1
+
+CI=1 npx expo prebuild --platform android --clean --no-install >/dev/null
+
+props=android/gradle.properties
+sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' "$props"
+sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a,arm64-v8a/' "$props"
+{
+  echo "org.gradle.java.installations.paths=$JDK17"
+  echo "org.gradle.java.installations.auto-download=false"
+  echo "org.gradle.java.installations.auto-detect=false"
+} >> "$props"
+echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+if [[ -n "${ZAMIL_KEYSTORE:-}" ]]; then
+  # Sign the release with the real key (kept outside the repository).
+  {
+    echo "ZAMIL_UPLOAD_STORE_FILE=$ZAMIL_KEYSTORE"
+    echo "ZAMIL_UPLOAD_KEY_ALIAS=${ZAMIL_KEY_ALIAS:-zamil}"
+    echo "ZAMIL_UPLOAD_STORE_PASSWORD=$ZAMIL_KEYSTORE_PASSWORD"
+    echo "ZAMIL_UPLOAD_KEY_PASSWORD=$ZAMIL_KEYSTORE_PASSWORD"
+  } >> "$props"
+  python3 - <<'PY'
+import re
+p = "android/app/build.gradle"
+s = open(p).read()
+release = """        release {
+            storeFile file(ZAMIL_UPLOAD_STORE_FILE)
+            storePassword ZAMIL_UPLOAD_STORE_PASSWORD
+            keyAlias ZAMIL_UPLOAD_KEY_ALIAS
+            keyPassword ZAMIL_UPLOAD_KEY_PASSWORD
+        }
+"""
+s = s.replace("    signingConfigs {\n", "    signingConfigs {\n" + release, 1)
+# Release builds use the release key (debug builds keep the debug key).
+head, sep, tail = s.partition("buildTypes {")
+tail = re.sub(r"(release \{[^}]*?)signingConfig signingConfigs\.debug", r"\1signingConfig signingConfigs.release", tail, count=1, flags=re.S)
+open(p, "w").write(head + sep + tail)
+PY
+fi
+
+cd android
+./gradlew assembleRelease --no-daemon -q
+ls -la app/build/outputs/apk/release/

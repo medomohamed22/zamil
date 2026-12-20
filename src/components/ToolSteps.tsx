@@ -3,69 +3,10 @@
 import { useEffect, useState } from "react";
 import type { TodoItem, ToolStep } from "@/lib/agent/types";
 import { t, type UILang } from "@/lib/i18n";
-import { Icon, type IconName } from "./icons";
-import { appActionLabel } from "@/lib/client/appActions";
+import { Icon } from "./icons";
+import { toolLabel } from "@/lib/client/toolLabels";
 
-/** Icon + label per tool. Unknown tools fall back to a generic label. */
-const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
-  web_search: { icon: "globe", en: "Searched the web", ar: "بحث في الويب" },
-  web_fetch: { icon: "link", en: "Read a web page", ar: "قراءة صفحة ويب" },
-  read_file: { icon: "file", en: "Read a file", ar: "قراءة ملف" },
-  create_pdf: { icon: "file", en: "Created a PDF", ar: "إنشاء ملف PDF" },
-  create_docx: { icon: "file", en: "Created a Word document", ar: "إنشاء مستند Word" },
-  create_xlsx: { icon: "file", en: "Created a spreadsheet", ar: "إنشاء جدول Excel" },
-  create_pptx: { icon: "file", en: "Created a presentation", ar: "إنشاء عرض PowerPoint" },
-  draft_email: { icon: "mail", en: "Drafted a message", ar: "كتابة مسودة" },
-  generate_image: { icon: "image", en: "Generated an image", ar: "توليد صورة" },
-  edit_image: { icon: "image", en: "Edited an image", ar: "تعديل صورة" },
-  generate_video: { icon: "video", en: "Generated a video", ar: "توليد فيديو" },
-  load_skill: { icon: "book", en: "Loaded a skill", ar: "تحميل مهارة" },
-  todo_write: { icon: "list", en: "Updated the plan", ar: "تحديث خطة العمل" },
-  calculate: { icon: "code", en: "Calculated", ar: "عملية حسابية" },
-  image_add_text: { icon: "edit", en: "Wrote text on the image", ar: "كتابة نص على الصورة" },
-  image_shape: { icon: "image", en: "Drew a shape", ar: "رسم شكل على الصورة" },
-  image_overlay: { icon: "image", en: "Placed an overlay", ar: "تركيب صورة فوق صورة" },
-  image_adjust: { icon: "image", en: "Adjusted colors", ar: "ضبط الألوان والإضاءة" },
-  image_crop_resize: { icon: "image", en: "Cropped / resized", ar: "قص وتغيير المقاس" },
-  image_collage: { icon: "image", en: "Made a collage", ar: "تجميع الصور" },
-  design_compose: { icon: "sparkle", en: "Composed a design", ar: "تصميم بطبقات" },
-  view_image: { icon: "eye", en: "Checked the image", ar: "مراجعة الصورة" },
-  weather: { icon: "globe", en: "Checked the weather", ar: "حالة الطقس" },
-  prayer_times: { icon: "clock", en: "Prayer times", ar: "مواقيت الصلاة" },
-  currency_convert: { icon: "globe", en: "Converted currency", ar: "تحويل العملات" },
-  wikipedia: { icon: "book", en: "Looked up Wikipedia", ar: "البحث في ويكيبيديا" },
-  news: { icon: "globe", en: "Read the news", ar: "قراءة الأخبار" },
-  datetime: { icon: "clock", en: "Checked date/time", ar: "حساب التاريخ والوقت" },
-  convert_units: { icon: "code", en: "Converted units", ar: "تحويل الوحدات" },
-  chart: { icon: "image", en: "Drew a chart", ar: "رسم بياني" },
-  qr_code: { icon: "image", en: "Made a QR code", ar: "رمز QR" },
-  think: { icon: "brain", en: "Thought it through", ar: "تفكير" },
-  run_code: { icon: "code", en: "Ran code", ar: "تشغيل كود" },
-  load_tools: { icon: "list", en: "Loaded tools", ar: "تحميل أدوات" },
-  memory_save: { icon: "brain", en: "Saved to memory", ar: "حفظ في الذاكرة" },
-  memory_forget: { icon: "brain", en: "Removed from memory", ar: "حذف من الذاكرة" },
-  pi_price: { icon: "globe", en: "Checked the Pi price", ar: "سعر Pi الآن" },
-  // Connected apps (Composio)
-  COMPOSIO_SEARCH_TOOLS: { icon: "link", en: "Getting your app ready", ar: "تجهيز التطبيق" },
-  COMPOSIO_GET_TOOL_SCHEMAS: { icon: "link", en: "Getting your app ready", ar: "تجهيز التطبيق" },
-  COMPOSIO_MULTI_EXECUTE_TOOL: { icon: "link", en: "Used your app", ar: "استخدام تطبيقك" },
-  COMPOSIO_MANAGE_CONNECTIONS: { icon: "link", en: "Connecting an app", ar: "ربط تطبيق" },
-  COMPOSIO_WAIT_FOR_CONNECTIONS: { icon: "link", en: "Waiting for the app", ar: "انتظار التطبيق" },
-};
-
-/** Tools whose detail is shown as words, not as the raw value. */
-const APP_ACTION_TOOL = "COMPOSIO_MULTI_EXECUTE_TOOL";
-
-export function toolLabel(name: string, lang: UILang, detail?: string): { icon: IconName; label: string; showDetail: boolean } {
-  // App actions: "Gmail · Send email" instead of the tool's name.
-  if (name === APP_ACTION_TOOL && detail && /^[A-Z0-9_,]+$/.test(detail)) {
-    return { icon: "link", label: detail.split(",").map((s) => appActionLabel(s, lang)).join(" + "), showDetail: false };
-  }
-  const meta = TOOL_META[name];
-  // Unknown tools: a plain word instead of a long technical name.
-  if (!meta) return { icon: "sparkle", label: lang === "ar" ? "خطوة" : "Step", showDetail: false };
-  return { icon: meta.icon, label: lang === "ar" ? meta.ar : meta.en, showDetail: !name.startsWith("COMPOSIO_") };
-}
+export { toolLabel };
 
 function StatusIcon({ status }: { status: ToolStep["status"] }) {
   if (status === "running") {

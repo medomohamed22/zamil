@@ -8,6 +8,12 @@ import { finishPiRedirect } from "@/lib/client/pi";
 export function PiCallback() {
   const [error, setError] = useState("");
   useEffect(() => {
+    // Sign-in started by the Android app: hand the result back to it (the app checks the state).
+    const hash = window.location.hash.slice(1);
+    if (/(^|&)state=app_[0-9a-f]{32}(&|$)/.test(hash)) {
+      window.location.replace(`zamil://auth#${hash}`);
+      return;
+    }
     finishPiRedirect()
       .then(() => window.location.replace("/chat"))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "failed"));

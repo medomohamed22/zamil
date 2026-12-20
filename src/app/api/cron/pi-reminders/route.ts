@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { pushToUsers } from "@/lib/server/push";
 import { notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
 
 /**
@@ -25,6 +26,17 @@ export async function GET(req: NextRequest) {
       subroute: "/chat",
     })),
   );
+  // The Android app too (when Firebase is set up).
+  for (const u of due) {
+    await pushToUsers([u.uid], {
+      title: { en: "Your Zamil pass ends soon", ar: "باقة زميل تنتهي قريبًا" },
+      body: {
+        en: `Zamil ${u.plan} ends on ${u.plan_until.slice(0, 10)}. Renew to keep your limits.`,
+        ar: `تنتهي باقة ${u.plan} في ${u.plan_until.slice(0, 10)}. جدّدها لتحتفظ بحدودك.`,
+      },
+      channel: "plan",
+    });
+  }
   if (due.length) await piDb("expiry_notified", { uids: due.map((u) => u.uid) });
 
   const cleanup = await piDb<{ usage: number; quotes: number; rate: number; db_bytes: number; chat_bytes: number }>("cleanup", {}).catch(

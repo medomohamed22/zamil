@@ -1,0 +1,273 @@
+import type React from "react";
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { TextInput, View } from "react-native";
+import { Image } from "expo-image";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImageManipulator from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
+import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from "react-native-reanimated";
+import { router } from "expo-router";
+import type { Attachment } from "@/lib/agents";
+import { uid } from "@/lib/client/chatState";
+import { API_BASE } from "~/lib/config";
+import { textDir, useLang, useT } from "~/lib/i18n";
+import { authHeader } from "~/lib/session";
+import { haptic } from "~/native/haptics";
+import { speechAvailable, useDictation } from "~/native/speech";
+import { sendMessage, stopReply, type ToolHint } from "~/store/send";
+import { useChats } from "~/store/chats";
+import { useMe } from "~/store/me";
+import { Icon } from "~/ui/Icon";
+import { IconButton } from "~/ui/Button";
+import { Press } from "~/ui/Press";
+import { Sheet, SheetItem, type SheetRef } from "~/ui/Sheet";
+import { toast } from "~/ui/Toast";
+import { Txt } from "~/ui/Txt";
+import { fonts, radius, useColors } from "~/ui/theme";
+
+const MAX_ATTACHMENTS = 5;
+const MAX_DOC_BYTES = 4 * 1024 * 1024;
+
+export const HINTS: { id: ToolHint; icon: "sparkle" | "globe" | "file" | "graduation" | "code"; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintCode" }[] = [
+  { id: "image", icon: "sparkle", key: "hintImage" },
+  { id: "search", icon: "globe", key: "hintSearch" },
+  { id: "file", icon: "file", key: "hintFile" },
+  { id: "study", icon: "graduation", key: "hintStudy" },
+  { id: "code", icon: "code", key: "hintCode" },
+];
+
+export interface ComposerHandle {
+  prefill: (text: string, hint?: ToolHint | null) => void;
+  addFiles: (files: { uri: string; name: string; mime: string; size?: number }[]) => void;
+  setText: (text: string) => void;
+}
+
+/** The message box: text, photos/files, tool hint, dictation, voice mode, send/stop. */
+export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref) {
+  const c = useColors();
+  const t = useT();
+  const lang = useLang();
+  const sending = useChats((s) => s.sendingId !== null);
+  const me = useMe((s) => s.me);
+  const maxChars = me?.user.tier === "free" ? me.trialInputChars : undefined;
+  const [text, setText] = useState("");
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [hint, setHint] = useState<ToolHint | null>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const menu = useRef<SheetRef>(null);
+  const before = useRef("");
+  const dictation = useDictation((spoken) => setText(before.current ? `${before.current} ${spoken}` : spoken));
+  const canVoice = speechAvailable();
+
+  const reading = atts.some((a) => a.extract === "reading");
+  const empty = text.trim() === "" && atts.length === 0;
+
+  useImperativeHandle(ref, () => ({
+    prefill(next, h) {
+      setText(next);
+      setHint(h ?? null);
+      setTimeout(() => inputRef.current?.focus(), 60);
+    },
+    addFiles(files) {
+      void addFiles(files);
+    },
+    setText,
+  }));
+
+  async function readDoc(att: Attachment, uri: string) {
+    const patch = (p: Partial<Attachment>) => setAtts((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
+    if (att.size > MAX_DOC_BYTES) return patch({ extract: "failed", extractError: t("fileTooLarge") });
+    try {
+      const form = new FormData();
+      form.append("file", { uri, name: att.name, type: att.mime } as unknown as Blob);
+      const res = await fetch(`${API_BASE}/api/files/extract`, { method: "POST", body: form, headers: authHeader() });
+      const d = (await res.json()) as { text?: string; info?: string | null; message?: string };
+      if (res.ok && d.text) patch({ extract: "ready", text: d.text, textInfo: d.info ?? undefined });
+      else patch({ extract: "failed", extractError: d.message ?? t("fileUnreadable") });
+    } catch {
+      patch({ extract: "failed", extractError: t("fileUnreadable") });
+    }
+  }
+
+  async function addFiles(files: { uri: string; name: string; mime: string; size?: number }[]) {
+    const room = Math.max(0, MAX_ATTACHMENTS - atts.length);
+    const picked = files.slice(0, room);
+    if (files.length > room) toast(lang === "ar" ? `حد أقصى ${MAX_ATTACHMENTS} ملفات` : `Up to ${MAX_ATTACHMENTS} files`);
+    for (const f of picked) {
+      const att: Attachment = { id: uid(), name: f.name, mime: f.mime || "application/octet-stream", size: f.size ?? 0 };
+      if (att.mime.startsWith("image/")) {
+        try {
+          const r = await ImageManipulator.manipulateAsync(f.uri, [{ resize: { width: 1024 } }], { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+          att.dataUrl = `data:image/jpeg;base64,${r.base64}`;
+          att.mime = "image/jpeg";
+        } catch {
+          continue;
+        }
+        setAtts((prev) => [...prev, att]);
+      } else {
+        att.extract = "reading";
+        setAtts((prev) => [...prev, att]);
+        void readDoc(att, f.uri);
+      }
+    }
+  }
+
+  async function pickPhotos() {
+    menu.current?.close();
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: MAX_ATTACHMENTS, quality: 1 });
+    if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? "photo.jpg", mime: a.mimeType ?? "image/jpeg", size: a.fileSize })));
+  }
+  async function takePhoto() {
+    menu.current?.close();
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return toast(t("cameraPermission"));
+    const r = await ImagePicker.launchCameraAsync({ quality: 1 });
+    if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? "camera.jpg", mime: a.mimeType ?? "image/jpeg", size: a.fileSize })));
+  }
+  async function pickFiles() {
+    menu.current?.close();
+    const r = await DocumentPicker.getDocumentAsync({
+      multiple: true,
+      copyToCacheDirectory: true,
+      type: ["application/pdf", "application/vnd.openxmlformats-officedocument.*", "text/*", "application/json", "image/*"],
+    });
+    if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.name, mime: a.mimeType ?? "application/octet-stream", size: a.size })));
+  }
+
+  function submit() {
+    if (dictation.listening) dictation.stop();
+    const msg = text.trim();
+    if ((!msg && !atts.length) || sending || reading) return;
+    if (maxChars && msg.length > maxChars) return toast(t("trialTooLong").replace("{n}", String(maxChars)));
+    const files = atts;
+    const h = hint;
+    setText("");
+    setAtts([]);
+    setHint(null);
+    void sendMessage(msg, files, h ?? undefined);
+  }
+
+  const dir = text.trim() ? textDir(text, lang) : lang === "ar" ? "rtl" : "ltr";
+  return (
+    <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, backgroundColor: c.bg }}>
+      {atts.length > 0 && (
+        <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }} layout={LinearTransition}>
+          {atts.map((a) => (
+            <Animated.View key={a.id} entering={ZoomIn.duration(180)} exiting={FadeOut.duration(120)} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 6, paddingEnd: 4 }}>
+              {a.dataUrl ? (
+                <Image source={{ uri: a.dataUrl }} style={{ width: 40, height: 40, borderRadius: 10 }} contentFit="cover" />
+              ) : (
+                <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: c.invBg, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="file" size={18} color={c.invText} />
+                </View>
+              )}
+              <View style={{ maxWidth: 130 }}>
+                <Txt size={12.5} weight={600} numberOfLines={1}>
+                  {a.name}
+                </Txt>
+                <Txt size={11.5} color={a.extract === "failed" ? c.danger : c.muted} numberOfLines={1}>
+                  {a.extract === "reading" ? t("fileReading") : a.extract === "ready" ? t("fileRead") : a.extract === "failed" ? t("fileNotRead") : ""}
+                </Txt>
+              </View>
+              <IconButton name="close" size={30} label={t("removeAttachment")} onPress={() => setAtts((p) => p.filter((x) => x.id !== a.id))} color={c.muted} />
+            </Animated.View>
+          ))}
+        </Animated.ScrollView>
+      )}
+      <View style={{ borderWidth: 1, borderColor: c.borderStrong, borderRadius: 26, backgroundColor: c.dark ? c.surface : c.bg, paddingHorizontal: 6, paddingTop: 4, paddingBottom: 6, elevation: c.dark ? 0 : 2, shadowColor: "#000" }}>
+        <TextInput
+          ref={inputRef}
+          value={text}
+          onChangeText={setText}
+          placeholder={hint ? t(HINTS.find((h) => h.id === hint)!.key) : t("message")}
+          placeholderTextColor={c.muted}
+          multiline
+          maxLength={maxChars}
+          style={{
+            minHeight: 44,
+            maxHeight: 160,
+            paddingHorizontal: 10,
+            paddingVertical: 10,
+            fontSize: 16,
+            fontFamily: dir === "rtl" ? fonts.arabic[400] : fonts.latin[400],
+            color: c.text,
+            textAlign: dir === "rtl" ? "right" : "left",
+            writingDirection: dir,
+            textAlignVertical: "top",
+          }}
+          cursorColor={c.text}
+          selectionColor={c.muted}
+          accessibilityLabel={t("message")}
+        />
+        {maxChars !== undefined && text.length > maxChars * 0.6 && (
+          <Txt size={11} color={text.length >= maxChars ? c.danger : c.muted} style={{ textAlign: "right", paddingHorizontal: 10 }}>
+            {text.length} / {maxChars}
+          </Txt>
+        )}
+        {dictation.error === "not-allowed" && (
+          <Txt size={12} color={c.danger} style={{ paddingHorizontal: 10 }}>
+            {t("micPermission")}
+          </Txt>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <IconButton name="plus" label={t("attach")} onPress={() => menu.current?.open()} disabled={sending} />
+          {hint && (
+            <Animated.View entering={FadeIn} exiting={FadeOut}>
+              <Press onPress={() => setHint(null)} style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: c.surface2, borderRadius: 999, paddingStart: 12, paddingEnd: 8, height: 32 }}>
+                <Txt size={12.5} weight={600}>
+                  {t(HINTS.find((h) => h.id === hint)!.key)}
+                </Txt>
+                <Icon name="close" size={13} color={c.text} />
+              </Press>
+            </Animated.View>
+          )}
+          <View style={{ flex: 1 }} />
+          {canVoice && !sending && !dictation.listening && empty && (
+            <Animated.View entering={ZoomIn.duration(160)}>
+              <IconButton name="wave" label={t("voiceMode")} filled onPress={() => router.push("/voice")} />
+            </Animated.View>
+          )}
+          {sending ? (
+            <IconButton name="stop" label={t("stop")} filled onPress={stopReply} />
+          ) : canVoice && (dictation.listening || empty) ? (
+            <Press
+              onPress={() => {
+                haptic.tap();
+                if (dictation.listening) dictation.stop();
+                else {
+                  before.current = text.trim();
+                  void dictation.start();
+                }
+              }}
+              accessibilityLabel={dictation.listening ? t("voiceStop") : t("voiceInput")}
+              style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: dictation.listening ? c.danger : "transparent" }}
+            >
+              <Icon name={dictation.listening ? "stop" : "mic"} size={20} color={dictation.listening ? "#fff" : c.text} />
+            </Press>
+          ) : (
+            <IconButton name="send" label={t("send")} filled onPress={submit} disabled={empty || reading} />
+          )}
+        </View>
+      </View>
+      <Sheet ref={menu}>
+        <SheetItem icon="camera" label={t("takePhoto")} onPress={() => void takePhoto()} />
+        <SheetItem icon="image" label={t("choosePhoto")} onPress={() => void pickPhotos()} />
+        <SheetItem icon="paperclip" label={t("chooseFile")} onPress={() => void pickFiles()} />
+        <View style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />
+        {HINTS.map((h) => (
+          <SheetItem
+            key={h.id}
+            icon={h.icon}
+            label={t(h.key)}
+            selected={hint === h.id}
+            onPress={() => {
+              setHint(h.id);
+              menu.current?.close();
+              setTimeout(() => inputRef.current?.focus(), 250);
+            }}
+          />
+        ))}
+      </Sheet>
+    </View>
+  );
+});

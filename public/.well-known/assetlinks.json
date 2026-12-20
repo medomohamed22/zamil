@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.zamil.android",
+      "sha256_cert_fingerprints": ["0D:00:20:16:76:8C:FB:7E:60:90:02:06:1C:8C:EF:8C:8A:18:19:8C:45:F9:79:7D:F3:CC:C2:79:96:05:0E:EF"]
+    }
+  }
+]

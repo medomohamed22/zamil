@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Copied from pdfjs-dist at build time.
     "public/pdf.worker.min.mjs",
+    // The Android app (Expo) has its own setup.
+    "mobile/**",
     // Supabase Edge Functions run on Deno, not Node.
     "supabase/**",
   ]),

@@ -352,6 +352,7 @@ export function Landing({ lang }: { lang: Lang }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5">
           <span>© 2026 Zamil</span>
           <nav className="flex gap-5">
+            <Link href="/app" className="font-semibold hover:text-black dark:hover:text-white">Android</Link>
             <Link href="/privacy" className="hover:text-black dark:hover:text-white">{c.privacy}</Link>
             <Link href="/terms" className="hover:text-black dark:hover:text-white">{c.terms}</Link>
           </nav>

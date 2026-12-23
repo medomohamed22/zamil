@@ -6,9 +6,8 @@ import { ASSISTANT_ICONS, templates, type AssistantRow } from "@/lib/assistants"
 import { STUDIO_TEXT } from "@/lib/studioText";
 import { assistantIcon } from "~/chat/StartScreen";
 import { api, ApiError } from "~/lib/api";
-import { API_BASE } from "~/lib/config";
 import { textDir, useLang, useT } from "~/lib/i18n";
-import { authHeader } from "~/lib/session";
+import { DocError, readDoc } from "~/lib/readDoc";
 import { track } from "~/lib/track";
 import { useChats } from "~/store/chats";
 import { Button, IconButton } from "~/ui/Button";
@@ -25,7 +24,6 @@ interface Studio {
   limits: { tasks: boolean; assistants: number; files: number; fileChars: number };
 }
 type Draft = Omit<AssistantRow, "id"> & { id?: string };
-const MAX_UPLOAD = 4 * 1024 * 1024;
 const BLANK: Draft = { name: "", icon: "sparkle", description: "", instructions: "", skills: [], file_ids: [], starters: [] };
 const studio = <T,>(body: Record<string, unknown>) => api<T>("/api/studio", body, { timeoutMs: 60_000 });
 
@@ -93,16 +91,11 @@ export default function Assistants() {
       let problem = "";
       for (const f of picked.assets.slice(0, 10)) {
         setBusy(`${s.reading} ${f.name}`);
-        if ((f.size ?? 0) > MAX_UPLOAD) {
-          problem = `${f.name}: ${s.big}`;
-          continue;
-        }
-        const form = new FormData();
-        form.append("file", { uri: f.uri, name: f.name, type: f.mimeType ?? "application/octet-stream" } as unknown as Blob);
-        const res = await fetch(`${API_BASE}/api/files/extract`, { method: "POST", body: form, headers: authHeader() });
-        const d = (await res.json().catch(() => ({}))) as { text?: string; info?: string | null };
-        if (!res.ok || !d.text) {
-          problem = `${f.name}: ${s.bad}`;
+        let d: { text: string; info?: string };
+        try {
+          d = await readDoc({ uri: f.uri, name: f.name, mime: f.mimeType ?? "application/octet-stream", size: f.size }, (p) => setBusy(`${s.reading} ${f.name} ${p}`));
+        } catch (e) {
+          problem = `${f.name}: ${e instanceof DocError && e.code === "too_large" ? s.big : e instanceof DocError && e.code === "limit" ? t("fileReadLimit") : s.bad}`;
           continue;
         }
         const r = await studio<{ ok: boolean; error?: string }>({ action: "add_file", name: f.name, info: d.info ?? "", text: d.text });

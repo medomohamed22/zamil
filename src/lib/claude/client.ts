@@ -60,6 +60,8 @@ function userBlocks(content: MessageContent): Block[] {
     if (p.type === "text") return p.text.trim() ? [{ type: "text", text: p.text }] : [];
     const url = p.image_url.url;
     const m = /^data:([^;,]+);base64,([\s\S]+)$/.exec(url);
+    // Parts of a scanned PDF (see server/readPages).
+    if (m?.[1] === "application/pdf") return [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: m[2] } }];
     if (m) {
       const media = IMAGE_TYPES.find((t) => t === m[1]);
       return media ? [{ type: "image", source: { type: "base64", media_type: media, data: m[2] } }] : [];

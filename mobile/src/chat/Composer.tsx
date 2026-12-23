@@ -9,9 +9,8 @@ import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from "react-nativ
 import { router } from "expo-router";
 import type { Attachment } from "@/lib/agents";
 import { uid } from "@/lib/client/chatState";
-import { API_BASE } from "~/lib/config";
 import { textDir, useLang, useT } from "~/lib/i18n";
-import { authHeader } from "~/lib/session";
+import { DocError, readDoc } from "~/lib/readDoc";
 import { haptic } from "~/native/haptics";
 import { speechAvailable, useDictation } from "~/native/speech";
 import { sendMessage, steerReply, stopReply, type ToolHint } from "~/store/send";
@@ -26,7 +25,6 @@ import { Txt } from "~/ui/Txt";
 import { fonts, radius, useColors } from "~/ui/theme";
 
 const MAX_ATTACHMENTS = 5;
-const MAX_DOC_BYTES = 4 * 1024 * 1024;
 
 export const HINTS: { id: ToolHint; icon: "sparkle" | "globe" | "file" | "graduation" | "code" | "brain"; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintCode" | "hintDeep" }[] = [
   { id: "image", icon: "sparkle", key: "hintImage" },
@@ -78,18 +76,16 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
     setText,
   }));
 
-  async function readDoc(att: Attachment, uri: string) {
+  async function readAttachment(att: Attachment, uri: string) {
     const patch = (p: Partial<Attachment>) => setAtts((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
-    if (att.size > MAX_DOC_BYTES) return patch({ extract: "failed", extractError: t("fileTooLarge") });
     try {
-      const form = new FormData();
-      form.append("file", { uri, name: att.name, type: att.mime } as unknown as Blob);
-      const res = await fetch(`${API_BASE}/api/files/extract`, { method: "POST", body: form, headers: authHeader() });
-      const d = (await res.json()) as { text?: string; info?: string | null; message?: string };
-      if (res.ok && d.text) patch({ extract: "ready", text: d.text, textInfo: d.info ?? undefined });
-      else patch({ extract: "failed", extractError: d.message ?? t("fileUnreadable") });
-    } catch {
-      patch({ extract: "failed", extractError: t("fileUnreadable") });
+      const d = await readDoc({ uri, name: att.name, mime: att.mime, size: att.size }, (label) => patch({ textInfo: label }));
+      patch({ extract: "ready", text: d.text, textInfo: d.info });
+    } catch (e) {
+      const code = e instanceof DocError ? e.code : "unreadable";
+      const why = t(code === "too_large" ? "fileTooLarge" : code === "limit" ? "fileReadLimit" : code === "offline" ? "fileOffline" : "fileUnreadable");
+      patch({ extract: "failed", textInfo: undefined, extractError: why });
+      toast(why);
     }
   }
 
@@ -111,7 +107,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       } else {
         att.extract = "reading";
         setAtts((prev) => [...prev, att]);
-        void readDoc(att, f.uri);
+        void readAttachment(att, f.uri);
       }
     }
   }
@@ -148,6 +144,9 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       return;
     }
     if ((!msg && !atts.length) || sending || reading) return;
+    // Zamil would only see the file's name: say so instead of sending a message it can't answer.
+    const bad = atts.find((x) => x.extract === "failed");
+    if (bad) return toast(`${bad.name}: ${bad.extractError ?? t("fileUnreadable")} ${t("fileRemoveFirst")}`);
     if (maxChars && msg.length > maxChars) return toast(t("trialTooLong").replace("{n}", String(maxChars)));
     const files = atts;
     const h = hint;
@@ -176,7 +175,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
                   {a.name}
                 </Txt>
                 <Txt size={11.5} color={a.extract === "failed" ? c.danger : c.muted} numberOfLines={1}>
-                  {a.extract === "reading" ? t("fileReading") : a.extract === "ready" ? t("fileRead") : a.extract === "failed" ? t("fileNotRead") : ""}
+                  {a.extract === "reading" ? `${t("fileReading")} ${a.textInfo ?? ""}`.trim() : a.extract === "ready" ? t("fileRead") : a.extract === "failed" ? t("fileNotRead") : ""}
                 </Txt>
               </View>
               <IconButton name="close" size={30} label={t("removeAttachment")} onPress={() => setAtts((p) => p.filter((x) => x.id !== a.id))} color={c.muted} />

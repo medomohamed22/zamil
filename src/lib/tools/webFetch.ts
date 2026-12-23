@@ -2,6 +2,7 @@
 
 import { extractHtml, extractPdf, tidy } from "@/lib/extract";
 import { safeFetch } from "@/lib/server/safeUrl";
+import { looksScanned, readScannedPdf } from "@/lib/server/readPages";
 import type { Tool } from "@/lib/agent/types";
 import { normalizeUrl } from "@/lib/agent/urls";
 
@@ -32,7 +33,11 @@ export const webFetchTool: Tool = {
     let title: string | undefined;
     let text: string;
     if (type.includes("pdf") || page.url.toLowerCase().endsWith(".pdf")) {
-      text = (await extractPdf(page.bytes)).text;
+      const pdf = await extractPdf(page.bytes);
+      const pages = Number(/(\d+) pages?/.exec(pdf.info ?? "")?.[1] ?? 0);
+      // A linked menu or scan: its first pages are read from the pictures.
+      const scan = looksScanned(pdf.text, pages) && ctx.spend ? await readScannedPdf(page.bytes, 6, { add: ctx.spend }, ctx.signal).catch(() => null) : null;
+      text = scan?.text ?? pdf.text;
     } else {
       const decoded = new TextDecoder("utf-8", { fatal: false }).decode(page.bytes);
       if (type.includes("html") || /^\s*<(!doctype|html)/i.test(decoded)) {

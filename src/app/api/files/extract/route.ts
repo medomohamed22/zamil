@@ -1,7 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { extractFile, kindOf } from "@/lib/extract";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { SpendMeter } from "@/lib/ai/spend";
+import { looksScanned, MAX_READ_PAGES, readAllowance, readScannedPdf } from "@/lib/server/readPages";
 import { authSession } from "@/lib/server/pi";
+
+/** Pages that are pictures, read by the model; null when it isn't possible (the client then tries itself). */
+async function readScan(uid: string, bytes: Uint8Array, pages: number, signal: AbortSignal) {
+  const meter = new SpendMeter();
+  try {
+    const may = await readAllowance(uid, Math.min(pages, MAX_READ_PAGES));
+    return may.ok ? await readScannedPdf(bytes, may.pages, meter, signal) : null;
+  } catch (e) {
+    console.error(JSON.stringify({ event: "read_scan_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+    return null;
+  } finally {
+    await meter.flush(uid);
+  }
+}
 
 /** Vercel caps request bodies at 4.5 MB. */
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -9,12 +25,12 @@ const MAX_BYTES = 4 * 1024 * 1024;
  * sends only the parts relevant to each question (see lib/client/docSearch). */
 const MAX_CHARS = 1_000_000;
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * POST /api/files/extract — multipart form with one `file`.
  * Returns { text, info, chars, truncated }. Files are processed in memory
- * and never stored. No Meta key is needed (no model call).
+ * and never stored. A PDF whose pages are pictures is read by a model that sees them.
  */
 export async function POST(req: NextRequest) {
   // Signed-in Pi users only: file parsing costs CPU time on the free plan.
@@ -47,10 +63,10 @@ export async function POST(req: NextRequest) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { text, info } = await extractFile(bytes, file.name, file.type);
-    // A scan comes back as page markers with (almost) no text: the browser then reads it itself.
-    const body = text.replace(/--- page \d+ ---/g, "").trim();
     const pages = Number(/(\d+) pages?/.exec(info ?? "")?.[1] ?? 0);
-    if (!body || (pages > 0 && body.length / pages < 25)) {
+    if (looksScanned(text, pages)) {
+      const scan = pages > 0 ? await readScan(session.uid, bytes, pages, req.signal) : null;
+      if (scan) return NextResponse.json({ ...scan, chars: scan.text.length, truncated: false });
       return NextResponse.json(
         { error: "empty", message: "No text found in this file." },
         { status: 422 },

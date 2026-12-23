@@ -31,7 +31,7 @@ import { expertTool } from "@/lib/tools/expert";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
-import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/server/connectors";
+import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToolDefs, userSession } from "@/lib/server/connectors";
 import { isAdminUsername } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
@@ -221,33 +221,37 @@ export async function POST(req: NextRequest) {
   const trial = msgQuota.tier === "free";
   const tools = buildTools({ webSearch: webSearch && !trial, memory: memoryOn, images: !trial });
   const toolGroups = trial ? buildToolGroups().filter((g) => g.name === "files" || g.name === "extras" || g.name === "live_info") : buildToolGroups();
-  // Connected apps (Composio): only when the message is about the user's apps,
-  // so other messages don't wait on Composio.
+  // Connected apps (Composio, a paid-plan feature): always offered, and the model
+  // switches them on when the request needs them, whatever words the user used.
+  // The definitions are saved, so Composio itself is called only when a tool runs.
   let appsReady = false;
-  // App words in the message, or a follow-up ("send it", "delete that") in a chat that just used apps.
-  const appsAsked = connectorsEnabled() && (APP_WORDS.test(typedText(lastText)) || body.appsContext === true);
-  // Connected apps are a paid-plan feature.
   const appLimits = appLimitsFor(session.username, (u) => isAdminUsername(u));
   const appsAllowed = appLimits[msgQuota.tier].app > 0;
-  if (appsAsked && appsAllowed) {
+  if (connectorsEnabled() && appsAllowed) {
+    // Obvious requests, or a follow-up ("send it") in a chat that just used apps: loaded from the start.
+    const appsAsked = APP_WORDS.test(typedText(lastText)) || body.appsContext === true;
+    const callbackUrl = `https://${req.headers.get("host") ?? "zamil-two.vercel.app"}/connected`;
     try {
-      const host = req.headers.get("host") ?? "zamil-two.vercel.app";
-      const appSession = await userSession(session.uid, `https://${host}/connected`);
-      const tools = await appTools(
-        appSession,
-        async () => {
-          const q = await piQuota(session.uid, "app", 1, runSignal, appLimits);
-          if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
-        },
-        session.uid,
-      );
-      if (tools.length) {
+      const saved = await savedAppToolDefs(session.uid);
+      const refresh = () => refreshAppToolDefs(session.uid, callbackUrl);
+      const defs = saved?.defs ?? (appsAsked ? await refresh() : []);
+      if (saved ? saved.stale : !appsAsked) after(() => refresh().catch(() => undefined));
+      if (defs.length) {
         toolGroups.push({
           name: "apps",
-          description: "the user's connected apps: Gmail, Outlook, Google Calendar, Google Tasks, Todoist, Drive, Sheets, Docs, Notion, GitHub, Slack, YouTube, LinkedIn, Zoom (read, search, create)",
-          tools,
+          description:
+            "the user's own accounts: email (Gmail, Outlook), calendar and meetings (Google Calendar, Zoom), tasks (Google Tasks, Todoist), files (Drive, Sheets, Docs, Notion), GitHub, Slack, YouTube, LinkedIn — read, search, send, create, and links to connect an app",
+          tools: appTools(
+            defs,
+            () => userSession(session.uid, callbackUrl),
+            async () => {
+              const q = await piQuota(session.uid, "app", 1, runSignal, appLimits);
+              if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
+            },
+            session.uid,
+          ),
         });
-        appsReady = true;
+        appsReady = appsAsked;
       }
     } catch (err) {
       console.error(JSON.stringify({ event: "apps_unavailable", message: err instanceof Error ? err.message : String(err) }));
@@ -337,7 +341,7 @@ export async function POST(req: NextRequest) {
           ...routeGroups(lastText, imageRefs.size > 0),
           ...hintGroups(toolHint),
           // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
-          ...stickyGroups(body.toolGroups).filter((g) => g !== "apps"),
+          ...stickyGroups(body.toolGroups),
           ...(appsReady ? ["apps"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),

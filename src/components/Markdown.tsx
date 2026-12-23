@@ -235,7 +235,7 @@ export const MarkdownText = memo(function MarkdownText({
           key={key}
           className="mt-2 overflow-x-auto rounded-xl border border-black/15 dark:border-white/20"
         >
-          <table className="w-full border-collapse text-sm">
+          <table className="zamil-table w-full border-collapse text-sm">
             <thead>
               <tr>
                 {headerCells.map((cell, j) => (
@@ -251,12 +251,12 @@ export const MarkdownText = memo(function MarkdownText({
             </thead>
             <tbody>
               {rows.map((row, r) => (
-                <tr key={r}>
+                <tr key={r} className="border-b border-black/10 last:border-b-0 dark:border-white/10">
                   {row.map((cell, j) => (
                     <td
                       key={j}
                      
-                      className="border-b border-black/10 px-3 py-2 align-top leading-relaxed last:border-b-0 dark:border-white/10"
+                      className="px-3 py-2 align-top leading-relaxed"
                     >
                       {renderInline(cell, `td${key}-${r}-${j}`, sources)}
                     </td>

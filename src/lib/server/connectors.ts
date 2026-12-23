@@ -138,14 +138,41 @@ interface OpenAiFunctionTool {
   function: { name: string; description?: string; parameters?: Record<string, unknown> };
 }
 
+/** How long a user's saved tool definitions are used before a background refresh. */
+const DEFS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const defsKey = (uid: string) => `composio:tools:${SESSION_VERSION}:${uid}`;
+
+/** Fetch this user's tool definitions from Composio and save them for the next messages. */
+export async function refreshAppToolDefs(uid: string, callbackUrl: string): Promise<OpenAiFunctionTool[]> {
+  const session = await userSession(uid, callbackUrl);
+  const defs = ((await session.tools()) as unknown as OpenAiFunctionTool[]).filter((t) => t?.type === "function" && t.function?.name);
+  if (defs.length) await piDb("kv_put", { key: defsKey(uid), value: { at: Date.now(), defs } }).catch(() => {});
+  return defs;
+}
+
 /**
- * The session's tools as Zamil tools. `beforeAction` runs before a counted
- * call (daily allowance); its error is shown to the model.
+ * Saved definitions (one database read, no Composio call), so the apps can be
+ * offered on every message without slowing it down. null = never fetched yet.
  */
-export async function appTools(session: AppSession, beforeAction: () => Promise<void>, uid?: string): Promise<Tool[]> {
-  if (uid) owners.set(session, uid);
-  const raw = (await session.tools()) as unknown as OpenAiFunctionTool[];
-  return raw
+export async function savedAppToolDefs(uid: string): Promise<{ defs: OpenAiFunctionTool[]; stale: boolean } | null> {
+  const r = await piDb<{ value?: { at?: number; defs?: OpenAiFunctionTool[] } } | null>("kv_get", { key: defsKey(uid) }).catch(() => null);
+  const v = r?.value;
+  return Array.isArray(v?.defs) && v.defs.length ? { defs: v.defs, stale: Date.now() - (v.at ?? 0) > DEFS_MAX_AGE_MS } : null;
+}
+
+/**
+ * Composio's tools as Zamil tools. The session is opened only when one of them
+ * runs. `beforeAction` runs before a counted call (daily allowance); its error
+ * is shown to the model.
+ */
+export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<AppSession>, beforeAction: () => Promise<void>, uid: string): Tool[] {
+  let opened: Promise<AppSession> | null = null;
+  const getSession = () =>
+    (opened ??= openSession().catch((err) => {
+      opened = null; // a failed attempt can be retried
+      throw err;
+    }));
+  return defs
     .filter((t) => t?.type === "function" && t.function?.name)
     .map(
       (t): Tool => ({
@@ -156,13 +183,14 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
         preview: (args) => appPreview(t.function.name, args),
         async run(args, ctx): Promise<ToolResult> {
           if (COUNTED.has(t.function.name)) await beforeAction();
+          const session = await getSession();
           // Arabic emails go out as right-to-left HTML (see rtlEmailArgs).
           const sent = rtlEmailArgs(args);
           let r;
           try {
             r = await session.execute(t.function.name, sent);
           } catch (err) {
-            if (err instanceof ComposioToolInputRequiredError) return askApproval(t.function.name, sent, err, ctx, uidOf(session), args);
+            if (err instanceof ComposioToolInputRequiredError) return askApproval(t.function.name, sent, err, ctx, uid, args);
             throw err;
           }
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
@@ -180,16 +208,14 @@ export async function appTools(session: AppSession, beforeAction: () => Promise<
     );
 }
 
-/** Words that suggest the user wants one of their apps (preloads the apps group). */
+/**
+ * Words that suggest the user wants one of their apps. Only a shortcut that saves
+ * a step: the apps group is always offered, and the model loads it by itself.
+ */
 export const APP_WORDS =
-  /gmail|e-?mail|inbox|outlook|calendar|meeting|\bevents?\b|zoom|tasks?\b|to-?do|todoist|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|youtube|linkedin|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|أوتلوك|اوتلوك|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|زووم|مهام|مهامي|(ضيف|أضف|اضف|سجل|سجّل)\s*(لي\s*)?مهم[ةه]|مهمة جديدة|تاسك|تودويست|درايف|شيت|نوشن|جيت ?هاب|سلاك|يوتيوب|لينكد ?إن|لينكدان|لينكد/i;
+  /gmail|e-?mail|inbox|outlook|calendar|meeting|\bevents?\b|zoom|tasks?\b|to-?do|todoist|google drive|\bdrive\b|sheets?|google docs?|notion|github|slack|youtube|linkedin|(^|[\s،؛.؟!:])(ال|لل|بال|وال)?(ميل|ميلات|ميلي|ميلاتي|مايل|انبوكس|إنبوكس)(?=$|[\s،؛.؟!:])|بريد|ايميل|إيميل|إيميلات|ايميلات|جيميل|أوتلوك|اوتلوك|رسايل(ي)? |تقويم|كالندر|موعد|مواعيد|اجتماع|ميتنج|زووم|مهام|مهامي|(ضيف|أضف|اضف|سجل|سجّل)\s*(لي\s*)?مهم[ةه]|مهمة جديدة|تاسك|تودويست|درايف|شيت|نوشن|جيت ?هاب|سلاك|يوتيوب|لينكد ?إن|لينكدان|لينكد/i;
 
 /* ------------------------------ Approvals ------------------------------ */
-
-const owners = new WeakMap<object, string>();
-function uidOf(session: AppSession): string {
-  return owners.get(session) ?? "";
-}
 
 /** How long an approval card stays valid. */
 const APPROVAL_TTL_MS = 30 * 60 * 1000;

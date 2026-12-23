@@ -11,6 +11,10 @@ describe("connected apps", () => {
     expect(APP_WORDS.test("ضيف مهمة أكلم أحمد بكرة")).toBe(true);
     expect(APP_WORDS.test("لخصلي فيديو اليوتيوب ده")).toBe(true);
     expect(APP_WORDS.test("Post this on LinkedIn")).toBe(true);
+    expect(APP_WORDS.test("شوف اخر ميل جالي كدة")).toBe(true);
+    expect(APP_WORDS.test("افتح الميل")).toBe(true);
+    expect(APP_WORDS.test("اعمل شعار جميل")).toBe(false);
+    expect(APP_WORDS.test("يا زميل ازيك")).toBe(false);
   });
 
   it("uses a stable per-user id and a fixed app list", () => {
@@ -106,5 +110,31 @@ describe("routers ignore look-alike words", () => {
     expect(APP_WORDS.test("ده موضوع مهمة جدا")).toBe(false);
     expect(assessDifficulty(`<document name="x">${"a".repeat(5000)}</document> لخص`, { docChars: 5000 })).not.toBe("hard");
     expect(assessDifficulty("help me improve this")).not.toBe("hard");
+  });
+});
+
+describe("app tools", () => {
+  const def = (name: string) => ({ type: "function" as const, function: { name, description: name, parameters: { type: "object" } } });
+  it("opens the Composio session only when a tool runs, once, and retries after a failure", async () => {
+    const { appTools } = await import("@/lib/server/connectors");
+    let opened = 0;
+    let counted = 0;
+    const session = { execute: async (slug: string) => ({ resultType: "completed", data: { slug }, logId: "l" }) };
+    const tools = appTools(
+      [def("COMPOSIO_SEARCH_TOOLS"), def("COMPOSIO_MULTI_EXECUTE_TOOL")],
+      async () => {
+        opened += 1;
+        if (opened === 1) throw new Error("down");
+        return session as never;
+      },
+      async () => void (counted += 1),
+      "u1",
+    );
+    expect(opened).toBe(0);
+    await expect(tools[0].run({}, {} as never)).rejects.toThrow("down");
+    expect((await tools[0].run({}, {} as never)).text).toContain("COMPOSIO_SEARCH_TOOLS");
+    await tools[1].run({}, {} as never);
+    expect(opened).toBe(2);
+    expect(counted).toBe(1);
   });
 });

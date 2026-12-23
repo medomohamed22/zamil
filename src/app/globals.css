@@ -280,6 +280,18 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Table words stay whole: a column is at least as wide as its longest word, and
+   a table wider than the screen scrolls sideways inside its own frame. */
+.zamil-md .zamil-table th,
+.zamil-md .zamil-table td,
+.zamil-md .zamil-table code {
+  overflow-wrap: normal;
+}
+.zamil-md .zamil-table th,
+.zamil-md .zamil-table td {
+  min-width: 4.5rem;
+}
+
 /* Reply typography: a little larger, with Arabic-friendly line height. */
 .zamil-md p,
 .zamil-md li {

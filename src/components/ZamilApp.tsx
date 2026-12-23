@@ -24,6 +24,8 @@ import { AssistantsView } from "@/components/AssistantsView";
 import { piAuthHeader } from "@/lib/client/pi";
 import { track } from "@/lib/client/track";
 import type { AssistantRow } from "@/lib/assistants";
+import { Welcome } from "@/components/Welcome";
+import { welcomeKey } from "@/lib/welcome";
 import { SkillSheet } from "@/components/SkillForm";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
 import { deviceTz, hasNewResults, learningRests, restLearning, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type SkillRow, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
@@ -276,6 +278,31 @@ export default function ZamilApp() {
     if (goneMem.length) addTombs(account.id, "memory", goneMem);
     if (goneProj.length) addTombs(account.id, "project", goneProj);
   }, [memories, projects, account, syncReady]);
+
+  // First visit: ask what Zamil is for. Waits for the cloud copy, so someone who
+  // only changed phones isn't treated as new.
+  const accountId = account?.id;
+  const isEmpty = !chats.some((c) => c.messages.length > 0) && memories.length === 0;
+  const [welcomed, setWelcomed] = useState(true);
+  useEffect(() => {
+    // Read from this device after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWelcomed(!accountId || localStorage.getItem(welcomeKey(accountId)) !== null);
+  }, [accountId]);
+  const endWelcome = useCallback(() => {
+    setWelcomed(true);
+    try {
+      if (accountId) localStorage.setItem(welcomeKey(accountId), "1");
+    } catch {
+      // Private mode: it is asked again next time.
+    }
+  }, [accountId]);
+  useEffect(() => {
+    // Someone with chats (or who just wrote their own message) doesn't need it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!welcomed && !isEmpty) endWelcome();
+  }, [welcomed, isEmpty, endWelcome]);
+  const showWelcome = Boolean(accountId) && !welcomed && isEmpty && !syncError;
 
   const signedIn = account !== null;
   // Bumped when a reply finishes, so the usage ring refreshes.
@@ -1636,6 +1663,13 @@ export default function ZamilApp() {
               onLearn={learnAction}
               onSteer={sending && trialChars === null ? steer : undefined}
               assistant={activeChat?.assistant}
+              welcome={
+                !showWelcome ? undefined : !syncReady ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <Welcome lang={lang} name={nameFromMemories(memories)} onAsk={(q) => void sendMessage(q)} onAssistant={chatWith} onPlans={() => go("settings")} onDone={endWelcome} />
+                )
+              }
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}

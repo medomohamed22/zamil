@@ -62,6 +62,8 @@ interface ChatPanelProps {
   /** Add to the running reply (undefined while that isn't possible). */
   onSteer?: (text: string) => void;
   assistant?: ChatAssistant;
+  /** A new user's first screen, in place of the start screen. */
+  welcome?: React.ReactNode;
   /** "Save this method" offer: accepted (write a draft to approve) or dismissed. */
   onLearn: (messageId: string, accept: boolean) => Promise<void>;
   /** Agent-mode card: approve the plan, stop the run, or drop the plan. */
@@ -86,6 +88,7 @@ export function ChatPanel({
   onLearn,
   onSteer,
   assistant,
+  welcome,
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
@@ -115,7 +118,8 @@ export function ChatPanel({
   useEffect(() => {
     nearBottomRef.current = true;
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    // An empty chat (start and welcome screens) is read from the top.
+    if (el) el.scrollTop = messages.length === 0 ? 0 : el.scrollHeight;
     // Reset scroll when the conversation changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length === 0]);
@@ -123,7 +127,7 @@ export function ChatPanel({
   // Auto-scroll only when the user is already near the bottom.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+    if (el && messages.length > 0 && nearBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [messages, sending]);
 
   function handleScroll() {
@@ -186,7 +190,9 @@ export function ChatPanel({
   return (
     <section aria-label="Chat with Zamil" className="relative flex h-full min-h-0 flex-col bg-white dark:bg-black">
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
+        {messages.length === 0 && welcome !== undefined && !assistant ? (
+          welcome
+        ) : messages.length === 0 ? (
           <StartScreen
             lang={lang}
             name={userName}

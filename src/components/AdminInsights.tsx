@@ -33,6 +33,7 @@ const L = {
     stopsHint: "“Paid after” = bought within 7 days of reaching it.",
     paidAfter: "Paid after",
     errors: "Errors people saw",
+    welcome: "Welcome screen: what people came for",
     places: "Screens and devices",
     none: "Nothing yet.",
     error: "Couldn't load these numbers.",
@@ -64,6 +65,7 @@ const L = {
     stopsHint: "«دفعوا بعدها» = اشتروا خلال 7 أيام من ما وصلوا للحد.",
     paidAfter: "دفعوا بعدها",
     errors: "أخطاء ظهرت للناس",
+    welcome: "شاشة الترحيب: الناس جاية ليه",
     places: "الصفحات والأجهزة",
     none: "لسه مفيش.",
     error: "مقدرتش أجيب الأرقام دي.",
@@ -201,6 +203,12 @@ export function AdminInsights({ lang }: { lang: UILang }) {
               <p className={`mt-0.5 ${hint}`}>{s.stopsHint}</p>
               {rows(of(["stop"]), d.active, true)}
             </div>
+            {of(["welcome"]).length > 0 && (
+              <div className={box}>
+                <h3 className="text-sm font-bold">{s.welcome}</h3>
+                {rows(of(["welcome"]), d.active)}
+              </div>
+            )}
             {of(["error"]).length > 0 && (
               <div className={box}>
                 <h3 className="text-sm font-bold">{s.errors}</h3>

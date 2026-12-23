@@ -5,7 +5,7 @@
 import type { UILang } from "@/lib/i18n";
 
 /** What the website and the app may report themselves; everything else is counted on the server. */
-export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "voice", "stopped", "liked", "disliked"] as const;
+export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "voice", "stopped", "liked", "disliked", "welcome_work", "welcome_study", "welcome_marketing", "welcome_writing", "welcome_contracts", "welcome_everyday", "welcome_example", "welcome_skip"] as const;
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
 
 const TOOL_FEATURE: Record<string, string> = {
@@ -48,11 +48,12 @@ export function featuresOf(o: { tools: string[]; photos?: boolean; documents?: b
   return [...out];
 }
 
-export type EventGroup = "feature" | "stop" | "error" | "place" | "device" | "other";
+export type EventGroup = "feature" | "stop" | "error" | "place" | "device" | "welcome" | "other";
 export function groupOf(event: string): EventGroup {
   if (event.startsWith("stop_") || event === "stopped" || event === "disliked") return "stop";
   if (event.startsWith("err_")) return "error";
   if (event.startsWith("view_")) return "place";
+  if (event.startsWith("welcome_")) return "welcome";
   if (event.startsWith("open_")) return "device";
   return event === "pay_start" || event === "liked" ? "other" : "feature";
 }
@@ -98,6 +99,14 @@ const NAMES: Record<string, [en: string, ar: string]> = {
   stop_app: ["App actions finished", "إجراءات التطبيقات خلصت"],
   stopped: ["Stopped a reply", "أوقف الرد"],
   disliked: ["Disliked a reply", "رد لم يعجبه"],
+  welcome_work: ["Work & accounts", "شغل وحسابات"],
+  welcome_study: ["Studying", "مذاكرة"],
+  welcome_marketing: ["Marketing", "تسويق ومحتوى"],
+  welcome_writing: ["Writing", "كتابة وتصحيح"],
+  welcome_contracts: ["Contracts & papers", "عقود وأوراق"],
+  welcome_everyday: ["Everyday life", "حياتي اليومية"],
+  welcome_example: ["Started with an example", "بدأ بمثال جاهز"],
+  welcome_skip: ["Skipped", "تخطّى"],
   view_plans: ["Plans", "الباقات"],
   view_assistants: ["Assistants & files", "المساعدون والملفات"],
   view_library: ["Library", "المكتبة"],

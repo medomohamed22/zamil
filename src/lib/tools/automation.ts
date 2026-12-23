@@ -16,6 +16,8 @@ export interface TaskInput {
   lang?: "ar" | "en";
   tz?: string;
   scheduled?: boolean;
+  /** Hand over to a new function sooner than usual (used to test continuing). */
+  sliceMs?: number;
 }
 
 export interface AutomationEnv {

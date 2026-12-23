@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatFile } from "@/lib/agents";
+import { miniAppId } from "@/lib/miniAppId";
 import { fileBlob } from "@/lib/client/files";
 import { saveFromApp } from "@/lib/client/download";
 import type { UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
-export const isMiniApp = (f: ChatFile) => f.mime === "text/html" && Boolean(f.spec?.includes('"edit_mini_app"'));
+export const isMiniApp = (f: ChatFile) => miniAppId(f) !== null;
 
 /** The page can run its own code and nothing else: no network, no other files, no access to Zamil. */
 const LOCK = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1">`;

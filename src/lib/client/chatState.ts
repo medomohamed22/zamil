@@ -7,9 +7,10 @@
 import { relevantExcerpt } from "./docSearch";
 import type { ChatConversation, ChatMessage, ThinkingLevel, ReplyVersion } from "@/lib/agents";
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
-import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ToolStep } from "@/lib/agent/types";
+import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ProducedFile, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { sizeText } from "./chatUtils";
+import { miniAppId } from "@/lib/miniAppId";
 
 export const CHATS_KEY = "zamil-chats";
 export const AI_KEY_STORAGE = "zamil-ai-key";
@@ -357,6 +358,9 @@ export function allVersionsOf(m: ChatMessage): ReplyVersion[] {
   return [...m.versions, versionOf(latest as ChatMessage)];
 }
 
+/** Files that can be opened again later: a stored copy, or a live page kept on the server. */
+const keepsFile = (f: ProducedFile) => Boolean(f.url) || miniAppId(f) !== null;
+
 /** Chats as stored (localStorage / cloud sync): no temporary chats, no inline
  * bytes (data URLs live in IndexedDB), no transient streaming state. */
 export function storableChats(chats: ChatConversation[]): ChatConversation[] {
@@ -378,14 +382,14 @@ export function storableChats(chats: ChatConversation[]): ChatConversation[] {
               versions: rest.versions.map((v) => ({
                 ...v,
                 images: v.images?.filter((i) => i.url.startsWith("https://")),
-                files: v.files?.filter((f) => f.url).map((f) => ({ ...f, base64: "" })),
+                files: v.files?.filter(keepsFile).map((f) => ({ ...f, base64: "" })),
                 videos: v.videos?.filter((x) => x.url?.startsWith("https://")),
               })),
             }
           : {}),
         // Generated files: keep the stored (30-day) copy, drop the inline bytes.
-        ...(_f?.some((f) => f.url)
-          ? { files: _f.filter((f) => f.url).map((f) => ({ ...f, base64: "" })) }
+        ...(_f?.some(keepsFile)
+          ? { files: _f.filter(keepsFile).map((f) => ({ ...f, base64: "" })) }
           : {}),
         ...(rest.images ? { images: rest.images.map((i) => (i.url.startsWith("https://") ? i : { ...i, url: "" })) } : {}),
         ...(rest.videos

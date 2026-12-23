@@ -36,6 +36,15 @@ function toFile(id: string, app: Saved): ProducedFile {
   };
 }
 
+const newId = () => `app_${randomBytes(6).toString("hex")}`;
+
+/** The saved page, for showing it again after a reload. */
+export async function loadMiniApp(uid: string, id: string): Promise<string | null> {
+  if (!/^app_[0-9a-f]{12}$/.test(id)) return null;
+  const r = await piDb<{ value?: Saved } | null>("kv_get", { key: `app:${uid}:${id}` });
+  return r?.value?.html ?? null;
+}
+
 export function miniAppTools(uid: string): Tool[] {
   const key = (id: string) => `app:${uid}:${id}`;
   const load = async (id: string): Promise<Saved> => {
@@ -65,7 +74,7 @@ export function miniAppTools(uid: string): Tool[] {
         additionalProperties: false,
       },
       preview: (a) => String(a.title ?? ""),
-      run: (a) => save(`app_${randomBytes(6).toString("hex")}`, { title: String(a.title), html: String(a.html) }),
+      run: (a) => save(newId(), { title: String(a.title), html: String(a.html) }),
     },
     {
       name: "edit_mini_app",
@@ -82,7 +91,8 @@ export function miniAppTools(uid: string): Tool[] {
       },
       async run(a) {
         const app = await load(String(a.id));
-        return save(String(a.id), { ...app, html: applyEdits(app.html, a.edits as { find: string; replace: string }[]) });
+        // A new id, so the earlier version in the chat stays as it was.
+        return save(newId(), { ...app, html: applyEdits(app.html, a.edits as { find: string; replace: string }[]) });
       },
     },
     {

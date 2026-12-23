@@ -16,6 +16,7 @@ import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isAdminUsername } from "@/lib/admin";
+import { miniAppId } from "@/lib/miniAppId";
 import { extractFile } from "@/lib/extract";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { loadSkills } from "@/lib/skills/loader";
@@ -118,6 +119,8 @@ export async function reviewWork(
   const files = await Promise.all(
     reply.files.slice(-3).map(async (f) => {
       const bytes = f.base64 ? Buffer.from(f.base64, "base64") : f.url ? Buffer.from(await (await fetch(f.url, { signal })).arrayBuffer()) : null;
+      // A page is judged by its code; its visible text alone looks unfinished.
+      if (bytes && f.mime === "text/html") return `<file name="${f.name}" kind="interactive page, source code">\n${bytes.toString("utf8").slice(0, 14_000)}\n</file>`;
       const text = bytes ? await extractFile(new Uint8Array(bytes), f.name, f.mime).then((x) => x.text, () => "(could not be opened)") : "";
       return `<file name="${f.name}">\n${text.slice(0, 6_000)}\n</file>`;
     }),
@@ -131,7 +134,7 @@ export async function reviewWork(
       {
         role: "system",
         content:
-          'You check an assistant\'s finished work against the request before delivery. Report only real problems: a requested part is missing, a wrong or contradictory number, an empty or placeholder section, a claim that something was done when it wasn\'t, the wrong language. Not style. Waiting for the user\'s approval is fine. Reply with JSON only: {"ok": true} or {"ok": false, "fix": ["…"]} (max 4 short items).',
+          'You check an assistant\'s finished work against the request before delivery. Report only real problems: a requested part is missing, a wrong or contradictory number, an empty or placeholder section, a claim that something was done when it wasn\'t, the wrong language. Not style. Waiting for the user\'s approval is fine. File contents may be cut off at the end; that is not a problem. Reply with JSON only: {"ok": true} or {"ok": false, "fix": ["…"]} (max 4 short items).',
       },
       { role: "user", content: `<request>\n${job.slice(0, 6_000)}\n</request>\n<answer>\n${reply.text.slice(0, 8_000)}\n</answer>\n${files.join("\n")}` },
     ],
@@ -262,7 +265,7 @@ export async function runTask(id?: string): Promise<boolean> {
       promptCacheKey: `zamil-task-${t.id}`,
       resume: t.state?.cp,
       onStep: async (cp) => {
-        const more = Date.now() - started < SLICE_MS;
+        const more = Date.now() - started < Math.min(SLICE_MS, t.input.sliceMs ?? SLICE_MS);
         const r = await save({ steps, state: { cp, approvals }, ...(more ? {} : { status: "queued" }) });
         if (!r.ok) ctrl.abort();
         return more;
@@ -278,7 +281,7 @@ export async function runTask(id?: string): Promise<boolean> {
     if (!text && !reply.files?.length && !reply.images?.length) return await fail("failed");
     const done: TaskResult = {
       text,
-      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url ? { ...f, base64: "" } : f)) } : {}),
+      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) ? { ...f, base64: "" } : f)) } : {}),
       ...(reply.images?.length ? { images: reply.images } : {}),
       ...(reply.sources ? { sources: reply.sources } : {}),
       ...(reply.todos ? { todos: reply.todos } : {}),

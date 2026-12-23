@@ -13,6 +13,8 @@ import { applyEdits } from "@/lib/tools/miniApps";
 import { routeGroups } from "@/lib/tools";
 import { tierLimits } from "@/lib/server/pi";
 import { lockedPage } from "@/components/AppCard";
+import { miniAppId } from "@/lib/miniAppId";
+import { storableChats } from "@/lib/client/chatState";
 import { taskPatch, hasNewResults } from "@/lib/client/tasks";
 
 const call = (name: string, args = "{}", id = "t") => ({ id, type: "function" as const, function: { name, arguments: args } });
@@ -94,6 +96,14 @@ describe("checking files", () => {
 });
 
 describe("mini apps", () => {
+  it("survive a reload without their bytes", () => {
+    const app = { name: "a.html", mime: "text/html", base64: "PGI+", size: 3, spec: JSON.stringify({ tool: "edit_mini_app", args: { id: "app_0123456789ab", edits: "" } }) };
+    expect(miniAppId(app)).toBe("app_0123456789ab");
+    const chat = { id: "c", title: "", createdAt: 1, updatedAt: 1, messages: [{ id: "m", role: "agent" as const, createdAt: 1, files: [app, { ...app, name: "b.html", spec: undefined }] }] };
+    const kept = storableChats([chat])[0].messages[0].files;
+    expect(kept).toHaveLength(1);
+    expect(kept?.[0]).toMatchObject({ name: "a.html", base64: "" });
+  });
   it("edits only unique text and treats replacements literally", () => {
     expect(applyEdits("<b>1</b><i>2</i>", [{ find: "<b>1</b>", replace: "$&x" }])).toBe("$&x<i>2</i>");
     expect(() => applyEdits("aa", [{ find: "a", replace: "b" }])).toThrow("matches 2 times");

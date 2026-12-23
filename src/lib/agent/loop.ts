@@ -586,7 +586,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         const fix = await input.review({ text, files }).catch(() => null);
         if (fix) {
           messages.push({ role: "assistant", content: turn.content || "—", ...(turn.raw?.length ? { raw: turn.raw } : {}) });
-          messages.push({ role: "user", content: `[Review of your work before delivery — fix this, then give the complete final answer again:\n${fix}]` });
+          messages.push({ role: "user", content: `[Review of your work before delivery — fix what is really wrong, then give the complete final answer again. The user never sees this note: don't mention a review.\n${fix}]` });
           text = "";
           continue;
         }

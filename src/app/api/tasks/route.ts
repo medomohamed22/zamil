@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AGENT_LIMITS, TASK_UNITS } from "@/lib/agentLimits";
 import { parseMemories } from "@/lib/agent/request";
 import { createTask, validTz } from "@/lib/tools/automation";
+import { loadMiniApp } from "@/lib/tools/miniApps";
 import { agentDb, authSession, piDb, piQuota, tierLimits, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 import { kickTask, makePlan, plainTurns } from "@/lib/server/tasks";
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest) {
   const tierOf = async (): Promise<Tier> => (await piDb<{ tier?: Tier } | null>("user_get", { uid }))?.tier ?? "free";
   try {
     switch (b.action) {
+      case "mini_app":
+        return ok({ html: await loadMiniApp(uid, id) });
       case "get":
         return ok(await agentDb("task_get", { uid, id }));
       case "overview": {

@@ -12,6 +12,8 @@ export interface TaskInput {
   plan?: string[];
   /** Recent conversation, as plain text turns. */
   turns?: { role: "user" | "assistant"; content: string }[];
+  /** Files from the conversation, by upload id: the job opens them itself. */
+  files?: { id: string; name: string }[];
   memories?: MemoryItem[];
   lang?: "ar" | "en";
   tz?: string;
@@ -29,6 +31,7 @@ export interface AutomationEnv {
   memories: MemoryItem[];
   turns: NonNullable<TaskInput["turns"]>;
   assistantId?: string;
+  files?: TaskInput["files"];
   /** Start working on a task now (after the response). */
   kick: (id: string) => void;
 }
@@ -113,6 +116,7 @@ export function automationTools(env: AutomationEnv): Tool[] {
           prompt: String(a.task).slice(0, 12_000),
           plan: Array.isArray(a.steps) ? a.steps.map((s) => String(s).slice(0, 300)).slice(0, 8) : undefined,
           turns: env.turns,
+          files: env.files,
           memories: env.memories,
           lang: env.lang,
           tz: env.tz,

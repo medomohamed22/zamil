@@ -210,6 +210,9 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
     .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => isDoc(a) && a.text))
     .slice(-3)
     .map((m) => m.id);
+  const users = recent.filter((m) => m.role === "user");
+  const lastThree = new Set(users.slice(-3).map((m) => m.id));
+  const withFiles = new Set(users.filter((m) => m.attachments?.some((a) => a.file)).slice(-3).map((m) => m.id));
   // What the user added during a reply belongs to the message it answered.
   const addedTo = new Map<string, string>();
   recent.forEach((m, i) => {
@@ -240,6 +243,8 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
         : [];
       const docs = (m.attachments ?? []).filter(isDoc);
+      // Uploaded files travel by id: the server opens them (or uses the text here for older ones).
+      const uploads = docs.filter((a) => a.file && (lastThree.has(m.id) || (!a.text && withFiles.has(m.id))));
       // One shared budget per message, so several documents fit the server's text cap.
       const budget = m.id !== withDocs[withDocs.length - 1] ? OLD_DOC_CHARS : wholeDoc ? DOC_CHARS_PER_MESSAGE : FOCUSED_DOC_CHARS;
       const perDoc = Math.floor(budget / Math.max(1, docs.filter((a) => a.text).length));
@@ -248,14 +253,14 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         const name = a.name.replace(/"/g, "'");
         if (a.text && withDocs.includes(m.id)) {
           const body = relevantExcerpt(a.text, question, perDoc).text;
-          fullText += `\n\n<document name="${name}"${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
+          fullText += `\n\n<document name="${name}"${a.file ? ` file="${a.file}"` : ""}${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;
         } else if (a.text) {
           fullText += `\n\n[Document "${name}" was shared earlier; its text is no longer included. Ask the user to attach it again if you need it.]`;
-        } else {
+        } else if (!uploads.includes(a)) {
           fullText += `\n\n[Attached file: ${a.name} (${sizeText(a.size)}) — its content could not be read.]`;
         }
       }
-      if (images.length === 0) {
+      if (images.length === 0 && uploads.length === 0) {
         return fullText.trim() === "" ? null : { role: "user", content: fullText, id: m.id };
       }
       const parts: MessageContentPart[] = [];
@@ -263,6 +268,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       for (const img of images) {
         parts.push({ type: "image_url", image_url: { url: img.dataUrl as string }, ref: img.id });
       }
+      for (const a of uploads) parts.push({ type: "upload", id: a.file as string, name: a.name });
       return { role: "user", content: parts, id: m.id };
     })
     .filter((m): m is ApiOutMessage => m !== null);

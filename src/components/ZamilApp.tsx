@@ -1120,6 +1120,17 @@ export default function ZamilApp() {
     sendRef.current = sendMessage;
   });
 
+  /** The text of a file whose message was sent before it was read. */
+  function fileText(attachmentId: string, text: string, info?: string) {
+    setChats((prev) =>
+      prev.map((c) =>
+        c.messages.some((m) => m.attachments?.some((a) => a.id === attachmentId && !a.text))
+          ? { ...c, messages: c.messages.map((m) => (m.attachments ? { ...m, attachments: m.attachments.map((a) => (a.id === attachmentId ? { ...a, text, textInfo: info } : a)) } : m)) }
+          : c,
+      ),
+    );
+  }
+
   /** Add to, or correct, the reply that is running now. */
   const runRef = useRef<{ runId: string; chatId: string; agentId: string } | null>(null);
   function steer(text: string) {
@@ -1658,6 +1669,7 @@ export default function ZamilApp() {
               onStop={stopSending}
               onTask={taskAction}
               onLearn={learnAction}
+              onFileText={fileText}
               onSteer={sending && trialChars === null ? steer : undefined}
               assistant={activeChat?.assistant}
               welcome={

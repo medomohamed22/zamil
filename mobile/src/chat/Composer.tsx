@@ -1,5 +1,5 @@
 import type React from "react";
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as DocumentPicker from "expo-document-picker";
@@ -10,7 +10,7 @@ import { router } from "expo-router";
 import type { Attachment } from "@/lib/agents";
 import { uid } from "@/lib/client/chatState";
 import { textDir, useLang, useT } from "~/lib/i18n";
-import { DocError, readDoc } from "~/lib/readDoc";
+import { DocError, openDoc, uploadDoc } from "~/lib/readDoc";
 import { haptic } from "~/native/haptics";
 import { speechAvailable, useDictation } from "~/native/speech";
 import { sendMessage, steerReply, stopReply, type ToolHint } from "~/store/send";
@@ -51,6 +51,8 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
   const maxChars = me?.user.tier === "free" ? me.trialInputChars : undefined;
   const [text, setText] = useState("");
   const [atts, setAtts] = useState<Attachment[]>([]);
+  /** Send was pressed while a file was still uploading. */
+  const [waiting, setWaiting] = useState(false);
   const [hint, setHint] = useState<ToolHint | null>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const menu = useRef<SheetRef>(null);
@@ -79,11 +81,21 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
   async function readAttachment(att: Attachment, uri: string) {
     const patch = (p: Partial<Attachment>) => setAtts((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
     try {
-      const d = await readDoc({ uri, name: att.name, mime: att.mime, size: att.size }, (label) => patch({ textInfo: label }));
-      patch({ extract: "ready", text: d.text, textInfo: d.info });
+      const id = await uploadDoc({ uri, name: att.name, mime: att.mime, size: att.size }, (p) => patch({ textInfo: `${p}%` }));
+      patch({ extract: "ready", file: id, textInfo: undefined });
+      // Its text arrives a little later (for later questions), also if the message is already sent.
+      const r = await openDoc(id).catch(() => null);
+      if (r?.text) {
+        const read = { text: r.text, textInfo: r.info ?? undefined };
+        patch(read);
+        const st = useChats.getState();
+        const chat = st.chats.find((x) => x.messages.some((m) => m.attachments?.some((a) => a.id === att.id)));
+        const msg = chat?.messages.find((m) => m.attachments?.some((a) => a.id === att.id));
+        if (chat && msg) st.updateMessage(chat.id, msg.id, (m) => ({ attachments: m.attachments?.map((a) => (a.id === att.id ? { ...a, ...read } : a)) }));
+      }
     } catch (e) {
       const code = e instanceof DocError ? e.code : "unreadable";
-      const why = t(code === "too_large" ? "fileTooLarge" : code === "limit" ? "fileReadLimit" : code === "offline" ? "fileOffline" : "fileUnreadable");
+      const why = t(code === "too_large" ? "fileTooLarge" : code === "unsupported" ? "fileUnsupported" : code === "limit" ? "fileReadLimit" : code === "offline" ? "fileOffline" : "fileUnreadable");
       patch({ extract: "failed", textInfo: undefined, extractError: why });
       toast(why);
     }
@@ -97,7 +109,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       const att: Attachment = { id: uid(), name: f.name, mime: f.mime || "application/octet-stream", size: f.size ?? 0 };
       if (att.mime.startsWith("image/")) {
         try {
-          const r = await ImageManipulator.manipulateAsync(f.uri, [{ resize: { width: 1024 } }], { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+          const r = await ImageManipulator.manipulateAsync(f.uri, [{ resize: { width: picked.length > 2 ? 1024 : 1280 } }], { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG, base64: true });
           att.dataUrl = `data:image/jpeg;base64,${r.base64}`;
           att.mime = "image/jpeg";
         } catch {
@@ -143,10 +155,16 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       steerReply(msg);
       return;
     }
-    if ((!msg && !atts.length) || sending || reading) return;
+    if (!msg && !atts.length) return;
     // Zamil would only see the file's name: say so instead of sending a message it can't answer.
     const bad = atts.find((x) => x.extract === "failed");
-    if (bad) return toast(`${bad.name}: ${bad.extractError ?? t("fileUnreadable")} ${t("fileRemoveFirst")}`);
+    if (bad) {
+      setWaiting(false);
+      return toast(`${bad.name}: ${bad.extractError ?? t("fileUnreadable")} ${t("fileRemoveFirst")}`);
+    }
+    // Still uploading: it goes by itself when the upload ends.
+    if (reading) return setWaiting(true);
+    setWaiting(false);
     if (maxChars && msg.length > maxChars) return toast(t("trialTooLong").replace("{n}", String(maxChars)));
     const files = atts;
     const h = hint;
@@ -155,6 +173,14 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
     setHint(null);
     void sendMessage(msg, files, h ?? undefined);
   }
+
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    if (waiting && !reading) submitRef.current();
+  }, [waiting, reading]);
 
   const dir = text.trim() ? textDir(text, lang) : lang === "ar" ? "rtl" : "ltr";
   return (
@@ -182,6 +208,11 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
             </Animated.View>
           ))}
         </Animated.ScrollView>
+      )}
+      {waiting && (
+        <Txt size={12.5} muted weight={500} style={{ paddingHorizontal: 6, paddingBottom: 6 }}>
+          {t("sendsAfterUpload")}
+        </Txt>
       )}
       <View style={{ borderWidth: 1, borderColor: c.borderStrong, borderRadius: 26, backgroundColor: c.dark ? c.surface : c.bg, paddingHorizontal: 6, paddingTop: 4, paddingBottom: 6, elevation: c.dark ? 0 : 2, shadowColor: "#000" }}>
         <TextInput
@@ -257,7 +288,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
               <Icon name={dictation.listening ? "stop" : "mic"} size={20} color={dictation.listening ? "#fff" : c.text} />
             </Press>
           ) : (
-            <IconButton name="send" label={t("send")} filled onPress={submit} disabled={empty || reading} />
+            <IconButton name="send" label={t("send")} filled onPress={submit} disabled={empty || waiting} />
           )}
         </View>
       </View>

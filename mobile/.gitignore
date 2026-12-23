@@ -50,5 +50,3 @@ google-services.json
 *.aab
 keystore.properties
 
-# Build output of the local native modules
-/modules/*/android/build/

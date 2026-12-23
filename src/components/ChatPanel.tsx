@@ -62,6 +62,7 @@ interface ChatPanelProps {
   /** Add to the running reply (undefined while that isn't possible). */
   onSteer?: (text: string) => void;
   assistant?: ChatAssistant;
+  onFileText?: (attachmentId: string, text: string, info?: string) => void;
   /** A new user's first screen, in place of the start screen. */
   welcome?: React.ReactNode;
   /** "Save this method" offer: accepted (write a draft to approve) or dismissed. */
@@ -88,6 +89,7 @@ export function ChatPanel({
   onLearn,
   onSteer,
   assistant,
+  onFileText,
   welcome,
   onApproveDraft,
   onSaveDraft,
@@ -543,6 +545,7 @@ export function ChatPanel({
         onSubmit={(text, atts, h) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined }, atts, h)}
         onStop={onStop}
         onSteer={onSteer}
+        onFileText={onFileText}
         onOpenVoice={() => (track("voice"), setVoiceOpen(true))}
       />
     </section>

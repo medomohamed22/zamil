@@ -118,6 +118,8 @@ export interface Attachment {
   size: number;
   /** Data URL for images only (in-memory; stripped before persistence). */
   dataUrl?: string;
+  /** Upload id: the server has (had) the original file. */
+  file?: string;
   /** Text read from a document (PDF, Word, Excel, CSV…); kept in IndexedDB. */
   text?: string;
   /** e.g. "PDF, 12 pages". */

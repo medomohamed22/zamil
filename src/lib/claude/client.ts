@@ -11,7 +11,7 @@
  * Caching: the system prompt + tools are shared by every user; the chat history
  * and the current tool loop each get their own cache point.
  */
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { toFile } from "@anthropic-ai/sdk";
 import type { AgentErrorCode, MessageContent, Source } from "@/lib/agent/types";
 import { MetaApiError, type ChatStreamRequest, type ChatStreamResult, type MetaAuth, type Usage, type WireMessage, type WireTool } from "@/lib/meta/client";
 
@@ -50,6 +50,16 @@ function toError(err: unknown): unknown {
   return err instanceof Error && err.name === "AbortError" ? err : new ClaudeApiError(502, err instanceof Error ? err.message : "Claude call failed");
 }
 
+/** Give Claude a file to look at; returns its id. The copy expires by itself. */
+export async function uploadToClaude(bytes: Uint8Array, name: string, mime: string, days: number): Promise<string> {
+  try {
+    const file = await toFile(bytes, name.replace(/[<>:"|?*\\/\u0000-\u001f]/g, "_").slice(-120), { type: mime });
+    return (await sdk().files.upload({ file, expires_in_seconds: days * 86_400 })).id;
+  } catch (err) {
+    throw toError(err);
+  }
+}
+
 /* ------------------------------ Conversion ------------------------------ */
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
@@ -58,6 +68,8 @@ function userBlocks(content: MessageContent): Block[] {
   if (typeof content === "string") return content.trim() ? [{ type: "text", text: content }] : [];
   return content.flatMap((p): Block[] => {
     if (p.type === "text") return p.text.trim() ? [{ type: "text", text: p.text }] : [];
+    if (p.type === "document") return [{ type: "document", source: { type: "file", file_id: p.file_id }, title: p.name.slice(0, 200) }];
+    if (p.type === "upload") return [];
     const url = p.image_url.url;
     const m = /^data:([^;,]+);base64,([\s\S]+)$/.exec(url);
     // Parts of a scanned PDF (see server/readPages).

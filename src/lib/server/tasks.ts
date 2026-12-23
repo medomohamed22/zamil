@@ -4,6 +4,8 @@
  * minute, or our own nudge) continues from the same point. If a run dies, its
  * lease passes and the last checkpoint is picked up again.
  */
+import { isUploadId } from "@/lib/uploadId";
+import { attachUploads } from "./uploads";
 import { createHmac } from "node:crypto";
 import { after } from "next/server";
 import { SCHEDULED_CAP_MICROS, SCHEDULED_UNITS, TASK_CAP_MICROS, TASK_UNITS, AGENT_LIMITS } from "@/lib/agentLimits";
@@ -83,10 +85,21 @@ You are doing this job on your own; the user is not here and can't answer questi
 
 export function taskTurns(input: TaskInput, title: string): ChatTurn[] {
   const plan = input.plan?.length ? `\n\nApproved plan:\n${input.plan.map((s, i) => `${i + 1}. ${s}`).join("\n")}` : "";
+  const job = `[Background job: ${title}]\n${input.prompt}${plan}`;
   return [
     ...(input.turns ?? []).map((t): ChatTurn => ({ role: t.role, content: t.content })),
-    { role: "user", content: `[Background job: ${title}]\n${input.prompt}${plan}` },
+    { role: "user", content: input.files?.length ? [...input.files.slice(0, 5).map((f) => ({ type: "upload" as const, id: f.id, name: f.name })), { type: "text", text: job }] : job },
   ];
+}
+
+/** Files uploaded in the last messages of a chat, newest first. */
+export function uploadsIn(raw: unknown): { id: string; name: string }[] {
+  const parts = (Array.isArray(raw) ? raw.slice(-6).reverse() : []).flatMap((m) => ((m as { content?: unknown })?.content ?? []) as { type?: unknown; id?: unknown; name?: unknown }[]);
+  return parts
+    .filter((p) => p?.type === "upload" && isUploadId(p.id))
+    .map((p) => ({ id: p.id as string, name: str(p.name, 160) || "file" }))
+    .filter((f, i, all) => all.findIndex((x) => x.id === f.id) === i)
+    .slice(0, 5);
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -209,7 +222,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const auth = { apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() };
     const tz = validTz(t.input.tz);
     const memories = t.input.memories ?? [];
-    const turns = taskTurns(t.input, t.title);
+    const turns = await attachUploads(taskTurns(t.input, t.title), { uid: t.uid, see: onClaude, question: t.input.prompt, meter });
     const kit = await buildKit({
       uid: t.uid,
       username: t.username,

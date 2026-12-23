@@ -10,7 +10,7 @@ import { baseUrlFromEnv } from "@/lib/meta/client";
 import { loadMiniApp } from "@/lib/tools/miniApps";
 import { agentDb, authSession, piDb, piQuota, tierLimits, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
-import { kickTask, makePlan, plainTurns } from "@/lib/server/tasks";
+import { kickTask, makePlan, plainTurns, uploadsIn } from "@/lib/server/tasks";
 
 export const maxDuration = 300;
 
@@ -107,6 +107,7 @@ export async function POST(req: NextRequest) {
           prompt,
           plan: list(b.plan, 10, 300),
           turns,
+          files: uploadsIn(b.messages),
           memories: parseMemories(b.memories),
           lang: b.lang === "en" ? "en" : "ar",
           tz: validTz(b.tz),

@@ -113,12 +113,13 @@ export async function extractXlsx(bytes: Uint8Array): Promise<Extracted> {
   return { text: parts.join("\n\n"), info: `Excel, ${wb.worksheets.length} sheet(s)` };
 }
 
-export type FileKind = "pdf" | "docx" | "xlsx" | "text" | "html";
+export type FileKind = "pdf" | "pptx" | "docx" | "xlsx" | "text" | "html";
 
 export function kindOf(name: string, mime: string): FileKind | null {
   const ext = name.toLowerCase().split(".").pop() ?? "";
   if (mime === "application/pdf" || ext === "pdf") return "pdf";
   if (ext === "docx" || mime.includes("wordprocessingml")) return "docx";
+  if (ext === "pptx" || mime.includes("presentationml")) return "pptx";
   if (ext === "xlsx" || mime.includes("spreadsheetml")) return "xlsx";
   if (ext === "html" || ext === "htm" || mime === "text/html") return "html";
   if (
@@ -131,16 +132,33 @@ export function kindOf(name: string, mime: string): FileKind | null {
   return null;
 }
 
+/** PowerPoint: the words of each slide, in slide order. */
+export async function extractPptx(bytes: Uint8Array): Promise<Extracted> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(bytes);
+  const n = (p: string) => Number(/(\d+)\.xml$/.exec(p)?.[1] ?? 0);
+  const slides = Object.keys(zip.files).filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a, b) => n(a) - n(b));
+  const decode = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  const out: string[] = [];
+  for (const [i, p] of slides.entries()) {
+    const xml = await zip.files[p].async("string");
+    const lines = xml.split("</a:p>").map((x) => [...x.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => decode(m[1])).join("")).filter((x) => x.trim());
+    out.push(`--- slide ${i + 1} ---\n${lines.join("\n")}`);
+  }
+  return { text: out.join("\n\n"), info: `PowerPoint, ${slides.length} slides` };
+}
+
 export async function extractFile(bytes: Uint8Array, name: string, mime: string): Promise<Extracted> {
   const kind = kindOf(name, mime);
   if (kind === "pdf") return extractPdf(bytes);
-  if (kind === "docx" || kind === "xlsx") assertSafeZip(bytes);
+  if (kind === "docx" || kind === "xlsx" || kind === "pptx") assertSafeZip(bytes);
+  if (kind === "pptx") return extractPptx(bytes);
   if (kind === "docx") return extractDocx(bytes);
   if (kind === "xlsx") return extractXlsx(bytes);
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (kind === "html") return extractHtml(text);
   if (kind === "text") return { text: text.replace(/\r/g, "").trim(), info: name.split(".").pop()?.toUpperCase() };
-  throw new Error("This file type can't be read yet (supported: PDF, Word .docx, Excel .xlsx, CSV, TXT, Markdown, JSON, code).");
+  throw new Error("This file type can't be read yet (supported: PDF, Word .docx, Excel .xlsx, PowerPoint .pptx, CSV, TXT, Markdown, JSON, code).");
 }
 
 /** Max total uncompressed size of a .docx/.xlsx (zip) we agree to open. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { piAuthHeader } from "@/lib/client/pi";
+import { MAX_FILE_BYTES, readFileText } from "@/lib/client/readFile";
 import { useRef, useState } from "react";
 import type { ChatConversation } from "@/lib/agents";
 import type { MemoryItem } from "@/lib/agent/types";
@@ -9,7 +9,6 @@ import { sizeText } from "@/lib/client/chatUtils";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** Text kept per file and per project. Long files work: each question sends their relevant parts. */
 const MAX_FILE_CHARS = 200_000;
 const MAX_PROJECT_CHARS = 400_000;
@@ -70,11 +69,7 @@ export function ProjectsView({
         let text = "";
         if (f.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(f.name)) text = await f.text();
         else {
-          const form = new FormData();
-          form.append("file", f);
-          const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
-          const data = (await res.json()) as { text?: string };
-          text = data.text ?? "";
+          text = (await readFileText(f)).text;
         }
         if (text.trim()) added.push({ id: newId(), name: f.name, size: f.size, text: text.slice(0, MAX_FILE_CHARS) });
         else setError(t(lang, "fileNotRead"));
@@ -167,7 +162,7 @@ export function ProjectsView({
                 ref={fileRef}
                 type="file"
                 multiple
-                accept=".pdf,.docx,.xlsx,.txt,.csv,.md,.json,.html"
+                accept=".pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
                 className="hidden"
                 onChange={(e) => {
                   void addFiles(e.target.files);

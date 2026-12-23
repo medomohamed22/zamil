@@ -1,52 +1,42 @@
-import { pdfPages } from "~/native/pdfPages";
+import { createUploadTask, FileSystemUploadType } from "expo-file-system/legacy";
 import { api, ApiError } from "./api";
-import { API_BASE } from "./config";
-import { authHeader } from "./session";
 
-const MAX_UPLOAD = 4 * 1024 * 1024;
-const MAX_PAGES = 20;
-const BATCH = 3;
+export const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
 export class DocError extends Error {
-  constructor(readonly code: "too_large" | "unreadable" | "limit" | "offline") {
+  constructor(readonly code: "too_large" | "unsupported" | "unreadable" | "limit" | "offline") {
     super(code);
   }
 }
 
 /**
- * A document's text. Small files are read by the server. A PDF that is too large to
- * upload (or that the server couldn't read) is drawn page by page here and the pictures are read.
+ * Files go to the server exactly as they are: nothing is read or converted on the phone,
+ * the AI opens the file itself. After this the message can be sent.
  */
-export async function readDoc(f: { uri: string; name: string; mime: string; size?: number }, onProgress?: (label: string) => void): Promise<{ text: string; info?: string }> {
-  const isPdf = f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
-  if ((f.size ?? 0) <= MAX_UPLOAD) {
-    const form = new FormData();
-    form.append("file", { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
-    const res = await fetch(`${API_BASE}/api/files/extract`, { method: "POST", body: form, headers: authHeader() }).catch(() => null);
-    if (!res) throw new DocError("offline");
-    const d = (await res.json().catch(() => ({}))) as { text?: string; info?: string | null };
-    if (res.ok && d.text) return { text: d.text, info: d.info ?? undefined };
-    if (!isPdf) throw new DocError("unreadable");
-  } else if (!isPdf) throw new DocError("too_large");
-
-  const out: string[] = [];
-  let total = 0;
-  let read = 0;
+export async function uploadDoc(f: { uri: string; name: string; mime: string; size?: number }, onProgress?: (percent: number) => void): Promise<string> {
+  if ((f.size ?? 0) > MAX_FILE_BYTES) throw new DocError("too_large");
   try {
-    for (let first = 1; first <= MAX_PAGES; first += BATCH) {
-      const r = await pdfPages(f.uri, first, Math.min(BATCH, MAX_PAGES - first + 1));
-      total = r.pages;
-      if (!r.images.length) break;
-      onProgress?.(`${first}/${Math.min(total, MAX_PAGES)}`);
-      const d = await api<{ text: string }>("/api/files/read-pages", { images: r.images, first }, { timeoutMs: 110_000 });
-      out.push(d.text);
-      read += r.images.length;
-      if (first + BATCH > total) break;
-    }
+    const { id, url } = await api<{ id: string; url: string }>("/api/files/upload", { name: f.name, mime: f.mime, size: f.size || 1 });
+    const task = createUploadTask(url, f.uri, { httpMethod: "PUT", uploadType: FileSystemUploadType.BINARY_CONTENT, headers: { "Content-Type": "application/octet-stream" } }, (p) => {
+      if (p.totalBytesExpectedToSend > 0) onProgress?.(Math.round((p.totalBytesSent / p.totalBytesExpectedToSend) * 100));
+    });
+    const r = await task.uploadAsync();
+    if (!r || r.status >= 300) throw new DocError(r?.status === 413 ? "too_large" : "unreadable");
+    return id;
   } catch (e) {
-    // What was read before a problem is still useful.
-    if (!out.length) throw new DocError(e instanceof ApiError && e.status === 429 ? "limit" : "unreadable");
+    if (e instanceof DocError) throw e;
+    if (e instanceof ApiError) throw new DocError(e.status === 413 ? "too_large" : e.status === 415 ? "unsupported" : e.status === 429 ? "limit" : "unreadable");
+    throw new DocError("offline");
   }
-  if (!out.length) throw new DocError("unreadable");
-  return { text: out.join("\n\n"), info: `PDF, ${read < total ? `first ${read} of ${total} pages` : `${total} page${total === 1 ? "" : "s"}`}, read from the pictures` };
+}
+
+/** The file's text, read on the server (for later questions and the library). */
+export const openDoc = (id: string) => api<{ text: string; info: string | null }>("/api/files/upload", { open: id }, { timeoutMs: 180_000 });
+
+/** Upload and wait for the text. */
+export async function readDoc(f: { uri: string; name: string; mime: string; size?: number }, onProgress?: (label: string) => void): Promise<{ text: string; info?: string }> {
+  const id = await uploadDoc(f, (p) => onProgress?.(`${p}%`));
+  const r = await openDoc(id).catch(() => null);
+  if (!r?.text) throw new DocError("unreadable");
+  return { text: r.text, info: r.info ?? undefined };
 }

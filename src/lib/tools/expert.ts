@@ -36,6 +36,9 @@ function messageParts(turn: ChatTurn | undefined): MessageContentPart[] {
   let room = MAX_MESSAGE_CHARS;
   return parts.flatMap((p): MessageContentPart[] => {
     if (p.type === "image_url") return ++images <= 2 ? [p] : [];
+    if (p.type === "upload") return [];
+    // The expert gets a file's text: its price per page is many times the everyday model's.
+    if (p.type === "document" && !p.text) return [p];
     const text = p.text.length > room ? `${p.text.slice(0, Math.floor(room * 0.7))}\n…[cut]…\n${p.text.slice(-Math.floor(room * 0.3))}` : p.text;
     room = Math.max(0, room - text.length);
     return text ? [{ type: "text", text }] : [];

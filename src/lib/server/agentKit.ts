@@ -46,6 +46,8 @@ export interface KitOptions {
   lang: "ar" | "en";
   memories: MemoryItem[];
   turns: AutomationEnv["turns"];
+  /** Files uploaded in this chat, for background work. */
+  files?: AutomationEnv["files"];
   kick: (id: string) => void;
   /** Run after the response. */
   later: (work: () => Promise<unknown>) => void;
@@ -133,7 +135,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "automation",
         description: "work later or alone: reminders, scheduled tasks (daily mail summary, weekly report…), long background tasks, and saving a method as the user's own skill",
-        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, kick: o.kick, assistantId: assistant?.id }),
+        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, files: o.files, kick: o.kick, assistantId: assistant?.id }),
       });
     }
     if (abilities.research && o.onClaude) {

@@ -1,10 +1,10 @@
 "use client";
 
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
-import { MAX_PDF_BYTES, ReadError, readFileText } from "@/lib/client/readFile";
+import { MAX_FILE_BYTES, openFile, ReadError, uploadFile } from "@/lib/client/readFile";
 import { putBlobs } from "@/lib/client/blobStore";
 import { isDataFile, rawKey } from "@/lib/client/python";
 import { toast } from "@/lib/client/toast";
@@ -24,7 +24,7 @@ function downscaleImage(file: File): Promise<string> {
       const original = typeof reader.result === "string" ? reader.result : "";
       const img = new Image();
       img.onload = () => {
-        const max = 1024;
+        const max = 1280; // enough to read small print, small enough for the request limit
         const scale = Math.min(1, max / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -46,7 +46,6 @@ function downscaleImage(file: File): Promise<string> {
 }
 
 const MAX_ATTACHMENTS = 5;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export interface ComposerHandle {
   /** Put text (and a tool hint, or a file) in the box and focus it, for the user to finish. */
@@ -60,6 +59,7 @@ export function Composer({
   maxChars,
   onSubmit,
   onStop,
+  onFileText,
   onSteer,
   onOpenVoice,
 }: {
@@ -70,6 +70,8 @@ export function Composer({
   maxChars?: number;
   onSubmit: (text: string, attachments: Attachment[], hint?: ToolHint) => void;
   onStop: () => void;
+  /** A file's text, read on the server after the message may already be sent. */
+  onFileText?: (attachmentId: string, text: string, info?: string) => void;
   /** While a reply runs: add to it or correct it. Missing when that isn't possible. */
   onSteer?: (text: string) => void;
   onOpenVoice: () => void;
@@ -115,14 +117,20 @@ export function Composer({
     // Keep the original data file on this device, so Python can work on all of it.
     if (isDataFile(file.name)) void putBlobs([{ id: rawKey(att.id), url: file }]);
     try {
-      const r = await readFileText(file, (label) => patch({ textInfo: label }));
-      patch({ extract: "ready", text: r.text, textInfo: r.info });
+      // The original goes up as it is; the message can be sent from then on.
+      const id = await uploadFile(file, (p) => patch({ textInfo: `${p}%` }));
+      patch({ extract: "ready", file: id, textInfo: undefined });
+      // Its text arrives a little later (for later questions and search), also if the message is already sent.
+      const r = await openFile(id).catch(() => null);
+      if (r?.text) {
+        patch({ text: r.text, textInfo: r.info ?? undefined });
+        onFileText?.(att.id, r.text, r.info ?? undefined);
+      }
     } catch (e) {
-      const tooLarge = e instanceof ReadError && e.code === "too_large";
-      patch({ extract: "failed", textInfo: undefined, extractError: tooLarge ? t(lang, "fileTooLarge") : (e instanceof Error && e.message) || t(lang, "fileUnreadable") });
+      const code = e instanceof ReadError ? e.code : "unreadable";
+      patch({ extract: "failed", textInfo: undefined, extractError: t(lang, code === "too_large" ? "fileTooLarge" : code === "unsupported" ? "fileUnsupported" : "fileUnreadable") });
     }
   }
-
   async function handleFiles(list: FileList | File[] | null) {
     if (!list) return;
     const picked = [...list].slice(0, Math.max(0, MAX_ATTACHMENTS - attachments.length));
@@ -130,7 +138,7 @@ export function Composer({
     const docs: [Attachment, File][] = [];
     let tooBig = 0;
     for (const f of picked) {
-      if (f.size > (/\.pdf$/i.test(f.name) ? MAX_PDF_BYTES : MAX_FILE_BYTES)) {
+      if (f.size > MAX_FILE_BYTES) {
         tooBig++;
         continue;
       }
@@ -161,6 +169,8 @@ export function Composer({
 
   const stillReading = attachments.some((a) => a.extract === "reading");
 
+  const [sendWhenReady, setSendWhenReady] = useState(false);
+
   function submit() {
     if (speech.listening) speech.stop();
     const text = input.trim();
@@ -170,7 +180,16 @@ export function Composer({
       onSteer(text);
       return;
     }
-    if ((!text && attachments.length === 0) || sending || stillReading) return;
+    if ((!text && attachments.length === 0) || sending) return;
+    const bad = attachments.find((a) => a.extract === "failed");
+    if (bad) {
+      setSendWhenReady(false);
+      toast(`${bad.name}: ${bad.extractError ?? t(lang, "fileUnreadable")} ${t(lang, "fileRemoveFirst")}`);
+      return;
+    }
+    // Still uploading: it goes by itself when the upload ends.
+    if (stillReading) return setSendWhenReady(true);
+    setSendWhenReady(false);
     const atts = attachments;
     setInput("");
     setAttachments([]);
@@ -179,6 +198,15 @@ export function Composer({
     setHint(null);
     onSubmit(text, atts, h ?? undefined);
   }
+
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    // The upload this message was waiting for has ended.
+    if (sendWhenReady && !stillReading) submitRef.current();
+  }, [sendWhenReady, stillReading]);
 
   return (
       <footer className="shrink-0 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 dark:bg-black sm:px-4">
@@ -227,13 +255,16 @@ export function Composer({
               ))}
             </div>
           )}
+          {sendWhenReady && (
+            <p role="status" className="mb-2 text-xs font-medium text-neutral-500 dark:text-neutral-400">{t(lang, "sendsAfterUpload")}</p>
+          )}
           {/* One rounded box: text on top, tools row below (ChatGPT-style). */}
           <div className="rounded-3xl border border-black/15 bg-white px-2 pb-2 pt-1.5 shadow-sm transition focus-within:border-black/25 dark:border-white/20 dark:bg-neutral-950 dark:focus-within:border-white/30">
             <input
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.pdf,.docx,.xlsx,.txt,.csv,.md,.json,.html"
+              accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}
@@ -368,7 +399,7 @@ export function Composer({
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={(input.trim() === "" && attachments.length === 0) || stillReading}
+                  disabled={(input.trim() === "" && attachments.length === 0) || sendWhenReady}
                   aria-label={t(lang, "sendMessage")}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition hover:bg-neutral-800 disabled:cursor-default disabled:opacity-30 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
                 >

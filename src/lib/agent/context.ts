@@ -17,6 +17,7 @@ export function estimateContentTokens(content: MessageContent): number {
   if (typeof content === "string") return estimateTextTokens(content) + 4;
   let total = 4;
   for (const p of content) {
+    // A file is counted lightly: it must never push the conversation around it out.
     total += p.type === "text" ? estimateTextTokens(p.text) : IMAGE_TOKENS;
   }
   return total;
@@ -26,7 +27,7 @@ export function estimateContentTokens(content: MessageContent): number {
 function withoutImages(content: MessageContent): MessageContent {
   if (typeof content === "string") return content;
   const text = content
-    .map((p) => (p.type === "text" ? p.text : "[an image was attached here earlier]"))
+    .map((p) => (p.type === "text" ? p.text : p.type === "document" ? p.text || `[the file ${p.name} was attached here earlier]` : "[an image was attached here earlier]"))
     .join("\n");
   return text;
 }
@@ -78,7 +79,7 @@ export function turnsAsText(turns: ChatTurn[], maxChars = 24_000): string {
     const body =
       typeof t.content === "string"
         ? t.content
-        : t.content.map((p) => (p.type === "text" ? p.text : "[image]")).join("\n");
+        : t.content.map((p) => (p.type === "text" ? p.text : p.type === "image_url" ? "[image]" : `[file ${p.name}]`)).join("\n");
     return `${t.role === "user" ? "User" : "Assistant"}: ${body.replace(/<document[\s\S]*?<\/document>/g, "[document]")}`;
   });
   const text = lines.join("\n\n");

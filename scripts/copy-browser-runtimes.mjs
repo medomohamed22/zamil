@@ -1,6 +1,5 @@
 // Puts what runs in the user's browser into public/, served from our own site:
 //   /pyodide/<version>/  Python (with numpy, pandas, openpyxl)
-//   /ocr/                text recognition (Arabic + English)
 // Wheels that aren't on npm are downloaded once at build time and checked
 // against a fixed SHA-256. If a download fails the build goes on, and Zamil
 // runs that code on the server instead.
@@ -47,8 +46,4 @@ await Promise.all(
   }),
 );
 
-mkdirSync("public/ocr", { recursive: true });
-copyFileSync(mod("tesseract.js/dist/worker.min.js"), "public/ocr/worker.min.js");
-for (const f of ["tesseract-core-lstm", "tesseract-core-simd-lstm", "tesseract-core-relaxedsimd-lstm"]) copyFileSync(mod(`tesseract.js-core/${f}.wasm.js`), `public/ocr/${f}.wasm.js`);
-for (const l of ["ara", "eng"]) copyFileSync(mod(`@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`), `public/ocr/${l}.traineddata.gz`);
-console.log(`browser Python ${version} and OCR copied to public/`);
+console.log(`browser Python ${version} copied to public/`);

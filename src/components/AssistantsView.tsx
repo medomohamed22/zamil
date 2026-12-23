@@ -275,7 +275,7 @@ export function AssistantsView({ lang, onChat, onPlans, onDeleted }: { lang: UIL
                 ref={fileRef}
                 type="file"
                 multiple
-                accept=".pdf,.docx,.xlsx,.txt,.csv,.md,.json,.html"
+                accept=".pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
                 className="hidden"
                 onChange={(e) => {
                   const files = e.target.files;

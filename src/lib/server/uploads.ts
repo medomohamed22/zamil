@@ -1,0 +1,163 @@
+/**
+ * Files on their way to the AI. The phone uploads the original as it is; here it is handed
+ * to Claude as a real document (it sees the pages, pictures and tables itself) and its text
+ * is kept for later questions, the library and models that can't open files. The original is
+ * removed from our storage right away; Claude's copy expires by itself.
+ */
+import { randomBytes } from "node:crypto";
+import { relevantExcerpt } from "@/lib/client/docSearch";
+import { uploadToClaude } from "@/lib/claude/client";
+import { claudeReady } from "@/lib/ai/config";
+import type { SpendMeter } from "@/lib/ai/spend";
+import type { ChatTurn, MessageContentPart } from "@/lib/agent/types";
+import { extractFile, kindOf } from "@/lib/extract";
+import { piDb } from "./pi";
+import { looksScanned, readAllowance, readScannedPdf } from "./readPages";
+
+export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
+/** Longer PDFs are read as text (the matching parts), so one question can't cost a whole book. */
+const SEE_PAGES = 30;
+/** Pages of a scan that are copied out as text. */
+const SCAN_PAGES = 60;
+const TEXT_KEPT = 400_000;
+const TEXT_FOR_ONE = 45_000;
+/** Claude's copy lives a day longer than our record of it, so a record never points at nothing. */
+const CLAUDE_DAYS = 3;
+
+export interface UploadRecord {
+  uid: string;
+  name: string;
+  mime: string;
+  size: number;
+  state: "waiting" | "opening" | "ready" | "failed";
+  at: number;
+  pages?: number;
+  /** Claude's id for the file: the model can look at it. */
+  fileId?: string;
+  text?: string;
+  info?: string;
+  error?: string;
+}
+
+const key = (id: string) => `upl:${id}`;
+
+async function record(uid: string, id: string): Promise<UploadRecord | null> {
+  const r = (await piDb<{ value?: UploadRecord } | null>("kv_get", { key: key(id) }))?.value;
+  return r?.uid === uid ? r : null;
+}
+const save = (id: string, r: UploadRecord) => piDb("kv_put", { key: key(id), value: r });
+
+async function store<T>(action: "sign" | "read" | "remove", id: string): Promise<T> {
+  const url = process.env.ZAMIL_MEDIA_FUNCTION_URL?.trim().replace(/zamil-media\/?$/, "zamil-upload");
+  const res = await fetch(`${url}?action=${action}`, {
+    method: "POST",
+    headers: { "x-zamil-secret": process.env.ZAMIL_MEDIA_SECRET ?? "", "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`upload store ${action}: ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** A one-time link the client sends the file to. */
+export async function startUpload(uid: string, f: { name: string; mime: string; size: number }): Promise<{ id: string; url: string }> {
+  const id = `up_${randomBytes(12).toString("hex")}`;
+  const { url } = await store<{ url: string }>("sign", id);
+  await save(id, { uid, ...f, state: "waiting", at: Date.now() });
+  return { id, url };
+}
+
+/** Read an uploaded file. Safe to call twice: the second call waits for the first. */
+export async function openUpload(uid: string, id: string, meter: Pick<SpendMeter, "add">): Promise<UploadRecord | null> {
+  const r = await record(uid, id);
+  if (!r) return null;
+  if (r.state === "ready" || r.state === "failed") return r;
+  if (r.state === "opening" && Date.now() - r.at < 150_000) return settled(uid, id, "ready", 140_000);
+  let now: UploadRecord = { ...r, state: "opening", at: Date.now() };
+  await save(id, now);
+  try {
+    const { url } = await store<{ url: string }>("read", id);
+    const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`download ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new Error("size");
+    if (kindOf(r.name, r.mime) === "pdf") {
+      const { PDFDocument } = await import("pdf-lib");
+      // Locked or damaged files are refused by the model, so they only go the text way.
+      const pages = await PDFDocument.load(bytes, { updateMetadata: false }).then((d) => d.getPageCount(), () => 0);
+      if (claudeReady() && pages > 0 && pages <= SEE_PAGES) {
+        const fileId = await uploadToClaude(bytes, r.name, "application/pdf", CLAUDE_DAYS).catch((e) => {
+          console.error(JSON.stringify({ event: "claude_upload_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+          return undefined;
+        });
+        now = { ...now, pages, fileId };
+        // The question can be answered from here on; the text follows.
+        if (fileId) await save(id, now);
+      }
+    }
+    const x = await extractFile(new Uint8Array(bytes), r.name, r.mime).catch(() => ({ text: "", info: undefined }));
+    let { text, info } = x as { text: string; info?: string };
+    const pages = now.pages || Number(/(\d+) pages?/.exec(info ?? "")?.[1] ?? 0);
+    if (kindOf(r.name, r.mime) === "pdf" && pages > 0 && looksScanned(text, pages)) {
+      const may = await readAllowance(uid, Math.min(pages, SCAN_PAGES));
+      const scan = may.ok ? await readScannedPdf(bytes, may.pages, meter).catch(() => null) : null;
+      text = scan?.text ?? "";
+      info = scan?.info ?? `PDF, ${pages} pages`;
+    }
+    text = text.trim();
+    now = { ...now, state: text || now.fileId ? "ready" : "failed", text: text.slice(0, TEXT_KEPT), info, ...(pages ? { pages } : {}) };
+  } catch (e) {
+    console.error(JSON.stringify({ event: "open_upload_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+    now = { ...now, state: now.fileId ? "ready" : "failed" };
+  }
+  await save(id, now);
+  void store("remove", id).catch(() => undefined);
+  return now;
+}
+
+/** Wait until the model can look at the file ("seen") or all of it is read ("ready"). */
+async function settled(uid: string, id: string, until: "seen" | "ready", ms: number): Promise<UploadRecord | null> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const r = await record(uid, id);
+    if (!r || r.state === "ready" || r.state === "failed" || (until === "seen" && r.fileId)) return r;
+    if (Date.now() > end) return r;
+    await new Promise((ok) => setTimeout(ok, 700));
+  }
+}
+
+const docBlock = (id: string) => new RegExp(`\\n*<document [^>]*file="${id}"[^>]*>[\\s\\S]*?</document>`, "g");
+
+/**
+ * Put uploaded files into the conversation: as the file itself while it is being discussed
+ * (`see`), otherwise as its text.
+ */
+export async function attachUploads(turns: ChatTurn[], o: { uid: string; see: boolean; question: string; meter: Pick<SpendMeter, "add">; maxText?: number }): Promise<ChatTurn[]> {
+  return Promise.all(
+    turns.map(async (t): Promise<ChatTurn> => {
+      if (t.role !== "user" || typeof t.content === "string" || !t.content.some((p) => p.type === "upload")) return t;
+      let parts: MessageContentPart[] = t.content.filter((p) => p.type !== "upload");
+      const files: MessageContentPart[] = [];
+      for (const p of t.content) {
+        if (p.type !== "upload") continue;
+        const hasText = parts.some((x) => x.type === "text" && x.text.includes(`file="${p.id}"`));
+        if (hasText && !o.see) continue;
+        let r = await record(o.uid, p.id).catch(() => null);
+        // Sent before the reading began (or its request got lost): read it now.
+        if (r?.state === "waiting") r = await openUpload(o.uid, p.id, o.meter).catch(() => null);
+        else if (r?.state === "opening") r = await settled(o.uid, p.id, o.see ? "seen" : "ready", 100_000).catch(() => null);
+        if (o.see && r?.fileId) {
+          const own = parts.flatMap((x) => (x.type === "text" ? (x.text.match(docBlock(p.id)) ?? []) : [])).join("");
+          parts = parts.map((x) => (x.type === "text" ? { ...x, text: x.text.replace(docBlock(p.id), "").trim() || p.name } : x));
+          files.push({ type: "document", file_id: r.fileId, name: p.name, text: own || (r.text ? wrap(p.name, r, o.question, TEXT_FOR_ONE) : "") });
+        } else if (!hasText) {
+          files.push({ type: "text", text: r?.text ? wrap(p.name, r, o.question, o.maxText ?? TEXT_FOR_ONE) : `[Attached file: ${p.name} — it could not be opened. Tell the user, and suggest sending it as PDF or as photos.]` });
+        }
+      }
+      return { ...t, content: [...files, ...parts] };
+    }),
+  );
+}
+
+const wrap = (name: string, r: UploadRecord, question: string, max: number) =>
+  `<document name="${name.replace(/"/g, "'")}"${r.info ? ` info="${r.info}"` : ""}>\n${relevantExcerpt(r.text ?? "", question, max).text}\n</document>`;

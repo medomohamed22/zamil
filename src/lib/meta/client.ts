@@ -198,6 +198,10 @@ export function toMetaMessages(messages: WireMessage[]): Record<string, unknown>
     if (m.role === "tools_loaded") return [];
     if (m.role === "system") return [{ role: m.role, content: m.content + (m.volatile ?? "") }];
     if (m.role === "assistant") return [{ role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) }];
+    // Files only Claude can open travel as their text.
+    if (typeof m.content !== "string" && m.content.some((p) => p.type === "document" || p.type === "upload")) {
+      return [{ ...m, content: m.content.flatMap((p): Record<string, unknown>[] => (p.type === "document" ? [{ type: "text", text: p.text || `[Attached file: ${p.name} — it could not be opened.]` }] : p.type === "upload" ? [] : [p])) }];
+    }
     return [m];
   });
 }

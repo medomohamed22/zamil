@@ -10,7 +10,7 @@ import { spendStatus, type SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { piDb, type Tier } from "@/lib/server/pi";
 
-export const MAX_READ_PAGES = 20;
+export const MAX_READ_PAGES = 60;
 /** Pages per call: small enough to be quick and never cut off. */
 const PER_CALL = 3;
 /** Free accounts: this many pages in total. */

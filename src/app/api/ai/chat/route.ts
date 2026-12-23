@@ -31,13 +31,14 @@ import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { buildKit } from "@/lib/server/agentKit";
-import { kickTask } from "@/lib/server/tasks";
+import { kickTask, uploadsIn } from "@/lib/server/tasks";
 import { validTz } from "@/lib/tools/automation";
 import { isAdminUsername } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
 import { agentDb, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate, piQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
+import { attachUploads } from "@/lib/server/uploads";
 import { track } from "@/lib/server/track";
 import { featuresOf } from "@/lib/events";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
@@ -121,6 +122,7 @@ export async function POST(req: NextRequest) {
   const docChars = (lastText.match(/<document[\s\S]*?<\/document>/g) ?? []).reduce((n, d) => n + d.length, 0);
   const lastContent = allTurns[allTurns.length - 1].content;
   const imageCount = typeof lastContent === "string" ? 0 : lastContent.filter((p) => p.type === "image_url").length;
+  const hasUpload = typeof lastContent !== "string" && lastContent.some((p) => p.type === "upload");
   const difficulty = assessDifficulty(lastText, { docChars, images: imageCount });
   const thinking = effortFor(difficulty);
 
@@ -161,7 +163,8 @@ export async function POST(req: NextRequest) {
   }
   // Free trial: short messages only. Checked before the gate so a too-long
   // message doesn't use up a trial message (the extra lookup runs only then).
-  if (lastText.length > FREE_TRIAL.inputChars) {
+  // Only what the person typed counts; files are cut to fit instead.
+  if (typedText(lastText).length > FREE_TRIAL.inputChars) {
     const u = await piDb<{ tier?: string } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
     if (!u || u.tier === "free") {
       after(() => track(session.uid, ["stop_long"]));
@@ -220,7 +223,20 @@ export async function POST(req: NextRequest) {
   const project = trial ? null : parseProject(body.project);
   const rewrite = parseRewrite(body.rewrite);
   const previousAnswer = !trial && typeof body.previous === "string" ? body.previous : undefined;
-  const turnsIn = trial ? trimTrialTurns(allTurns) : allTurns;
+  // Uploaded files: Claude gets the file itself while it is being talked about (the last three
+  // messages), other models and later questions get its text.
+  const recentUsers = allTurns.filter((t) => t.role === "user").slice(-3);
+  const seeing = onClaude && !trial;
+  const opened = (
+    await Promise.all(
+      [allTurns.filter((t) => !recentUsers.includes(t)), recentUsers].map(async (part, i) => {
+        const done = await attachUploads(part, { uid: session.uid, see: seeing && i === 1, question: typedText(lastText), meter, ...(trial ? { maxText: 1_200 } : {}) });
+        return part.map((t, k) => [t, done[k]] as const);
+      }),
+    )
+  ).flat();
+  const withFiles = allTurns.map((t) => opened.find(([was]) => was === t)?.[1] ?? t);
+  const turnsIn = trial ? trimTrialTurns(withFiles) : withFiles;
   const labeled = applyRewrite(applyToolHint(labelUploads(turnsIn, imageRefs), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
   // When the history no longer fits, cut down to ~60% so the summary (and the
@@ -252,6 +268,7 @@ export async function POST(req: NextRequest) {
     memories,
     // What a background task started from this chat needs to know.
     turns: kept.slice(0, -1).slice(-6).map((t) => ({ role: t.role, content: contentText(t.content).slice(0, 6_000) })).filter((t) => t.content),
+    files: uploadsIn(allTurns),
     kick: kickTask,
     later: (work) => after(work),
   });
@@ -361,7 +378,7 @@ export async function POST(req: NextRequest) {
     after(() =>
       track(
         session.uid,
-        featuresOf({ tools: result.toolsUsed, photos: imageCount > 0, documents: docChars > 0, assistant: kit.roleNote.includes("# Your role"), steered, deep: askedDeep && !trial }),
+        featuresOf({ tools: result.toolsUsed, photos: imageCount > 0, documents: docChars > 0 || hasUpload, assistant: kit.roleNote.includes("# Your role"), steered, deep: askedDeep && !trial }),
       ),
     );
     // A finished video can take a minute or two: tell the user in the Pi app too.

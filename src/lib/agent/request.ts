@@ -3,6 +3,7 @@
  */
 
 import { isStoredMediaUrl } from "@/lib/server/media";
+import { isUploadId } from "@/lib/uploadId";
 import { MEMORY_KINDS, type ChatTurn, type MemoryItem, type MemoryKind, type MessageContent, type MessageContentPart } from "./types";
 
 /** ~6 MB of image bytes per photo (base64 is 4/3 of the bytes). */
@@ -21,11 +22,15 @@ export function normalizeContent(raw: unknown): MessageContent | null {
   if (!Array.isArray(raw)) return null;
   const parts: MessageContentPart[] = [];
   let images = 0;
+  let files = 0;
   for (const p of raw) {
     if (typeof p !== "object" || p === null) continue;
-    const part = p as { type?: unknown; text?: unknown; image_url?: unknown };
+    const part = p as { type?: unknown; text?: unknown; image_url?: unknown; id?: unknown; name?: unknown };
     if (part.type === "text" && typeof part.text === "string" && part.text.trim() !== "") {
       parts.push({ type: "text", text: part.text.trim().slice(0, MAX_TEXT_CHARS) });
+    } else if (part.type === "upload" && isUploadId(part.id) && files < 5) {
+      parts.push({ type: "upload", id: part.id, name: typeof part.name === "string" ? part.name.slice(0, 160) : "file" });
+      files += 1;
     } else if (part.type === "image_url" && images < MAX_IMAGES_PER_MESSAGE && part.image_url && typeof part.image_url === "object") {
       const url = (part.image_url as { url?: unknown }).url;
       if (typeof url === "string" && IMAGE_DATA_URL.test(url) && url.length <= MAX_IMAGE_DATA_URL_CHARS) {

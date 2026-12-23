@@ -132,7 +132,11 @@ export interface ToolResult {
 export type MessageContentPart =
   | { type: "text"; text: string }
   /** `ref` is the client's stable attachment id (stripped before Meta). */
-  | { type: "image_url"; image_url: { url: string }; ref?: string };
+  | { type: "image_url"; image_url: { url: string }; ref?: string }
+  /** A file the user uploaded, by its upload id (resolved by server/uploads before any model sees it). */
+  | { type: "upload"; id: string; name: string }
+  /** A file Claude can open; `text` is for models that can't. */
+  | { type: "document"; file_id: string; name: string; text: string };
 export type MessageContent = string | MessageContentPart[];
 
 export interface ChatTurn {

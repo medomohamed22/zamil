@@ -185,7 +185,7 @@ const HINT_LINES: Record<ToolHint, string> = {
   study: "The user picked: study mode. Load the study-tutor skill. Teach step by step: explain simply, give one example, then ask one short question to check understanding. Do not just give final answers to homework.",
   video: "The user asked for a video. Video generation is coming soon to Zamil and isn't available yet: say so briefly and offer an image instead.",
   deep: "The user picked: deep answer. Think it through with extra care; if ask_expert is available, use it (gather what it needs first, then give it a complete brief).",
-  research: "The user picked: deep research. Call deep_research with 3-4 independent angles.",
+  research: "The user picked: deep research. Call deep_research with 2-3 independent angles.",
   code: "The user picked: run code. Use run_code to compute or check the answer.",
 };
 

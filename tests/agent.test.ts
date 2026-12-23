@@ -215,7 +215,8 @@ describe("agent work costs no more than the messages it uses", () => {
   });
   it("deep research (it also uses the day's deep answer)", () => {
     const deep = costMicros(DEEP_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 });
-    const cost = 6 * 5_500 * 0.5 + costMicros(DRIVER_MODEL, { prompt: 4_000, cached: 0, completion: 300 }) + costMicros(EXPERT_MODEL, { prompt: 7_000, cached: 0, completion: 2_800 });
+    // 3 angles of 2 searches and one for the gap.
+    const cost = 7 * 2_500 + 1_500 + costMicros(DRIVER_MODEL, { prompt: 4_000, cached: 0, completion: 300 }) + costMicros(EXPERT_MODEL, { prompt: 7_000, cached: 0, completion: 2_900 });
     expect(cost).toBeLessThan(deep + RESEARCH_UNITS * message);
   });
   it("is only for paid passes, research only for Pro", () => {

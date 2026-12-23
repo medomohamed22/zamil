@@ -18,13 +18,13 @@ const WRITER = `You are a careful research writer. Write a report from the findi
 - Start with the answer in 2-4 sentences. Then sections with headings, tables where they compare things, and a short "what is uncertain" part.
 - Use only the findings. Cite with [n] right after each fact, using the source numbers given. Never invent a source, number or date.
 - Where findings disagree, say so and say which is more reliable and why. Prefer recent and primary sources.
-- 500-900 words. No preamble.`;
+- 350-650 words. No preamble, no comments about how the findings were given to you.`;
 
 export function researchTool(pay: () => Promise<void>): Tool {
   const search = async (topic: string, queries: string[], ctx: ToolContext): Promise<Brief | null> => {
     try {
       // Paid for by this tool, not by the daily searches.
-      const r = await webSearchTool.run({ queries }, { ...ctx, consumeQuota: undefined });
+      const r = await webSearchTool.run({ queries, linked: true }, { ...ctx, consumeQuota: undefined });
       return { topic, text: r.text, sources: r.sources ?? [] };
     } catch (err) {
       if (ctx.signal?.aborted) throw err;
@@ -45,7 +45,7 @@ export function researchTool(pay: () => Promise<void>): Tool {
         angles: {
           type: "array",
           minItems: 2,
-          maxItems: 4,
+          maxItems: 3,
           description: "Independent sides of the question to look into.",
           items: { type: "object", properties: { topic: { type: "string" }, queries: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 2 } }, required: ["topic", "queries"], additionalProperties: false },
         },
@@ -57,11 +57,11 @@ export function researchTool(pay: () => Promise<void>): Tool {
     async run(a, ctx) {
       await pay();
       const question = String(a.question).slice(0, 2_000);
-      const angles = (a.angles as { topic: string; queries: string[] }[]).slice(0, 4);
+      const angles = (a.angles as { topic: string; queries: string[] }[]).slice(0, 3);
       const briefs = (await Promise.all(angles.map((x) => search(x.topic, x.queries, ctx)))).filter((b) => b !== null);
       if (!briefs.length) throw new Error("The searches failed. Tell the user to try again in a minute.");
 
-      // What is still missing? Up to two more searches.
+      // What is still missing? One more search at most.
       const gap = await aiChat(
         { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
         {
@@ -70,7 +70,7 @@ export function researchTool(pay: () => Promise<void>): Tool {
           maxTokens: 300,
           signal: ctx.signal,
           messages: [
-            { role: "system", content: 'You check research findings for gaps. Reply with JSON only: {"queries": ["…"]} with 0-2 web searches that would fill the most important gap or settle a contradiction. Empty list if the question is well covered.' },
+            { role: "system", content: 'You check research findings for gaps. Reply with JSON only: {"queries": ["…"]} with 0 or 1 web search that would fill the most important gap or settle a contradiction. Empty list if the question is well covered.' },
             { role: "user", content: `Question: ${question}\n\n${briefs.map((b) => `## ${b.topic}\n${b.text}`).join("\n\n")}` },
           ],
         },
@@ -84,21 +84,26 @@ export function researchTool(pay: () => Promise<void>): Tool {
         } catch {
           // No second round.
         }
-        const more = await Promise.all(extra.filter((q): q is string => typeof q === "string" && q.length > 3).slice(0, 2).map((q) => search(q, [q], ctx)));
+        const more = await Promise.all(extra.filter((q): q is string => typeof q === "string" && q.length > 3).slice(0, 1).map((q) => search(q, [q], ctx)));
         briefs.push(...more.filter((b) => b !== null));
       }
 
       const sources = briefs.flatMap((b) => b.sources);
       const numbered = briefs.map((b) => {
         const list = ctx.cite?.(b.sources) ?? [];
-        return `## ${b.topic}\n${b.text.replace(/\s*\[\d+\]/g, "")}\nSources:\n${list.map((s) => `[${s.n}] ${s.title} — ${s.url}`).join("\n")}`;
+        // Links in the findings become the report's numbers, so each fact keeps its source.
+        const text = b.text.replace(/\s*\[\d+\]/g, "").replace(/\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g, (_, url: string) => {
+          const s = list.find((x) => x.url === url);
+          return s ? `[${s.n}]` : "";
+        });
+        return `## ${b.topic}\n${text}\nSources:\n${list.map((s) => `[${s.n}] ${s.title} — ${s.url}`).join("\n")}`;
       });
       const r = await aiChat(
         { apiKey: "" },
         {
           model: EXPERT_MODEL,
           reasoningEffort: "low",
-          maxTokens: 2_600,
+          maxTokens: 1_900,
           signal: ctx.signal,
           onDelta: ctx.answer,
           messages: [

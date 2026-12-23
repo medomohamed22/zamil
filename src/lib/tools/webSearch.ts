@@ -109,7 +109,9 @@ export const webSearchTool: Tool = {
       .map((q) => q.trim().slice(0, 300))
       .slice(0, 3);
     if (queries.length === 0) throw new Error("web_search needs at least one query.");
-    const key = cacheKey(queries);
+    // Research needs to know which page each fact came from.
+    const linked = args.linked === true;
+    const key = cacheKey(linked ? [...queries, "#linked"] : queries);
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { text: hit.text, sources: hit.sources };
     // Shared by every server instance and user: the same question within the hour is free for all.
@@ -122,10 +124,11 @@ export const webSearchTool: Tool = {
 
     const recent = args.freshness === "recent";
     const instructions =
-          "You are a research assistant. Search the web for ALL of the queries below in this one turn, then write one combined brief: " +
+          `You are a research assistant. Run exactly one web search per query below (${queries.length} in total, never more: each search costs money), then write one combined brief: ` +
           "the key facts, numbers and dates, grouped by topic, noting when sources disagree and the date of each time-sensitive fact. " +
           (recent ? "Prefer results from the last few weeks. " : "") +
-          "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find.";
+          "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find." +
+          (linked ? " Right after every fact or number put its source as a markdown link: [site name](full URL). Leave out facts whose page you can't link." : "");
     const input = queries.map((q, i) => `${i + 1}. ${q}`).join("\n");
     const viaMeta = async () => {
       const data = (await createResponse(
@@ -159,7 +162,12 @@ export const webSearchTool: Tool = {
       }
     }
     if (!found && lastError) throw lastError;
-    const { text, sources } = found ?? { text: "", sources: [] };
+    const { text } = found ?? { text: "" };
+    // Links written in the text count as sources too (not every provider lists them separately).
+    const sources = [...(found?.sources ?? [])];
+    for (const m of text.matchAll(/\[([^\]\n]{1,120})\]\((https?:\/\/[^\s)]+)\)/g)) {
+      if (sources.length < 16 && !sources.some((s) => s.url === m[2])) sources.push({ title: m[1], url: m[2] });
+    }
     if (!text) throw new Error("Web search returned no answer.");
     if (cache.size > 500) cache.clear();
     const entry = { at: Date.now(), text, sources };

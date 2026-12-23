@@ -20,6 +20,9 @@ import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
 import { TasksView } from "@/components/TasksView";
+import { AssistantsView } from "@/components/AssistantsView";
+import { piAuthHeader } from "@/lib/client/pi";
+import type { AssistantRow } from "@/lib/assistants";
 import { SkillSheet } from "@/components/SkillForm";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
 import { deviceTz, hasNewResults, learningRests, restLearning, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type SkillRow, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
@@ -683,6 +686,16 @@ export default function ZamilApp() {
             pendingVideos: (m.pendingVideos ?? []).filter((p) => p.id !== video.id),
           }));
         });
+      } else if (event.type === "steered") {
+        const left = [...event.texts];
+        updateAgentMessage(chatId, agentId, (m) => ({
+          added: m.added?.map((a) => {
+            const i = a.ok ? -1 : left.indexOf(a.text);
+            if (i < 0) return a;
+            left.splice(i, 1);
+            return { ...a, ok: true };
+          }),
+        }));
       } else if (event.type === "client_tool") {
         const attached = chatsRef.current.find((c) => c.id === chatId)?.messages.flatMap((m) => m.attachments ?? []) ?? [];
         void answerClientTool(event.id, event.code, attached);
@@ -895,10 +908,13 @@ export default function ZamilApp() {
     ]);
     const controller = new AbortController();
     abortRef.current = controller;
+    const runId = crypto.randomUUID();
+    runRef.current = { runId, chatId, agentId };
     setSending(true);
     const chatSummary = chats.find((c) => c.id === chatId)?.summary;
     const isTemp = chats.find((c) => c.id === chatId)?.temporary === true;
     const projectId = chats.find((c) => c.id === chatId)?.projectId;
+    const assistantId = chats.find((c) => c.id === chatId)?.assistant?.id;
     const recentSkill = chats.find((c) => c.id === chatId)?.messages.filter((m) => m.role === "agent").slice(-3).reverse().find((m) => m.skill)?.skill;
     const lastApi = historyForApi[historyForApi.length - 1];
     const question =
@@ -941,6 +957,9 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
+          runId,
+          steer: true,
+          ...(assistantId ? { assistantId } : {}),
           tz: deviceTz(),
           // The skill the last few replies followed: a correction now may be worth keeping in it.
           ...(recentSkill ? { activeSkill: recentSkill } : {}),
@@ -998,6 +1017,13 @@ export default function ZamilApp() {
     } finally {
       abortRef.current = null;
       demoStopRef.current = null;
+      runRef.current = null;
+      // Added too late for this reply (or it was stopped): goes out as the next message.
+      const late = (chatsRef.current.find((c) => c.id === chatId)?.messages.find((m) => m.id === agentId)?.added ?? []).filter((a) => !a.ok).map((a) => a.text);
+      if (late.length) {
+        updateAgentMessage(chatId, agentId, (m) => ({ added: m.added?.filter((a) => a.ok) }));
+        window.setTimeout(() => void sendRef.current?.(late.join("\n")), 150);
+      }
       setSending(false);
       updateAgentMessage(chatId, agentId, (m) => ({
         streaming: false,
@@ -1064,6 +1090,25 @@ export default function ZamilApp() {
     sendRef.current = sendMessage;
   });
 
+  /** Add to, or correct, the reply that is running now. */
+  const runRef = useRef<{ runId: string; chatId: string; agentId: string } | null>(null);
+  function steer(text: string) {
+    const run = runRef.current;
+    if (!run) return;
+    updateAgentMessage(run.chatId, run.agentId, (m) => ({ added: [...(m.added ?? []), { text, ok: false }] }));
+    // If this fails, the text is still sent when the reply ends.
+    void fetch("/api/ai/steer", { method: "POST", headers: { "Content-Type": "application/json", ...piAuthHeader() }, body: JSON.stringify({ runId: run.runId, text }) }).catch(() => undefined);
+  }
+
+  function chatWith(a: AssistantRow) {
+    const { id, name, icon, description, starters } = a;
+    const chat: ChatConversation = { ...newConversation(), assistant: { id, name, icon, description, starters } };
+    setChats((prev) => [chat, ...prev.filter((c) => c.messages.length > 0)]);
+    setActiveChatId(chat.id);
+    setView("chat");
+    setDrawerOpen(false);
+  }
+
   /** Agent mode: ask for a plan and show it for approval. */
   async function planTask(chatId: string, prompt: string, history: ApiOutMessage[]) {
     const agentId = uid();
@@ -1110,6 +1155,7 @@ export default function ZamilApp() {
         ...(memoryOn && !chat.temporary ? { memories: memoriesFor(memories, chat.projectId) } : {}),
         lang,
         tz: deviceTz(),
+        ...(chat.assistant ? { assistantId: chat.assistant.id } : {}),
       });
       updateAgentMessage(chat.id, messageId, { steps: undefined, task: { ...task, id: r.id, plan, status: "queued", error: undefined } });
       setUsageTick((v) => v + 1);
@@ -1457,7 +1503,7 @@ export default function ZamilApp() {
   const needsKey = !ai.key && serverKey === false;
   const userName = memoryOn ? nameFromMemories(memories) : undefined;
   const headerTitle =
-    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : view === "tasks" ? t(lang, "tasksNav") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : view === "tasks" ? t(lang, "tasksNav") : view === "assistants" ? t(lang, "assistantsNav") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
@@ -1503,6 +1549,12 @@ export default function ZamilApp() {
             >
               <Icon name="folder" className="h-3.5 w-3.5 shrink-0" />
               <span dir="auto" className="truncate">{projects.find((p) => p.id === activeChat.projectId)?.name}</span>
+            </button>
+          )}
+          {view === "chat" && activeChat?.assistant && activeChat.messages.length > 0 && (
+            <button type="button" onClick={() => go("assistants")} className="flex h-8 max-w-[40%] shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 text-xs font-semibold dark:bg-neutral-900">
+              <Icon name="agents" className="h-3.5 w-3.5 shrink-0" />
+              <span dir="auto" className="truncate">{activeChat.assistant.name}</span>
             </button>
           )}
           {headerTitle ? (
@@ -1572,6 +1624,8 @@ export default function ZamilApp() {
               onStop={stopSending}
               onTask={taskAction}
               onLearn={learnAction}
+              onSteer={sending && trialChars === null ? steer : undefined}
+              assistant={activeChat?.assistant}
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}
@@ -1595,6 +1649,15 @@ export default function ZamilApp() {
                 onOpenChat={selectChat}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+              />
+            </div>
+          ) : view === "assistants" ? (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <AssistantsView
+                lang={lang}
+                onChat={chatWith}
+                onPlans={() => go("settings")}
+                onDeleted={(id) => setChats((prev) => prev.map((c) => (c.assistant?.id === id ? { ...c, assistant: undefined } : c)))}
               />
             </div>
           ) : view === "tasks" ? (

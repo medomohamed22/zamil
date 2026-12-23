@@ -22,6 +22,8 @@ type Block = Anthropic.Beta.BetaContentBlockParam;
 const TOOL_CHANGES = "mid-conversation-tool-changes-2026-07-01";
 const SAFETY_FALLBACK = "server-side-fallback-2026-07-01";
 const CACHE = { type: "ephemeral" } as const;
+/** Instructions and tools are the same for everyone: kept an hour, so a quiet spell doesn't mean paying for them again. */
+const SHARED_CACHE = { type: "ephemeral", ttl: "1h" } as const;
 /** Longest one model call may take. */
 const CALL_TIMEOUT_MS = 240_000;
 
@@ -160,7 +162,7 @@ export function buildClaudeRequest(req: ChatStreamRequest): Params {
     ...(system?.role === "system"
       ? {
           system: [
-            { type: "text" as const, text: system.content, ...(caching ? { cache_control: CACHE } : {}) },
+            { type: "text" as const, text: system.content, ...(caching ? { cache_control: SHARED_CACHE } : {}) },
             ...(system.volatile?.trim() ? [{ type: "text" as const, text: system.volatile }] : []),
           ],
         }
@@ -185,7 +187,7 @@ function usageOf(u: Anthropic.Beta.BetaUsage): Usage {
   return {
     prompt_tokens: (u.input_tokens ?? 0) + read + write,
     completion_tokens: u.output_tokens ?? 0,
-    prompt_tokens_details: { cached_tokens: read, cache_write_tokens: write },
+    prompt_tokens_details: { cached_tokens: read, cache_write_tokens: write, cache_write_1h_tokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0 },
   };
 }
 

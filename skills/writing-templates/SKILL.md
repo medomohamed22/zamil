@@ -1,6 +1,6 @@
 ---
 name: writing-templates
-description: Write everyday messages and documents in the right tone — WhatsApp messages, formal letters, CVs, complaints, apologies, invitations, social posts — in MSA or dialect. Load for any "write me a message / letter / post" request.
+description: Everyday messages in the right tone: WhatsApp, formal letters, CVs, complaints, invitations.
 ---
 
 # Writing templates

@@ -220,7 +220,7 @@ describe("agent work costs no more than the messages it uses", () => {
     expect(cost).toBeLessThan(deep + RESEARCH_UNITS * message);
   });
   it("is only for paid passes, research only for Pro", () => {
-    expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false });
+    expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false, assistants: 0, files: 0, fileChars: 0 });
     expect(AGENT_LIMITS.plus.research).toBe(false);
     // Every scheduled task can really run within the day's messages.
     for (const t of ["weekly", "plus", "pro"] as const) expect(AGENT_LIMITS[t].schedules * SCHEDULED_UNITS).toBeLessThan(tierLimits()[t].message / 2);

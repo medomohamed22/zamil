@@ -1,6 +1,6 @@
 ---
 name: meal-planner
-description: Suggest meals and recipes from what the user has (including a photo of their fridge or pantry), weekly meal plans, shopping lists and budgets. Load for cooking, recipes, "what should I cook", diet plans or groceries.
+description: Meals and recipes from what the user has (or a fridge photo), weekly plans, shopping lists.
 ---
 
 # Meal planner

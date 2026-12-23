@@ -1,6 +1,6 @@
 ---
 name: arabic-documents
-description: Make professional Arabic (or bilingual) PDF and Word documents — reports, letters, CVs, contracts, summaries. Load before calling create_pdf or create_docx with Arabic content.
+description: Professional Arabic or bilingual PDF/Word: reports, letters, CVs, contracts. Before create_pdf/create_docx in Arabic.
 ---
 
 # Arabic documents

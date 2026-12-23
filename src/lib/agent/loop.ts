@@ -100,6 +100,8 @@ export interface RunAgentInput {
   spend?: ToolContext["spend"];
   search?: ToolContext["search"];
   background?: boolean;
+  /** Messages the user added while this reply runs (taken once). `last`: the reply was about to end. */
+  takeSteer?: (last: boolean) => Promise<string[]>;
   /** Continue a run saved earlier by onStep. */
   resume?: LoopCheckpoint;
   /** After every step: save the run. Return false to stop here and continue later from the checkpoint. */
@@ -206,10 +208,26 @@ function addUsage(total: RunAgentResult["usage"], u?: Usage) {
   total.cached += u.prompt_tokens_details?.cached_tokens ?? 0;
 }
 
-function toWireTools(tools: Tool[]): WireTool[] {
+/**
+ * Tools whose success usually completes the request. The model can put its
+ * closing words in the call itself, so no extra step (a whole prompt again) is
+ * spent on saying "done".
+ */
+const CLOSABLE = new Set([
+  "generate_image", "edit_image", "image_add_text", "image_crop_resize", "image_adjust", "design_compose", "create_pdf", "create_docx", "create_xlsx", "create_pptx",
+  "create_mini_app", "edit_mini_app", "draft_email", "memory_save", "memory_forget", "save_skill", "chart", "qr_code", "schedule_delete",
+]);
+/** What it means is explained once, in the system prompt. */
+const FINAL_REPLY = { type: "string" };
+
+function toWireTools(tools: Tool[], closing = false): WireTool[] {
   return tools.map((t) => ({
     type: "function",
-    function: { name: t.name, description: t.description, parameters: t.parameters },
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: closing && CLOSABLE.has(t.name) ? { ...t.parameters, properties: { ...(t.parameters.properties as object), final_reply: FINAL_REPLY } } : t.parameters,
+    },
   }));
 }
 
@@ -293,8 +311,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     };
     active.push(loadTools);
   }
-  const baseTools = toWireTools(active);
-  const groupTools = toWireTools(groups.flatMap((g) => g.tools).filter((t, i, all) => !active.some((a) => a.name === t.name) && all.findIndex((x) => x.name === t.name) === i));
+  // Background work is reviewed before delivery, so it never closes early.
+  const closing = !input.background;
+  const baseTools = toWireTools(active, closing);
+  const groupTools = toWireTools(groups.flatMap((g) => g.tools).filter((t, i, all) => !active.some((a) => a.name === t.name) && all.findIndex((x) => x.name === t.name) === i), closing);
   const wanted = new Set(input.preloadGroups ?? []);
   for (const g of groups) if (wanted.has(g.name)) activate(g.name);
   const byName = () => new Map(active.map((t) => [t.name, t]));
@@ -395,7 +415,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
                 cacheHistoryAt: historyAt,
                 ...(!withTools ? { toolChoice: "none" as const } : input.forceTool && steps === 1 ? { toolChoice: { name: input.forceTool } } : {}),
               }
-            : { tools: withTools ? toWireTools(active) : undefined }),
+            : { tools: withTools ? toWireTools(active, closing) : undefined }),
           reasoningEffort: input.thinking,
           // A short-reply cap must not cut a tool call's arguments in half.
           ...(input.maxReplyTokens ? { maxTokens: withTools ? Math.max(input.maxReplyTokens, 1_500) : input.maxReplyTokens } : {}),
@@ -470,6 +490,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let resultChars = cp?.resultChars ?? 0;
   let toolErrors = cp?.toolErrors ?? 0;
   let answered = false;
+  /** The model's closing words for a call that completed the request. */
+  let lastWords = "";
   let stepCalls = 0;
   let expert: string | undefined = cp?.expert;
   let reviewed = cp?.reviewed ?? false;
@@ -495,6 +517,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Invalid arguments" } });
       return JSON.stringify({ ok: false, error: "Arguments were not valid JSON. Call the tool again with valid JSON." });
     }
+    const words = typeof args.final_reply === "string" ? args.final_reply.trim() : "";
+    delete args.final_reply;
     const invalid = validateArgs(tool, args);
     if (invalid) {
       modelErrors += 1;
@@ -545,6 +569,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       }
       // Ends the turn only when nothing else was asked for in the same step.
       if (result.answered && stepCalls === 1) answered = true;
+      if (words && closing && stepCalls === 1 && !problems.length && !result.viewImages?.length) lastWords = words;
       if (result.engine) expert = result.engine;
       if (result.task) task = result.task;
       if (result.skill) skill = result.skill;
@@ -578,6 +603,18 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let cutOff = 0;
   let lastStepStart = cp?.lastStepStart ?? 0;
   const tokenCap = input.maxTurnTokens ?? 400_000;
+  /** Hand over what the user added meanwhile. True when there was something (the turn goes on). */
+  const steered = async (last: boolean, turn?: { content: string; raw?: unknown[] }): Promise<boolean> => {
+    const texts = (await input.takeSteer?.(last).catch(() => [])) ?? [];
+    if (!texts.length) return false;
+    if (turn) messages.push({ role: "assistant", content: turn.content || "—", ...(turn.raw?.length ? { raw: turn.raw } : {}) });
+    messages.push({
+      role: "user",
+      content: `[The user added this while you were working. ${last ? "Your reply above is already shown: continue from it, and only repeat a part if it must change." : "Take it into account from here on."}]\n${texts.join("\n")}`,
+    });
+    input.emit({ type: "steered", texts });
+    return true;
+  };
   while (steps < maxSteps) {
     // Cost guardrail: uncached prompt tokens count fully, cached ones at ~1/4.
     if (usage.prompt - usage.cached * 0.75 + usage.completion > tokenCap) break;
@@ -598,6 +635,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           continue;
         }
       }
+      if (await steered(true, turn)) continue;
       finished = true;
       refused = turn.finishReason === "refusal" && !text.trim();
       break;
@@ -634,10 +672,22 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });
+    if (lastWords) {
+      if (text.trim()) write("\n\n");
+      write(lastWords);
+      lastWords = "";
+      answered = true;
+    }
     if (answered) {
+      if (await steered(true)) {
+        answered = false;
+        answering = false;
+        continue;
+      }
       finished = true;
       break;
     }
+    await steered(false);
     // Escalate to the stronger model when the cheap one keeps failing tools.
     // (Runtime failures such as quotas, timeouts or app permissions are not the model's fault.)
     if (modelErrors >= 3 && !input.noEscalate && !isClaude(model) && input.fallbackModel && model !== input.fallbackModel) {

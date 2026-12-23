@@ -1,6 +1,7 @@
 "use client";
 
 import { greeting, t, type UILang } from "@/lib/i18n";
+import { ASSISTANT_ICONS, type ChatAssistant } from "@/lib/assistants";
 import { Icon, type IconName } from "./icons";
 import type { ToolHint } from "./ToolMenu";
 
@@ -29,6 +30,8 @@ export function StartScreen({
   onPick,
   onOpenSettings,
   children,
+  assistant,
+  onAsk,
 }: {
   lang: UILang;
   name?: string;
@@ -37,7 +40,28 @@ export function StartScreen({
   onOpenSettings: () => void;
   /** Extra cards (e.g. the "Today" card). */
   children?: React.ReactNode;
+  /** A chat with a specialised assistant: its name, purpose and suggested questions. */
+  assistant?: ChatAssistant;
+  onAsk?: (text: string) => void;
 }) {
+  if (assistant) {
+    return (
+      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col items-center justify-center px-1 py-6 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black">
+          <Icon name={((ASSISTANT_ICONS as readonly string[]).includes(assistant.icon) ? assistant.icon : "sparkle") as IconName} className="h-7 w-7" />
+        </span>
+        <h1 dir="auto" className="mt-4 text-2xl font-bold">{assistant.name}</h1>
+        <p dir="auto" className="mt-1.5 text-base leading-7 text-neutral-500 dark:text-neutral-400">{assistant.description}</p>
+        <div className="mt-6 flex w-full flex-col gap-2">
+          {assistant.starters.map((q) => (
+            <button key={q} type="button" dir="auto" onClick={() => onAsk?.(q)} className="min-h-12 rounded-2xl border border-black/10 px-4 text-start text-sm font-semibold transition hover:border-black/25 hover:bg-neutral-50 dark:border-white/15 dark:hover:bg-neutral-900">
+              {q}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center px-1 py-6">
       <h1 className="text-center text-[26px] font-bold leading-tight sm:text-3xl" dir="auto">

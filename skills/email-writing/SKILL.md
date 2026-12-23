@@ -1,6 +1,6 @@
 ---
 name: email-writing
-description: Write and reply to emails and work messages (Arabic or English) — formal, friendly, follow-ups, complaints, requests, apologies. Load before calling draft_email for anything longer than a few lines.
+description: Emails and work messages: formal, follow-up, complaint, request, apology. Before any email longer than a few lines.
 ---
 
 # Email writing

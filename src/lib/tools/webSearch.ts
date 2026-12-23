@@ -83,12 +83,7 @@ export function citeLinks(text: string, list: { n: number; url: string }[]): str
 
 export const webSearchTool: Tool = {
   name: "web_search",
-  description:
-    "Search the live web — ONE call per user message, so make it count. Use it for current events, news, prices, schedules, " +
-    "recent releases or any fact that may have changed, and whenever the user asks to search. " +
-    "Put 1-3 complementary queries in `queries` (different angles of the same question, e.g. the topic + 'latest 2026' + an official source); " +
-    "they are all searched in the same call. Write queries in the language that finds the best sources. Cite results inline as [n]. " +
-    'Example: {"queries": ["سعر الذهب اليوم في مصر", "gold price Egypt today 21k per gram"], "freshness": "recent"}.',
+  description: "Search the live web: current events, news, prices, recent releases, any fact that may have changed, or when the user asks to search. ONE call per user message with 1-3 complementary queries (different angles, an official source), in the language with the best sources. Cite inline as [n].",
   parameters: {
     type: "object",
     properties: {

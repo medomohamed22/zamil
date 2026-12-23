@@ -7,12 +7,7 @@ import type { Tool } from "@/lib/agent/types";
 
 export const draftEmailTool: Tool = {
   name: "draft_email",
-  description:
-    "Show the user a ready-to-send email or message draft as a card they can copy. " +
-    "Call this whenever the user asks you to write, draft or reply to an email or message. " +
-    "Write the draft in the language the recipient expects (usually the user's language). " +
-    "Do not repeat the full draft in your reply — one short line is enough. " +
-    'Example: {"to": "أ. أحمد", "subject": "طلب إجازة يوم الأحد", "body": "أستاذ أحمد،\\nتحية طيبة، أرجو الموافقة على إجازة يوم الأحد…"}.',
+  description: "Show a ready-to-send email or message as a card the user can copy. Call it whenever they ask you to write, draft or reply to one, in the language the recipient expects. Don't repeat the draft in your reply.",
   parameters: {
     type: "object",
     properties: {

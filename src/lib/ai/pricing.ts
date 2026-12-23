@@ -7,6 +7,8 @@ export interface TokenUse {
   prompt: number;
   cached: number;
   cacheWrite?: number;
+  /** The part of cacheWrite kept for an hour (costs twice the input price). */
+  cacheWrite1h?: number;
   completion: number;
 }
 
@@ -35,7 +37,7 @@ export function costSplit(model: string, u: TokenUse): { input: number; output: 
   const k = /^claude-haiku-5-5/.test(model) && u.prompt > HAIKU_LONG ? 5 : 1;
   const write = u.cacheWrite ?? 0;
   const fresh = Math.max(0, u.prompt - u.cached - write);
-  return { input: k * (fresh * rate.input + u.cached * rate.read + write * rate.write), output: k * u.completion * rate.output };
+  return { input: k * (fresh * rate.input + u.cached * rate.read + write * rate.write + (u.cacheWrite1h ?? 0) * (2 * rate.input - rate.write)), output: k * u.completion * rate.output };
 }
 
 export function costMicros(model: string, u: TokenUse): number {

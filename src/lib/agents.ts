@@ -69,6 +69,8 @@ export interface ChatMessage {
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** Connected-app actions waiting for (or after) the user's approval. */
   approvals?: PendingApproval[];
+  /** What the user added while this reply was running; ok = it reached the model. */
+  added?: { text: string; ok: boolean }[];
   /** The user's own skill this reply followed. */
   skill?: string;
   /** Offer to turn this work into a skill, or to improve the skill it used. */
@@ -133,6 +135,8 @@ export interface ChatConversation {
   pinned?: boolean;
   /** Project (folder with instructions) this chat belongs to. */
   projectId?: string;
+  /** Specialised assistant this chat is with. */
+  assistant?: import("@/lib/assistants").ChatAssistant;
   /** Temporary chat: not saved and no memory. */
   temporary?: boolean;
   /** Server-made summary of the oldest messages (up to and including upToId). */

@@ -36,7 +36,7 @@ import { validTz } from "@/lib/tools/automation";
 import { isAdminUsername } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
-import { FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate } from "@/lib/server/pi";
+import { agentDb, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate, piQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -51,7 +51,7 @@ const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
 /** Retry model when the main one fails twice in a turn. */
 const FALLBACK_MODEL = "muse-spark-1.3";
-const HISTORY_BUDGET = 48_000;
+const HISTORY_BUDGET = 32_000;
 
 function errorInfo(err: unknown): { code: AgentErrorCode; message: string } {
   if (err instanceof MetaApiError) return { code: err.code, message: err.message };
@@ -239,6 +239,7 @@ export async function POST(req: NextRequest) {
     appsContext: body.appsContext === true,
     askedDeep,
     chatId: nonEmptyString(body.chatId)?.slice(0, 80),
+    assistantId: nonEmptyString(body.assistantId)?.slice(0, 40),
     clientPython: wantsStream && Array.isArray(body.caps) && body.caps.includes("python"),
     tz: validTz(body.tz),
     lang: isArabicText(lastText) ? "ar" : "en",
@@ -277,9 +278,22 @@ export async function POST(req: NextRequest) {
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
       maxTurnMicros: turnCapMicros(msgQuota.tier),
+      // "Add to this while it runs": only for clients that send the messages that didn't make it.
+      ...(runId && body.steer === true && !trial
+        ? {
+            takeSteer: async (last: boolean) => {
+              const texts = await agentDb<string[] | null>("steer_take", { uid: session.uid, id: runId }, runSignal);
+              if (!texts?.length) return [];
+              // After the answer it is a new request: it counts as a message.
+              if (last && !(await piQuota(session.uid, "message", 1, runSignal)).ok) return [];
+              return texts;
+            },
+          }
+        : {}),
       ...(expert && askedDeep ? { forceTool: "ask_expert" } : {}),
       systemPrompt: system.fixed,
       systemVolatile:
+        kit.roleNote +
         system.volatile +
         kit.skillsNote +
         // Fixed per user (not per message), so the cached prompt prefix stays the same.

@@ -1,6 +1,6 @@
 ---
 name: social-media-post
-description: Create social media posts with matching images — Instagram, X/Twitter, LinkedIn, Facebook, TikTok captions — in Arabic or English. Load when the user wants a post, caption, or campaign content.
+description: Posts, captions and campaigns with matching images, in Arabic or English.
 ---
 
 # Social media post

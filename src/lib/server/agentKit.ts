@@ -13,10 +13,12 @@ import { isAdminUsername } from "@/lib/admin";
 import { buildToolGroups, buildTools } from "@/lib/tools";
 import { automationTools, searchChatsTool, type AutomationEnv } from "@/lib/tools/automation";
 import { expertTool } from "@/lib/tools/expert";
+import { searchFilesTool, type LibraryFile } from "@/lib/tools/library";
 import { loadSkillToolFor } from "@/lib/tools/loadSkill";
 import { miniAppTools } from "@/lib/tools/miniApps";
 import { researchTool } from "@/lib/tools/research";
 import { browserCodeTool, runCodeTool, sandboxAvailable } from "@/lib/tools/runCode";
+import { knownNote, learnActions, type KnownActions } from "./appData";
 import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToolDefs, userSession } from "./connectors";
 import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, tierLimits, type Tier } from "./pi";
 
@@ -47,6 +49,8 @@ export interface KitOptions {
   kick: (id: string) => void;
   /** Run after the response. */
   later: (work: () => Promise<unknown>) => void;
+  /** Specialised assistant this chat is with. */
+  assistantId?: string;
   /** Background run: can't start more background work. */
   background?: boolean;
 }
@@ -61,7 +65,27 @@ export interface Kit {
   consumeQuota: NonNullable<ToolContext["consumeQuota"]>;
   /** The user's saved skills, for the end of the system prompt. */
   skillsNote: string;
+  /** The assistant's role and the file library, before the memories. */
+  roleNote: string;
 }
+
+export interface Assistant {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  instructions: string;
+  skills: string[];
+  file_ids: string[];
+  starters: string[];
+}
+
+interface UserData {
+  skills: { name: string; description: string; body: string }[];
+  assistant: Assistant | null;
+  files: LibraryFile[];
+}
+const NOTHING: UserData = { skills: [], assistant: null, files: [] };
 
 export async function buildKit(o: KitOptions): Promise<Kit> {
   const trial = o.tier === "free";
@@ -81,10 +105,14 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
 
   const appLimits = appLimitsFor(o.username ?? "", (u) => isAdminUsername(u));
   const appsAllowed = appLimits[o.tier].app > 0;
-  const [skills, apps] = await Promise.all([
-    trial ? [] : agentDb<{ name: string; description: string; body: string }[]>("skills", { uid: o.uid }, o.signal).catch(() => []),
+  const [{ skills, assistant, files }, apps] = await Promise.all([
+    trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
   ]);
+
+  // An assistant with its own files looks only in those.
+  const own = (assistant?.file_ids ?? []).filter((id) => files.some((f) => f.id === id));
+  const library = own.length ? files.filter((f) => own.includes(f.id)) : files;
 
   const tools = buildTools({ webSearch: !trial, memory: o.memoryOn, images: !trial })
     // Claude thinks on its own; the scratchpad tool would only add a step.
@@ -95,6 +123,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
   else {
     if (o.clientPython && sandboxAvailable()) groups = groups.map((g) => (g.name === "code" ? { ...g, tools: g.tools.map((t) => (t === runCodeTool ? browserCodeTool(o.uid) : t)) } : g));
     tools.push(searchChatsTool(o.uid, o.chatId, o.tz));
+    if (library.length) tools.push(searchFilesTool(o.uid, own));
     groups.push({
       name: "mini_apps",
       description: "build small interactive pages that run live in the chat: calculators, games, quizzes, trackers, dashboards; edit them later",
@@ -104,7 +133,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "automation",
         description: "work later or alone: reminders, scheduled tasks (daily mail summary, weekly report…), long background tasks, and saving a method as the user's own skill",
-        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, kick: o.kick }),
+        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, kick: o.kick, assistantId: assistant?.id }),
       });
     }
     if (abilities.research && o.onClaude) {
@@ -127,7 +156,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         description:
           "the user's own accounts: email (Gmail, Outlook), calendar and meetings (Google Calendar, Zoom), tasks (Google Tasks, Todoist), files (Drive, Sheets, Docs, Notion), GitHub, Slack, YouTube, LinkedIn — read, search, send, create, and links to connect an app",
         tools: apps.tools,
-        guide: GROUP_GUIDES.apps,
+        guide: GROUP_GUIDES.apps + knownNote(apps.known),
       });
     }
   }
@@ -150,10 +179,24 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsAllowed,
     expert,
     consumeQuota,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",
   };
+}
+
+function roleText(a: Assistant, skillNames: string[]): string {
+  const mine = a.skills.filter((n) => skillNames.includes(n));
+  return `\n\n# Your role in this chat: ${a.name}\nThe user opened this chat with their specialised assistant "${a.name}". Work as this specialist in every reply, still as Zamil and within all the rules above.\n${a.instructions}${mine.length ? `\nSkills made for this role (load the fitting one before that kind of work): ${mine.join(", ")}.` : ""}`;
+}
+
+const MAX_LISTED = 25;
+function libraryText(files: LibraryFile[]): string {
+  return `\n\n# File library\nFiles the user keeps with you. When a question may be answered by them, look with search_files before answering from general knowledge or the web.\n${files
+    .slice(0, MAX_LISTED)
+    .map((f) => `- ${f.name} (${f.id}, ${f.parts} parts)`)
+    .join("\n")}${files.length > MAX_LISTED ? `\n…and ${files.length - MAX_LISTED} more (search covers all).` : ""}`;
 }
 
 /**
@@ -161,16 +204,19 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
  * when the request needs them, whatever words the user used. The definitions
  * are saved, so Composio itself is called only when a tool runs.
  */
-async function connectedApps(o: KitOptions, appLimits: ReturnType<typeof appLimitsFor>): Promise<{ tools: Tool[]; asked: boolean }> {
+async function connectedApps(o: KitOptions, appLimits: ReturnType<typeof appLimitsFor>): Promise<{ tools: Tool[]; asked: boolean; known: KnownActions }> {
   // Obvious requests, or a follow-up ("send it") in a chat that just used apps: loaded from the start.
   const asked = APP_WORDS.test(o.typed) || o.appsContext === true;
   try {
-    const saved = await savedAppToolDefs(o.uid);
+    const knownKey = `composio:known:${o.uid}`;
+    const [saved, k] = await Promise.all([savedAppToolDefs(o.uid), piDb<{ value?: KnownActions } | null>("kv_get", { key: knownKey }).catch(() => null)]);
+    let known = k?.value ?? {};
     const refresh = () => refreshAppToolDefs(o.uid, o.callbackUrl);
     const defs = saved?.defs ?? (asked || o.background ? await refresh() : []);
     if (saved ? saved.stale : !asked) o.later(() => refresh().catch(() => undefined));
     return {
       asked,
+      known,
       tools: appTools(
         defs,
         () => userSession(o.uid, o.callbackUrl),
@@ -179,10 +225,16 @@ async function connectedApps(o: KitOptions, appLimits: ReturnType<typeof appLimi
           if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
         },
         o.uid,
+        (sent) => {
+          const next = learnActions(known, sent);
+          if (!next) return;
+          known = next;
+          void piDb("kv_put", { key: knownKey, value: next }).catch(() => undefined);
+        },
       ),
     };
   } catch (err) {
     console.error(JSON.stringify({ event: "apps_unavailable", message: err instanceof Error ? err.message : String(err) }));
-    return { tools: [], asked };
+    return { tools: [], asked, known: {} };
   }
 }

@@ -14,6 +14,7 @@ const tokens = (u?: Usage): TokenUse => ({
   completion: u?.completion_tokens ?? 0,
   cached: u?.prompt_tokens_details?.cached_tokens ?? 0,
   cacheWrite: u?.prompt_tokens_details?.cache_write_tokens ?? 0,
+  cacheWrite1h: u?.prompt_tokens_details?.cache_write_1h_tokens ?? 0,
 });
 
 export function usageMicros(model: string, u?: Usage): number {

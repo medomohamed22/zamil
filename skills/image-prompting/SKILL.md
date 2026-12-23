@@ -1,6 +1,6 @@
 ---
 name: image-prompting
-description: Write strong prompts for generate_image and edit_image — photos, illustrations, logos, posters, product shots, and images with Arabic text. Load for any non-trivial image request.
+description: Strong prompts for photos, logos, posters, product shots, images with Arabic text. For any non-trivial image.
 ---
 
 # Image prompting (muse-image-2.0)

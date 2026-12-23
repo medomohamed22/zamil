@@ -143,10 +143,7 @@ export function evaluate(expr: string): number {
 
 export const calculateTool: Tool = {
   name: "calculate",
-  description:
-    "Evaluate an arithmetic expression exactly (money, percentages, unit math, totals, averages). " +
-    "Use it instead of doing non-trivial arithmetic in your head. Example: (1250*12)*1.14 or round(4800/7, 2). " +
-    "Write numbers without digit grouping (1250, not 1,250).",
+  description: "Evaluate an arithmetic expression exactly, instead of doing it in your head. E.g. round((1250*12)*1.14, 2). No digit grouping.",
   parameters: {
     type: "object",
     properties: { expression: { type: "string", description: "Expression using numbers, + - * / % ^ ( ) and functions." } },

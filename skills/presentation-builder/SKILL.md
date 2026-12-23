@@ -1,6 +1,6 @@
 ---
 name: presentation-builder
-description: Build clear PowerPoint presentations (pitches, lessons, reports, project updates) with create_pptx. Load before making any deck.
+description: Clear PowerPoint decks: pitches, lessons, reports. Before any deck.
 ---
 
 # Presentation builder

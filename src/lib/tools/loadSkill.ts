@@ -17,9 +17,7 @@ export function loadSkillToolFor(own: { name: string; body: string }[]): Tool {
 
 export const loadSkillTool: Tool = {
   name: "load_skill",
-  description:
-    "Load the full instructions of one of the skills listed under '# Skills' in your instructions. " +
-    "Call it BEFORE starting a task that matches a skill's description, then follow the instructions it returns.",
+  description: "Load the full instructions of a skill listed under '# Skills', BEFORE starting a task that matches it, then follow them.",
   parameters: {
     type: "object",
     properties: { name: { type: "string", description: "The skill name, exactly as listed." } },

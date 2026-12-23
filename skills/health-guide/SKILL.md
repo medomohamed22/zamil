@@ -1,6 +1,6 @@
 ---
 name: health-guide
-description: Answer health, symptom, medicine and nutrition questions safely, and read photos of lab reports or prescriptions. Load for any medical or health question.
+description: Health, symptoms, medicines, nutrition, photos of lab reports or prescriptions. For any medical question.
 ---
 
 # Health guide (safe)

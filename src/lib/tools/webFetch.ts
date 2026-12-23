@@ -9,10 +9,7 @@ const MAX_CHARS = 12_000;
 
 export const webFetchTool: Tool = {
   name: "web_fetch",
-  description:
-    "Read the content of a specific web page or online PDF by URL and return its main text. " +
-    "Call this when the user shares a link or asks about a page, or to read a promising search result in full. " +
-    "Do not guess URLs; use ones from the user or from search results.",
+  description: "Read a web page or online PDF by URL. For a link the user shares, or the most useful search result. Never guess URLs.",
   parameters: {
     type: "object",
     properties: { url: { type: "string", description: "Full http(s) URL." } },

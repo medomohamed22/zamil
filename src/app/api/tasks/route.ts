@@ -108,6 +108,7 @@ export async function POST(req: NextRequest) {
           memories: parseMemories(b.memories),
           lang: b.lang === "en" ? "en" : "ar",
           tz: validTz(b.tz),
+          assistantId: str(b.assistantId, 40) || undefined,
         }).catch(() => null);
         if (!taskId) return no("too_many", 409);
         kickTask(taskId);

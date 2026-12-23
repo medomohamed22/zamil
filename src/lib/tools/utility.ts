@@ -47,11 +47,7 @@ function parseInZone(input: string, tz: string): Date {
 
 export const datetimeTool: Tool = {
   name: "datetime",
-  description:
-    "Exact date and time math: current time in a time zone, convert a time between zones, days between two dates, add/subtract days, " +
-    "weekday and the Hijri (Umm al-Qura) date. Use it for any 'what time / what date / how many days until' question. " +
-    'Examples: {"action":"now","tz":"Africa/Cairo"} · {"action":"diff","date":"2026-12-19","date2":"2027-03-01"} · ' +
-    '{"action":"convert","date":"2026-12-20 18:00","tz":"Africa/Cairo","to_tz":"America/New_York"} · {"action":"add","date":"2026-12-19","days":45}.',
+  description: "Exact date and time maths: now (current time in tz), convert (between zones), diff (days from date to date2), add (days/hours), info (weekday and Hijri date).",
   parameters: {
     type: "object",
     properties: {

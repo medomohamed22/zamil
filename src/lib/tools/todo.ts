@@ -9,10 +9,7 @@ const STATUSES = new Set(["pending", "in_progress", "completed"]);
 
 export const todoTool: Tool = {
   name: "todo_write",
-  description:
-    "Create or update a short visible task plan for requests that need 3 or more distinct steps (research + report, multi-file work, campaigns). " +
-    "Send the full list every time with each item's status; keep exactly one item in_progress while working and mark items completed as soon as they are done. " +
-    "Skip this for simple one-step requests.",
+  description: "A short visible plan for requests with 3+ distinct steps. Send the full list each time; exactly one item in_progress; mark items completed as soon as they are done.",
   parameters: {
     type: "object",
     properties: {

@@ -16,6 +16,7 @@ export interface TaskInput {
   lang?: "ar" | "en";
   tz?: string;
   scheduled?: boolean;
+  assistantId?: string;
   /** Hand over to a new function sooner than usual (used to test continuing). */
   sliceMs?: number;
 }
@@ -27,6 +28,7 @@ export interface AutomationEnv {
   lang: "ar" | "en";
   memories: MemoryItem[];
   turns: NonNullable<TaskInput["turns"]>;
+  assistantId?: string;
   /** Start working on a task now (after the response). */
   kick: (id: string) => void;
 }
@@ -114,6 +116,7 @@ export function automationTools(env: AutomationEnv): Tool[] {
           memories: env.memories,
           lang: env.lang,
           tz: env.tz,
+          assistantId: env.assistantId,
         });
         env.kick(id);
         return { text: "Started. A progress card is shown in the chat and the user gets a notification when it's done. Reply with one short line; don't do the job here.", task: { id, title } };
@@ -153,7 +156,7 @@ export function automationTools(env: AutomationEnv): Tool[] {
           kind,
           title: String(a.title),
           prompt: String(a.prompt || a.title),
-          input: { memories: env.memories, lang: env.lang },
+          input: { memories: env.memories, lang: env.lang, ...(env.assistantId ? { assistantId: env.assistantId } : {}) },
           tz: env.tz,
           max: kind === "task" ? lim.schedules : lim.reminders,
           ...(once ? { once_at: once.toISOString() } : { hhmm: a.time, days: Array.isArray(a.days) && a.days.length ? a.days : [0, 1, 2, 3, 4, 5, 6] }),

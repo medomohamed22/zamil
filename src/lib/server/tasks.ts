@@ -227,6 +227,7 @@ export async function runTask(id?: string): Promise<boolean> {
       turns: [],
       kick: () => {},
       later: () => {},
+      assistantId: t.input.assistantId,
       background: true,
     });
     const system = systemPromptParts(kit.tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", tz);
@@ -246,7 +247,7 @@ export async function runTask(id?: string): Promise<boolean> {
       model,
       thinking: onClaude ? cfg.effort : "low",
       systemPrompt: system.fixed,
-      systemVolatile: system.volatile + known + kit.skillsNote + BACKGROUND_NOTE,
+      systemVolatile: kit.roleNote + system.volatile + known + kit.skillsNote + BACKGROUND_NOTE,
       turns,
       tools: kit.tools,
       toolGroups: kit.groups,

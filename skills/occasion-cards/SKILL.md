@@ -1,6 +1,6 @@
 ---
 name: occasion-cards
-description: Design greeting cards and posters for occasions — Ramadan, Eid al-Fitr, Eid al-Adha, Mother's Day, birthdays, weddings, graduation, new baby, Islamic new year, national days — with correct Arabic text. Load before making any occasion card or greeting image.
+description: Greeting cards and posters for occasions (holidays, birthdays, weddings, graduation, new baby, national days) with correct Arabic text.
 ---
 
 # Occasion cards

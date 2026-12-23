@@ -1,6 +1,6 @@
 ---
 name: research-report
-description: Research a topic on the web from several angles and deliver a sourced answer or report (comparisons, market overviews, "what's the latest on X", buying decisions). Load when one search is not enough.
+description: Sourced answers from several angles: comparisons, market overviews, buying decisions. When one search isn't enough.
 ---
 
 # Research report

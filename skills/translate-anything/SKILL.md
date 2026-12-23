@@ -1,6 +1,6 @@
 ---
 name: translate-anything
-description: Translate text, photos (menus, signs, documents, screenshots) and voice notes between Arabic and other languages, naturally. Load for any translation request or when the user sends a photo with foreign text.
+description: Natural translation of text, photos (menus, signs, documents) and voice notes. For any translation.
 ---
 
 # Translate anything

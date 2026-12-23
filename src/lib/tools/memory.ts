@@ -15,13 +15,7 @@ export const MAX_MEMORY_CHARS = 300;
 
 export const memorySaveTool: Tool = {
   name: "memory_save",
-  description:
-    "Remember a lasting fact or preference about the user for future chats (name, job, city, language or dialect, " +
-    "projects, tone they like, recurring needs). Call it when the user asks you to remember something, or shares a " +
-    "stable personal detail that will clearly help later. Do NOT save passwords, card numbers, health details or " +
-    "one-off task details. Write one short sentence in the user's language. Briefly tell the user you will remember it. " +
-    'In a project chat, facts about the project itself (goal, audience, decisions, terms) use scope "project". ' +
-    "When a saved memory changed (new job, moved, different plan), pass its id in replaces instead of saving a second one; the old value is kept as history.",
+  description: "Remember a lasting fact or preference about the user (name, job, city, dialect, projects, tone). When they ask you to remember, or share a stable detail that will clearly help later. NOT passwords, card numbers, health details or one-off task details. Tell the user briefly. If a saved memory changed, pass its id in replaces.",
   parameters: {
     type: "object",
     properties: {
@@ -72,8 +66,7 @@ export const memorySaveTool: Tool = {
 
 export const memoryForgetTool: Tool = {
   name: "memory_forget",
-  description:
-    "Delete one saved memory by its id (shown in brackets in your memory list). Call it when the user asks you to forget something or a memory is wrong or outdated.",
+  description: "Delete a saved memory by its id, when the user asks or it is wrong.",
   parameters: {
     type: "object",
     properties: { id: { type: "string" } },

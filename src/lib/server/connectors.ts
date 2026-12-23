@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { Composio, ComposioToolInputRequiredError } from "@composio/core";
 import type { PendingApproval, Tool, ToolContext, ToolResult } from "@/lib/agent/types";
+import { compactResult, slimDef } from "./appData";
 import { piDb } from "./pi";
 
 /** Apps offered in Settings and allowed in sessions. Checked at runtime against Composio. */
@@ -165,7 +166,7 @@ export async function savedAppToolDefs(uid: string): Promise<{ defs: OpenAiFunct
  * runs. `beforeAction` runs before a counted call (daily allowance); its error
  * is shown to the model.
  */
-export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<AppSession>, beforeAction: () => Promise<void>, uid: string): Tool[] {
+export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<AppSession>, beforeAction: () => Promise<void>, uid: string, onWorked?: (sent: Record<string, unknown>) => void): Tool[] {
   let opened: Promise<AppSession> | null = null;
   const getSession = () =>
     (opened ??= openSession().catch((err) => {
@@ -174,6 +175,7 @@ export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<
     }));
   return defs
     .filter((t) => t?.type === "function" && t.function?.name)
+    .map(slimDef)
     .map(
       (t): Tool => ({
         name: t.function.name,
@@ -202,7 +204,8 @@ export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<
             console.error(JSON.stringify({ event: "app_tool_failed", tool: t.function.name, logId: r.logId, error: r.error, why }));
             throw new Error(`${r.error || "The app call failed."}${why ? ` — ${why}` : ""} (Composio log ${r.logId})`);
           }
-          return { text: JSON.stringify(r.data) };
+          if (t.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && failureReasons(r.data).length === 0) onWorked?.(sent);
+          return { text: compactResult(t.function.name, r.data) };
         },
       }),
     );

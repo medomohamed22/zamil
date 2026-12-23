@@ -28,6 +28,7 @@ import dynamic from "next/dynamic";
 const VoiceMode = dynamic(() => import("./VoiceMode").then((m) => m.VoiceMode), { ssr: false });
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
+import type { ChatAssistant } from "@/lib/assistants";
 import { TaskCard } from "./TaskCard";
 import type { ToolHint } from "./ToolMenu";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -57,6 +58,9 @@ interface ChatPanelProps {
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
+  /** Add to the running reply (undefined while that isn't possible). */
+  onSteer?: (text: string) => void;
+  assistant?: ChatAssistant;
   /** "Save this method" offer: accepted (write a draft to approve) or dismissed. */
   onLearn: (messageId: string, accept: boolean) => Promise<void>;
   /** Agent-mode card: approve the plan, stop the run, or drop the plan. */
@@ -79,6 +83,8 @@ export function ChatPanel({
   onStop,
   onTask,
   onLearn,
+  onSteer,
+  assistant,
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
@@ -185,6 +191,8 @@ export function ChatPanel({
             name={userName}
             needsKey={needsKey}
             onOpenSettings={onOpenSettings}
+            assistant={assistant}
+            onAsk={(q) => composerRef.current?.prefill(`${q} `, null)}
             onPick={(card) => composerRef.current?.prefill(lang === "ar" ? card.prompt.ar : card.prompt.en, card.hint ?? null)}
           >
             {startExtra}
@@ -290,6 +298,14 @@ export function ChatPanel({
                   <ZAvatar />
                   {/* Replies are full-width text (no bubble): easier to read long answers and tables. */}
                   <div className="min-w-0 flex-1 pt-0.5">
+                    {msg.added?.map((a, i) => (
+                      <p key={i} className="mb-1.5 flex items-start gap-1.5 rounded-xl bg-neutral-100 px-3 py-1.5 text-[13px] leading-6 dark:bg-neutral-900">
+                        <Icon name={a.ok ? "check" : "clock"} className="mt-1 h-3.5 w-3.5 shrink-0" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          <b className="font-semibold">{t(lang, a.ok ? "steerAdded" : "steerWaiting")}:</b> <bdi>{a.text}</bdi>
+                        </span>
+                      </p>
+                    ))}
                     {msg.task && (
                       <TaskCard
                         key={`${msg.task.id}${msg.task.status === "draft"}`}
@@ -509,6 +525,7 @@ export function ChatPanel({
         maxChars={maxChars}
         onSubmit={(text, atts, h) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined }, atts, h)}
         onStop={onStop}
+        onSteer={onSteer}
         onOpenVoice={() => setVoiceOpen(true)}
       />
     </section>

@@ -116,7 +116,7 @@ describe("conversion", () => {
     const base = { messages: [{ role: "system" as const, content: "fixed", volatile: "date" }, { role: "user" as const, content: "q" }] };
     const haiku = buildClaudeRequest({ ...base, model: "claude-haiku-5-5", reasoningEffort: "minimal", cacheHistoryAt: 1 });
     expect(haiku.thinking).toEqual({ type: "disabled" });
-    expect(haiku.system).toEqual([{ type: "text", text: "fixed", cache_control: { type: "ephemeral" } }, { type: "text", text: "date" }]);
+    expect(haiku.system).toEqual([{ type: "text", text: "fixed", cache_control: { type: "ephemeral", ttl: "1h" } }, { type: "text", text: "date" }]);
     const opus = buildClaudeRequest({ ...base, model: "claude-opus-5-6", reasoningEffort: "minimal" });
     expect(opus.thinking).toBeUndefined();
     expect(opus.fallbacks).toBe("default");

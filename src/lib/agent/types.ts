@@ -194,6 +194,8 @@ export type AgentEvent =
   | { type: "approval"; approval: PendingApproval }
   /** Code the user's own browser runs; the answer comes back through /api/ai/client-result. */
   | { type: "client_tool"; id: string; code: string }
+  /** What the user added while the reply was running has reached the model. */
+  | { type: "steered"; texts: string[] }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
 

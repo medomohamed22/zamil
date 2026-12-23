@@ -126,12 +126,7 @@ const ASPECT_SCHEMA = {
 
 export const generateImageTool: Tool = {
   name: "generate_image",
-  description:
-    "Create a new image from a text description (photos, illustrations, logos, posters, art, diagrams-as-pictures). " +
-    "Call this whenever the user asks to draw, generate, design or imagine an image. " +
-    "Write the prompt in ENGLISH, detailed and visual: subject, style, composition, lighting, colors, mood, and any exact text to render in quotes. " +
-    "Keep the user's intent; do not add things they did not ask for. Do NOT ask for text in the picture — add text afterwards with image_add_text. " +
-    'Example: {"prompt": "A steaming cup of Arabic coffee on a carved wooden table, warm morning light, editorial photo, shallow depth of field", "aspect_ratio": "portrait"}.',
+  description: "Create a new image (photo, illustration, logo, poster, art). Prompt in ENGLISH, detailed and visual: subject, style, composition, lighting, colours, mood. Keep the user's intent; add nothing they didn't ask for. No text in the picture: add it afterwards with image_add_text.",
   parameters: {
     type: "object",
     properties: {

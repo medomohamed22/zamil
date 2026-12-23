@@ -23,7 +23,7 @@ export const MEMORY_ON_STORAGE = "zamil-memory-on";
 export const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
 export const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
-export type View = "chat" | "settings" | "library" | "projects" | "tasks";
+export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants";
 export type Theme = "light" | "dark";
 
 export function uid(): string {
@@ -198,6 +198,8 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       .filter((f) => f.spec)
       .slice(-2),
   );
+  // The newest documents get the room; the ones before them only what fits the question.
+  const wholeDoc = /لخص|تلخيص|ملخص|راجع|حلل|ترجم|كل (ال)?(ملف|عقد|صفح)|summar|review|analy[sz]e|translate|entire|whole/i.test(question);
   const isDoc = (a: { mime: string }) => !a.mime.startsWith("image/");
   const withPhotos = recent
     .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
@@ -207,6 +209,13 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
     .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => isDoc(a) && a.text))
     .slice(-3)
     .map((m) => m.id);
+  // What the user added during a reply belongs to the message it answered.
+  const addedTo = new Map<string, string>();
+  recent.forEach((m, i) => {
+    const texts = (m.role === "agent" ? (m.added ?? []) : []).filter((a) => a.ok).map((a) => a.text);
+    const asked = texts.length ? recent.slice(0, i).reverse().find((x) => x.role === "user") : undefined;
+    if (asked) addedTo.set(asked.id, `${addedTo.get(asked.id) ?? ""}\n\n(Added while you were answering: ${texts.join(" / ")})`);
+  });
   return recent
     .map(displayed)
     .map((m): ApiOutMessage | null => {
@@ -225,13 +234,14 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         }
         return content.trim() === "" ? null : { role: "assistant", content, id: m.id };
       }
-      const text = m.text ?? "";
+      const text = (m.text ?? "") + (addedTo.get(m.id) ?? "");
       const images = withPhotos.includes(m.id)
         ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
         : [];
       const docs = (m.attachments ?? []).filter(isDoc);
       // One shared budget per message, so several documents fit the server's text cap.
-      const perDoc = Math.floor(DOC_CHARS_PER_MESSAGE / Math.max(1, docs.filter((a) => a.text).length));
+      const budget = m.id !== withDocs[withDocs.length - 1] ? OLD_DOC_CHARS : wholeDoc ? DOC_CHARS_PER_MESSAGE : FOCUSED_DOC_CHARS;
+      const perDoc = Math.floor(budget / Math.max(1, docs.filter((a) => a.text).length));
       let fullText = text;
       for (const a of docs) {
         const name = a.name.replace(/"/g, "'");
@@ -317,6 +327,9 @@ export async function downloadVideo(id: string, apiKey: string): Promise<Blob | 
 /** Max characters of one document sent to the model. */
 /** Characters of document text per message (server caps message text at 100k). */
 export const DOC_CHARS_PER_MESSAGE = 90_000;
+/** For a question about one point: the matching parts are enough (a document that fits is still sent whole). */
+const FOCUSED_DOC_CHARS = 45_000;
+const OLD_DOC_CHARS = 10_000;
 
 /** The user's first name from saved memories ("User's name is Mohamed", "اسمه محمد"), if any. */
 export function nameFromMemories(memories: { text: string }[]): string | undefined {

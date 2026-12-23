@@ -4,7 +4,7 @@ import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
-import { piAuthHeader } from "@/lib/client/pi";
+import { MAX_PDF_BYTES, ReadError, readFileText } from "@/lib/client/readFile";
 import { putBlobs } from "@/lib/client/blobStore";
 import { isDataFile, rawKey } from "@/lib/client/python";
 import { toast } from "@/lib/client/toast";
@@ -47,10 +47,6 @@ function downscaleImage(file: File): Promise<string> {
 
 const MAX_ATTACHMENTS = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** PDFs are read on the device when they are too large to upload. */
-const MAX_PDF_BYTES = 40 * 1024 * 1024;
-/** Documents are read on the server; Vercel caps uploads at 4.5 MB. */
-const MAX_DOC_BYTES = 4 * 1024 * 1024;
 
 export interface ComposerHandle {
   /** Put text (and a tool hint, or a file) in the box and focus it, for the user to finish. */
@@ -64,6 +60,7 @@ export function Composer({
   maxChars,
   onSubmit,
   onStop,
+  onSteer,
   onOpenVoice,
 }: {
   ref?: Ref<ComposerHandle>;
@@ -73,6 +70,8 @@ export function Composer({
   maxChars?: number;
   onSubmit: (text: string, attachments: Attachment[], hint?: ToolHint) => void;
   onStop: () => void;
+  /** While a reply runs: add to it or correct it. Missing when that isn't possible. */
+  onSteer?: (text: string) => void;
   onOpenVoice: () => void;
 }) {
   const [input, setInput] = useState("");
@@ -115,31 +114,12 @@ export function Composer({
       setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
     // Keep the original data file on this device, so Python can work on all of it.
     if (isDataFile(file.name)) void putBlobs([{ id: rawKey(att.id), url: file }]);
-    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-    const readHere = async () => {
-      const { readPdfLocally } = await import("@/lib/client/localPdf");
-      const r = await readPdfLocally(file, (page, pages) => patch({ textInfo: `${page}/${pages}` }));
-      if (r.text.replace(/--- page \d+ ---/g, "").trim()) patch({ extract: "ready", text: r.text, textInfo: r.info });
-      else patch({ extract: "failed", extractError: t(lang, "fileUnreadable") });
-    };
-    if (isPdf && file.size > MAX_DOC_BYTES) {
-      await readHere().catch(() => patch({ extract: "failed", extractError: t(lang, "fileUnreadable") }));
-      return;
-    }
-    if (file.size > MAX_DOC_BYTES) {
-      patch({ extract: "failed", extractError: t(lang, "fileTooLarge") });
-      return;
-    }
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
-      const data = (await res.json()) as { text?: string; info?: string | null; message?: string; error?: string };
-      if (res.ok && data.text) patch({ extract: "ready", text: data.text, textInfo: data.info ?? undefined });
-      else if (isPdf && data.error === "empty") await readHere();
-      else patch({ extract: "failed", extractError: data.message ?? t(lang, "fileUnreadable") });
-    } catch {
-      patch({ extract: "failed", extractError: t(lang, "fileUnreadable") });
+      const r = await readFileText(file, (label) => patch({ textInfo: label }));
+      patch({ extract: "ready", text: r.text, textInfo: r.info });
+    } catch (e) {
+      const tooLarge = e instanceof ReadError && e.code === "too_large";
+      patch({ extract: "failed", textInfo: undefined, extractError: tooLarge ? t(lang, "fileTooLarge") : (e instanceof Error && e.message) || t(lang, "fileUnreadable") });
     }
   }
 
@@ -184,6 +164,12 @@ export function Composer({
   function submit() {
     if (speech.listening) speech.stop();
     const text = input.trim();
+    if (sending && onSteer && text && attachments.length === 0) {
+      setInput("");
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+      onSteer(text);
+      return;
+    }
     if ((!text && attachments.length === 0) || sending || stillReading) return;
     const atts = attachments;
     setInput("");
@@ -287,7 +273,7 @@ export function Composer({
                   void handleFiles(e.clipboardData.files);
                 }
               }}
-              placeholder={hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
+              placeholder={sending && onSteer ? t(lang, "steerPlaceholder") : hint ? hintLabel(lang, hint) : t(lang, "composerPlaceholder")}
               maxLength={maxChars}
               autoComplete="off"
               dir={input.trim() ? textDir(input, lang) : lang === "ar" ? "rtl" : "ltr"}
@@ -336,6 +322,18 @@ export function Composer({
                 </button>
               )}
               {sending ? (
+                <>
+                {onSteer && input.trim() !== "" && attachments.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={submit}
+                    aria-label={t(lang, "steerSend")}
+                    title={t(lang, "steerSend")}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/20 transition hover:bg-neutral-100 dark:border-white/25 dark:hover:bg-neutral-800"
+                  >
+                    <Icon name="send" className="h-4 w-4 rtl:-scale-x-100" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onStop}
@@ -345,6 +343,7 @@ export function Composer({
                 >
                   <Icon name="stop" className="h-4 w-4" />
                 </button>
+                </>
               ) : speech.supported && (speech.listening || (input.trim() === "" && attachments.length === 0)) ? (
                 <button
                   type="button"

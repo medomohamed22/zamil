@@ -302,7 +302,13 @@ export async function editPdf(files: Uint8Array[], a: PdfArgs): Promise<{ bytes?
           const page = doc.getPages().find((p) => p.ref === w.P()) ?? doc.getPages().find((p) => p.node.Annots()?.asArray().some((r) => doc.context.lookup(r) === w.dict));
           return { page, r: w.getRectangle() };
         });
+        const refs = f.acroField.getWidgets().map((w) => doc.context.getObjectRef(w.dict));
         form.removeField(f);
+        // The library leaves the page pointing at what it removed; strict readers complain.
+        for (const p of doc.getPages()) {
+          const annots = p.node.Annots();
+          for (let i = (annots?.size() ?? 0) - 1; i >= 0; i--) if (refs.some((r) => r && annots?.get(i) === r)) annots?.remove(i);
+        }
         for (const { page, r } of spots) {
           if (!page) continue;
           let size = Math.min(12, Math.max(7, r.height * 0.6));

@@ -10,7 +10,7 @@ const config: ExpoConfig = {
   name: "Zamil",
   slug: "zamil",
   scheme: "zamil",
-  version: "1.3.2",
+  version: "1.4.0",
   orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "app.zamil.android",
-    versionCode: 8,
+    versionCode: 9,
     predictiveBackGestureEnabled: true,
     softwareKeyboardLayoutMode: "resize",
     adaptiveIcon: {
@@ -98,6 +98,7 @@ const config: ExpoConfig = {
       "expo-media-library",
       { savePhotosPermission: "Zamil saves images you download to your gallery.", isAccessMediaLocationEnabled: false },
     ],
+    ["expo-location", { locationWhenInUsePermission: "Zamil uses your location only when you tap Share my location." }],
     ["expo-local-authentication", { faceIDPermission: "Unlock Zamil with your face." }],
     [
       "expo-speech-recognition",

@@ -59,7 +59,7 @@ async function get<T>(url: string, signal?: AbortSignal, body?: string): Promise
     method: body ? "POST" : "GET",
     body,
     headers: { "User-Agent": UA, Accept: "application/json", ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
-    signal: AbortSignal.any([AbortSignal.timeout(14_000), ...(signal ? [signal] : [])]),
+    signal: AbortSignal.any([AbortSignal.timeout(9_000), ...(signal ? [signal] : [])]),
   });
   if (!res.ok) throw new Error(`The map service answered ${res.status}.`);
   return (await res.json()) as T;
@@ -90,6 +90,28 @@ async function locate(text: string, signal?: AbortSignal): Promise<Point> {
 
 const MIRRORS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 
+type El = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
+
+/** `["amenity"~"^(clinic|doctors)$"]` → amenity:clinic, amenity:doctors */
+export const tagList = (tag: string) => {
+  const m = /\["(\w+)"[=~]"([^"]+)"\]/.exec(tag);
+  return m ? m[2].replace(/[$()^]/g, "").split("|").map((v) => `${m[1]}:${v}`) : [];
+};
+
+/** The same map data from another service (no opening hours) when the main one is busy. */
+async function photon(tag: string | null, words: string, p: { lat: number; lon: number }, radius: number, signal?: AbortSignal): Promise<El[]> {
+  const q = new URLSearchParams({ lat: String(p.lat), lon: String(p.lon), limit: "30" });
+  if (tag) {
+    q.set("radius", String(radius / 1000));
+    for (const x of tagList(tag)) q.append("osm_tag", x);
+  } else q.set("q", words);
+  type Feature = { geometry: { coordinates: [number, number] }; properties: Record<string, string> };
+  const r = await get<{ features?: Feature[] }>(`https://photon.komoot.io/${tag ? "reverse" : "api/"}?${q}`, signal);
+  return (r.features ?? [])
+    .map(({ geometry: { coordinates: [lon, lat] }, properties: x }) => ({ lat, lon, tags: { name: x.name ?? "", "addr:street": x.street ?? "", "addr:suburb": x.district ?? x.city ?? "" } }))
+    .filter((e) => kmBetween(p, e) * 1000 <= radius * 1.2);
+}
+
 async function nearby(what: string, at: Point, radius: number, signal?: AbortSignal): Promise<Place[]> {
   const tag = tagFor(what);
   const words = what.replace(/["\\[\](){}.*+?^$|]/g, " ").trim();
@@ -97,17 +119,15 @@ async function nearby(what: string, at: Point, radius: number, signal?: AbortSig
   const p = { lat: Number(at.lat.toFixed(3)), lon: Number(at.lon.toFixed(3)) };
   const around = `(around:${radius},${p.lat},${p.lon})`;
   const query = `[out:json][timeout:12];nwr${tag ?? `["name"~"${words}",i]`}${around};out center tags 60;`;
-  type El = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
   const found = await remembered(`near:${tag ?? words}:${p.lat},${p.lon}:${radius}`, async () => {
-    let last: unknown;
     for (const url of MIRRORS) {
       try {
         return (await get<{ elements: El[] }>(url, signal, `data=${encodeURIComponent(query)}`)).elements;
-      } catch (e) {
-        last = e;
+      } catch {
+        // Often busy: the next one.
       }
     }
-    throw last;
+    return photon(tag, words, p, radius, signal);
   });
   return found
     .flatMap((e): Place[] => {

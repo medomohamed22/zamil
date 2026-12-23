@@ -4,6 +4,7 @@ import { TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
 import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from "react-native-reanimated";
 import { router } from "expo-router";
@@ -135,6 +136,25 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
     if (!perm.granted) return toast(t("cameraPermission"));
     const r = await ImagePicker.launchCameraAsync({ quality: 1 });
     if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? "camera.jpg", mime: a.mimeType ?? "image/jpeg", size: a.fileSize })));
+  }
+  /** Written into the message, so the person sees exactly what is shared (to about 10 metres). */
+  async function addLocation() {
+    menu.current?.close();
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) return toast(t("locationFailed"));
+      const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
+      const { coords } =
+        recent ??
+        (await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 15_000)),
+        ]));
+      const at = `${t("myLocation")}: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
+      setText((v) => (v.trim() ? `${v.trim()}\n${at}` : `${at}\n`));
+    } catch {
+      toast(t("locationFailed"));
+    }
   }
   async function pickFiles() {
     menu.current?.close();
@@ -296,6 +316,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
         <SheetItem icon="camera" label={t("takePhoto")} onPress={() => void takePhoto()} />
         <SheetItem icon="image" label={t("choosePhoto")} onPress={() => void pickPhotos()} />
         <SheetItem icon="paperclip" label={t("chooseFile")} onPress={() => void pickFiles()} />
+        <SheetItem icon="globe" label={t("shareLocation")} onPress={() => void addLocation()} />
         <View style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />
         {HINTS.map((h) => (
           <SheetItem

@@ -18,6 +18,7 @@ import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
 import { Markdown } from "./Markdown";
 import { FileCard, ImageGrid, PendingImage } from "./Media";
+import { SpaceCards } from "./SpaceCards";
 import { TodoList, ToolSteps } from "./ToolSteps";
 
 /** Three dots while Zamil is thinking. */
@@ -128,6 +129,7 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
       {m.pendingImages?.map((p) => <PendingImage key={p.id} width={p.width} height={p.height} />)}
       {m.images?.length ? <ImageGrid images={m.images.filter((i) => i.url)} /> : null}
       {m.files?.map((f) => <FileCard key={f.name + f.size} file={f} />)}
+      {!live && m.space?.length ? <SpaceCards cards={m.space} /> : null}
       {m.approvals?.map((a) => (
         <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
           <Icon

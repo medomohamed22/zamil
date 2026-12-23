@@ -55,7 +55,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
     useChats.getState().setActive(id);
     onClose();
   };
-  const go = (path: "/settings" | "/library" | "/projects" | "/assistants") => {
+  const go = (path: "/settings" | "/library" | "/projects" | "/assistants" | "/space") => {
     onClose();
     router.push(path);
   };
@@ -83,6 +83,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         </View>
         {nav("compose", t("newChat"), () => open(null))}
         {nav("agents", t("assistantsNav"), () => go("/assistants"))}
+        {nav("book", t("spaceNav"), () => go("/space"))}
         {nav("image", t("library"), () => go("/library"))}
         {nav("folder", t("projects"), () => go("/projects"))}
       </View>

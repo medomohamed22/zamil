@@ -1,14 +1,18 @@
-import { useEffect } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Share, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, interpolate } from "react-native-reanimated";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { sizeText } from "@/lib/client/chatUtils";
-import { useT } from "~/lib/i18n";
+import { miniAppId } from "@/lib/miniAppId";
+import { SPACE_TEXT } from "@/lib/spaceText";
+import { api, ApiError } from "~/lib/api";
+import { useLang, useT } from "~/lib/i18n";
 import { openFile, saveFile, shareFile } from "~/native/files";
 import { Icon } from "~/ui/Icon";
 import { Press } from "~/ui/Press";
+import { toast } from "~/ui/Toast";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
 
@@ -78,6 +82,23 @@ export function FileCard({ file }: { file: ProducedFile }) {
   const t = useT();
   const kind = KIND[file.mime] ?? file.name.split(".").pop()?.toUpperCase() ?? "FILE";
   const gone = !file.base64 && !file.url;
+  const lang = useLang();
+  const s = SPACE_TEXT[lang];
+  const app = miniAppId(file);
+  const [busy, setBusy] = useState(false);
+  /** A page made in the chat gets a public link (checked on the server first). */
+  const publish = async () => {
+    setBusy(true);
+    try {
+      const { url } = await api<{ url: string }>("/api/space", { do: "publish", id: app, title: file.name.replace(/\.html$/, "") }, { timeoutMs: 60_000 });
+      await Share.share({ message: url });
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      toast(code === "limit" ? s.paid : code === "refused" || code === "gone" ? s.refused : s.err);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.xl, padding: 12, marginTop: 8, gap: 10, backgroundColor: c.bg }}>
       <Press onPress={() => !gone && void openFile(file)} scaleTo={0.98} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -97,6 +118,14 @@ export function FileCard({ file }: { file: ProducedFile }) {
         <Txt size={12.5} muted numberOfLines={2}>
           {file.outline.slice(0, 4).join(" · ")}
         </Txt>
+      ) : null}
+      {app ? (
+        <Press onPress={() => void publish()} disabled={busy} style={{ minHeight: 42, borderRadius: 999, backgroundColor: c.invBg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: busy ? 0.6 : 1 }}>
+          <Icon name="globe" size={16} color={c.invText} />
+          <Txt size={13.5} weight={600} color={c.invText}>
+            {busy ? s.publishing : s.publish}
+          </Txt>
+        </Press>
       ) : null}
       {!gone && (
         <View style={{ flexDirection: "row", gap: 8 }}>

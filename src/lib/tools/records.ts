@@ -64,9 +64,19 @@ function cleanFields(raw: unknown): Record<string, string | number> {
 export function recordTools(o: { uid: string; tz: string; max: number; lists: RecordList[] }): Tool[] {
   const today = () => new Date().toLocaleDateString("en-CA", { timeZone: o.tz });
   const card = (list: string, note?: string): SpaceCard => ({ kind: "records", id: list, title: list, ...(note ? { note } : {}) });
+  // Tools of one step start together: a total asked beside new entries waits until they are saved.
+  let before: Promise<unknown> = Promise.resolve();
+  const inOrder = (tool: Tool): Tool => ({
+    ...tool,
+    run(a, ctx) {
+      const now = before.then(() => tool.run(a, ctx));
+      before = now.catch(() => undefined);
+      return now;
+    },
+  });
   const db = <T,>(args: Record<string, unknown>) => agentDb<T>("space", { uid: o.uid, ...args });
   const FIELDS = { type: "object", description: 'Column → value, e.g. {"البند": "بنزين", "المبلغ": 150}. Numbers as plain numbers without a unit.', additionalProperties: true };
-  return [
+  const tools: Tool[] = [
     {
       name: "record_add",
       description:
@@ -139,6 +149,7 @@ export function recordTools(o: { uid: string; tz: string; max: number; lists: Re
       },
     },
   ];
+  return tools.map(inOrder);
 }
 
 /** What the model knows about the lists without a call. */

@@ -50,7 +50,7 @@ interface Claimed {
   gave_up?: boolean;
 }
 
-export type TaskResult = Pick<AgentReply, "text" | "files" | "skill" | "learn" | "images" | "sources" | "todos" | "draft" | "usage"> & { approvals?: PendingApproval[] };
+export type TaskResult = Pick<AgentReply, "text" | "files" | "skill" | "learn" | "images" | "sources" | "todos" | "draft" | "usage" | "space"> & { approvals?: PendingApproval[] };
 
 /* ------------------------------ Waking up ------------------------------ */
 
@@ -303,6 +303,7 @@ export async function runTask(id?: string): Promise<boolean> {
       ...(reply.todos ? { todos: reply.todos } : {}),
       ...(reply.draft ? { draft: reply.draft } : {}),
       ...(reply.skill ? { skill: reply.skill } : {}),
+      ...(reply.space ? { space: reply.space } : {}),
       ...(learn ? { learn } : {}),
       ...(approvals.length ? { approvals } : {}),
       ...(reply.usage ? { usage: { ...reply.usage, ...(isAdminUsername(t.username) ? { cost: meter.bill() } : {}) } } : {}),

@@ -22,7 +22,7 @@ import { fieldsOf, toCsv, totals } from "@/lib/spaceText";
 import { routeGroups } from "@/lib/tools";
 import { editOffice, editPdf, editSheet, pageList } from "@/lib/tools/editFiles";
 import { flashcardTools } from "@/lib/tools/flashcards";
-import { kmBetween, placesTool, tagFor } from "@/lib/tools/places";
+import { kmBetween, placesTool, tagFor, tagList } from "@/lib/tools/places";
 import { recordTools, summarize } from "@/lib/tools/records";
 
 afterEach(() => {
@@ -57,6 +57,17 @@ describe("records", () => {
     expect(sent[0].data).toEqual({ البند: "قهوة", المبلغ: 40 });
     expect(sent[1].at).toBe("2026-12-01");
     expect(r.space).toMatchObject({ kind: "records", title: "مصروفات" });
+  });
+  it("total only after entries of the same step are saved", async () => {
+    const saved: string[] = [];
+    reply = async (a) => {
+      if (a.do === "rec_add") await new Promise((r) => setTimeout(r, 20));
+      saved.push(String(a.do));
+      return a.do === "rec_add" ? { ok: true, ids: [1] } : rows;
+    };
+    const [add, query] = recordTools({ uid: "u", tz: "Africa/Cairo", max: 9, lists: [] });
+    await Promise.all([add.run({ list: "x", rows: [{ fields: { a: 1 } }] }, {} as never), query.run({ list: "x" }, {} as never)]);
+    expect(saved).toEqual(["rec_add", "rec_rows"]);
   });
   it("show totals and export safely", () => {
     const f = fieldsOf(rows as never);
@@ -153,6 +164,7 @@ describe("editing PDFs", () => {
     expect(out.getForm().getCheckBox("agree").isChecked()).toBe(true);
     // Drawn on the page instead: form fonts can't show Arabic.
     expect(out.getForm().getFieldMaybe("name")).toBeUndefined();
+    expect(out.getPage(0).node.Annots()?.size()).toBe(2);
     await expect(editPdf([f], { action: "fill_form", values: { nope: "x" } })).rejects.toThrow("nope");
   });
   it("writes on a page without fields", async () => {
@@ -202,6 +214,14 @@ describe("study cards, pages and places", () => {
     // Only a rounded point leaves, and nothing else about the user.
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("30.044,31.236");
+  });
+  it("use another map service when the first is busy", async () => {
+    expect(tagList(tagFor("عيادة")!)).toEqual(["amenity:clinic", "amenity:doctors"]);
+    vi.stubGlobal("fetch", async (u: string) =>
+      u.includes("overpass") ? new Response("", { status: 504 }) : new Response(JSON.stringify({ features: [{ geometry: { coordinates: [31.236, 30.045] }, properties: { name: "صيدلية النور", street: "شارع 1" } }] })),
+    );
+    const r = await placesTool.run({ action: "nearby", what: "صيدلية", near: "30.0444, 31.2357" }, {} as never);
+    expect(JSON.parse(r.text).places[0]).toMatchObject({ name: "صيدلية النور", km: 0.07 });
   });
   it("are switched on by the words people use", () => {
     const on = (t: string) => routeGroups(t, false);

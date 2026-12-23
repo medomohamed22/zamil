@@ -342,10 +342,10 @@ export function MessageActions({
   );
 }
 
-/** Cents, with enough digits for very cheap replies. */
-const cents = (micros: number) => {
-  const c = micros / 10_000;
-  return `${c === 0 ? "0" : c < 0.1 ? c.toFixed(4) : c < 10 ? c.toFixed(3) : c.toFixed(2)}¢`;
+/** Dollars, with enough digits for very cheap replies. */
+const usd = (micros: number) => {
+  const d = micros / 1_000_000;
+  return `$${d === 0 ? "0" : d < 0.001 ? d.toFixed(6) : d < 1 ? d.toFixed(5) : d.toFixed(2)}`;
 };
 const count = (n: number) => n.toLocaleString("en-US");
 
@@ -357,8 +357,8 @@ function ReplyCostLine({ cost, lang }: { cost: ReplyCost; lang: UILang }) {
   return (
     <details dir="ltr" className="mt-0.5 px-2 text-start text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
       <summary className="cursor-pointer leading-5">
-        In {count(sum("input"))} ({cents(sum("inMicros"))}) · Out {count(sum("output"))} ({cents(sum("outMicros"))}) ·{" "}
-        <b className="font-semibold text-neutral-700 dark:text-neutral-200">{cents(cost.micros)}</b>
+        In {count(sum("input"))} ({usd(sum("inMicros"))}) · Out {count(sum("output"))} ({usd(sum("outMicros"))}) ·{" "}
+        <b className="font-semibold text-neutral-700 dark:text-neutral-200">{usd(cost.micros)}</b>
       </summary>
       <ul className="mt-1 space-y-1 pb-1 leading-5">
         {cost.lines.map((l) => {
@@ -369,19 +369,17 @@ function ReplyCostLine({ cost, lang }: { cost: ReplyCost; lang: UILang }) {
                 {what}
                 {model ? ` · ${engineLabel(model) || model}` : ""} ×{l.calls}
               </b>{" "}
-              = {cents(l.micros)}
+              = {usd(l.micros)}
               {l.input !== undefined && (
                 <span className="block">
-                  In {count(l.input)} (cached {count(l.cached ?? 0)}) {cents(l.inMicros ?? 0)} · Out {count(l.output ?? 0)} {cents(l.outMicros ?? 0)}
+                  In {count(l.input)} (cached {count(l.cached ?? 0)}) {usd(l.inMicros ?? 0)} · Out {count(l.output ?? 0)} {usd(l.outMicros ?? 0)}
                 </span>
               )}
             </li>
           );
         })}
-        {other > 1 && <li>Images / search fees = {cents(other)}</li>}
-        <li>
-          Total = ${(cost.micros / 1_000_000).toFixed(5)}
-        </li>
+        {other > 1 && <li>Images / search fees = {usd(other)}</li>}
+        <li>Total = {usd(cost.micros)}</li>
         <li dir={ar ? "rtl" : "ltr"} className="text-start">
           {ar ? "محسوبة من عدد الـ tokens الفعلي والأسعار الرسمية. ظاهرة لحسابك فقط." : "From the actual token counts and official prices. Only you see this."}
         </li>

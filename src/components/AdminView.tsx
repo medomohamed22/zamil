@@ -359,7 +359,7 @@ export function AdminView() {
                       <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.activeShort}
                       </th>
-                      <th className="w-2/5 px-1 py-1.5 sm:px-2 text-start font-semibold">
+                      <th className="px-1 sm:w-2/5 py-1.5 sm:px-2 text-start font-semibold">
                         {s.messages}
                       </th>
                       <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
@@ -393,7 +393,7 @@ export function AdminView() {
                                 }}
                               />
                             </div>
-                            <span className="min-w-10 text-end tabular-nums">
+                            <span className="tabular-nums sm:min-w-10 sm:text-end">
                               {x.messages}
                             </span>
                           </div>
@@ -445,7 +445,7 @@ export function AdminView() {
                           className="border-t border-black/5 dark:border-white/10"
                         >
                           <td className="px-1 py-1.5 sm:px-2">
-                            <span dir="ltr">@{p.username}</span>
+                            <span dir="ltr" className="[overflow-wrap:anywhere]">@{p.username}</span>
                           </td>
                           <td className="px-1 py-1.5 sm:px-2 capitalize">{p.item}</td>
                           <td className="px-1 py-1.5 sm:px-2 tabular-nums">
@@ -453,7 +453,7 @@ export function AdminView() {
                           </td>
                           <td className="px-1 py-1.5 sm:px-2">
                             <span
-                              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold sm:px-2 sm:text-xs ${
                                 p.status === "completed"
                                   ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
                                   : "bg-neutral-100 dark:bg-neutral-900"

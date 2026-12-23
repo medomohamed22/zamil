@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { detectInitialLang, type UILang } from "@/lib/i18n";
+import { detectInitialLang, isArabicText, type UILang } from "@/lib/i18n";
 
 const L = {
   en: { made: "Made with Zamil by a user", report: "Report", why: "What is wrong with this page?", send: "Send report", cancel: "Cancel", thanks: "Thank you. We will look at it.", gone: "This page isn't available.", home: "What is Zamil?" },
@@ -15,9 +15,9 @@ export function PublishedPage({ id, title, html }: { id: string; title: string; 
   const [report, setReport] = useState<"" | "open" | "sent">("");
   const [reason, setReason] = useState("");
   useEffect(() => {
-    // After hydration: the visitor's language.
+    // After hydration: the language of the page itself, or the visitor's.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLang(detectInitialLang());
+    setLang(isArabicText(title) ? "ar" : detectInitialLang());
     if (title) document.title = `${title} · Zamil`;
   }, [title]);
   const s = L[lang];

@@ -146,7 +146,7 @@ export const placesTool: Tool = {
   description:
     "Find places near a point, or the distance and travel time between two points, from open maps. " +
     "near / from / to: coordinates (the user may have shared 📍 their location) or an area/address with its city. If you don't know where the user is, ask for the area, or tell them they can share their location from the + menu. " +
-    "Opening hours are often missing: say so instead of guessing. Give each place's map link.",
+    "Opening hours are often missing: say so instead of guessing. Link each place as [map](its map link) in the user's language, never as a number.",
   parameters: {
     type: "object",
     properties: {

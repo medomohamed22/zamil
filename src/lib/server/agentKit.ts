@@ -14,6 +14,11 @@ import { buildToolGroups, buildTools } from "@/lib/tools";
 import { automationTools, searchChatsTool, type AutomationEnv } from "@/lib/tools/automation";
 import { expertTool } from "@/lib/tools/expert";
 import { searchFilesTool, type LibraryFile } from "@/lib/tools/library";
+import { recordsText, recordTools, type RecordList } from "@/lib/tools/records";
+import { editFileTools } from "@/lib/tools/editFiles";
+import { flashcardTools } from "@/lib/tools/flashcards";
+import { placesTool } from "@/lib/tools/places";
+import { publishPage } from "./pages";
 import { loadSkillToolFor } from "@/lib/tools/loadSkill";
 import { miniAppTools } from "@/lib/tools/miniApps";
 import { researchTool } from "@/lib/tools/research";
@@ -86,6 +91,7 @@ interface UserData {
   skills: { name: string; description: string; body: string }[];
   assistant: Assistant | null;
   files: LibraryFile[];
+  lists?: RecordList[];
 }
 const NOTHING: UserData = { skills: [], assistant: null, files: [] };
 
@@ -107,7 +113,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
 
   const appLimits = appLimitsFor(o.username ?? "", (u) => isAdminUsername(u));
   const appsAllowed = appLimits[o.tier].app > 0;
-  const [{ skills, assistant, files }, apps] = await Promise.all([
+  const [{ skills, assistant, files, lists = [] }, apps] = await Promise.all([
     trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
   ]);
@@ -128,9 +134,23 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     if (library.length) tools.push(searchFilesTool(o.uid, own));
     groups.push({
       name: "mini_apps",
-      description: "build small interactive pages that run live in the chat: calculators, games, quizzes, trackers, dashboards; edit them later",
-      tools: miniAppTools(o.uid),
+      description: "build small interactive pages that run live in the chat: calculators, games, quizzes, trackers, dashboards; edit them later; publish one on a public link",
+      tools: miniAppTools(o.uid, o.background ? undefined : (p) => publishPage({ uid: o.uid, max: abilities.pages, meter: o.meter, ...p })),
     });
+    groups.push(
+      {
+        name: "records",
+        description: "the user's own lists over time: write down expenses, weight, sales, habits…, then total, average and compare them",
+        tools: recordTools({ uid: o.uid, tz: o.tz, max: abilities.records, lists }),
+      },
+      {
+        name: "edit_files",
+        description: "change a file the user attached and give it back: Word, Excel, PowerPoint in their own look; PDF merge, split, reorder, rotate, fill in forms, write on pages",
+        tools: editFileTools(o.uid),
+      },
+      { name: "study", description: "study cards with spaced review: make them from a lesson or file, see what is due", tools: flashcardTools({ uid: o.uid, max: abilities.cards }) },
+      { name: "places", description: "places on the map: nearest pharmacy, ATM, restaurant…; distance and travel time; address lookup", tools: [placesTool] },
+    );
     if (!o.background) {
       groups.push({
         name: "automation",
@@ -181,7 +201,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsAllowed,
     expert,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

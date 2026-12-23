@@ -12,7 +12,7 @@ import { automationTools, localToUtc, validTz } from "@/lib/tools/automation";
 import { applyEdits } from "@/lib/tools/miniApps";
 import { routeGroups } from "@/lib/tools";
 import { tierLimits } from "@/lib/server/pi";
-import { lockedPage } from "@/components/AppCard";
+import { lockedPage } from "@/lib/lockedPage";
 import { miniAppId } from "@/lib/miniAppId";
 import { storableChats } from "@/lib/client/chatState";
 import { taskPatch, hasNewResults } from "@/lib/client/tasks";
@@ -220,7 +220,7 @@ describe("agent work costs no more than the messages it uses", () => {
     expect(cost).toBeLessThan(deep + RESEARCH_UNITS * message);
   });
   it("is only for paid passes, research only for Pro", () => {
-    expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false, assistants: 0, files: 0, fileChars: 0 });
+    expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false, assistants: 0, files: 0, fileChars: 0, records: 0, cards: 0, pages: 0 });
     expect(AGENT_LIMITS.plus.research).toBe(false);
     // Every scheduled task can really run within the day's messages.
     for (const t of ["weekly", "plus", "pro"] as const) expect(AGENT_LIMITS[t].schedules * SCHEDULED_UNITS).toBeLessThan(tierLimits()[t].message / 2);

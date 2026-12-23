@@ -5,7 +5,7 @@
 import type { UILang } from "@/lib/i18n";
 
 /** What the website and the app may report themselves; everything else is counted on the server. */
-export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "voice", "stopped", "liked", "disliked", "welcome_work", "welcome_study", "welcome_marketing", "welcome_writing", "welcome_contracts", "welcome_everyday", "welcome_example", "welcome_skip"] as const;
+export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "view_space", "voice", "stopped", "liked", "disliked", "welcome_work", "welcome_study", "welcome_marketing", "welcome_writing", "welcome_contracts", "welcome_everyday", "welcome_example", "welcome_skip"] as const;
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
 
 const TOOL_FEATURE: Record<string, string> = {
@@ -31,6 +31,14 @@ const TOOL_FEATURE: Record<string, string> = {
   save_skill: "skill",
   draft_email: "email",
   search_chats: "chat_search",
+  record_add: "records",
+  record_query: "records",
+  edit_document: "file_edit",
+  edit_sheet: "file_edit",
+  edit_pdf: "file_edit",
+  flashcards_create: "cards",
+  publish_page: "publish",
+  places: "places",
 };
 
 /** The features one reply used, each once. */
@@ -72,6 +80,12 @@ const NAMES: Record<string, [en: string, ar: string]> = {
   library_add: ["Added to the library", "رفع ملف للمكتبة"],
   assistant: ["Assistants", "المساعدون"],
   assistant_new: ["Made an assistant", "إنشاء مساعد"],
+  records: ["Records", "السجلات"],
+  file_edit: ["Edit their files", "تعديل ملفاتهم"],
+  cards: ["Study cards", "بطاقات المذاكرة"],
+  publish: ["Published pages", "نشر صفحات"],
+  places: ["Places", "الأماكن"],
+  view_space: ["My space", "مساحتي"],
   memory: ["Memory", "الذاكرة"],
   reminder: ["Reminders & schedules", "تذكيرات ومواعيد"],
   task: ["Background tasks", "مهام خلفية"],

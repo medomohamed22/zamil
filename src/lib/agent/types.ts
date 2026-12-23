@@ -22,6 +22,8 @@ export interface ProducedFile {
   /** How it was made: {tool, args} as JSON, so the model can change it later
    *  by calling the same tool again with edited arguments. */
   spec?: string;
+  /** An edited copy of the user's file: its id for further edits (kept about a day). */
+  upload?: string;
   /** Stored copy (Supabase, 30 days) so the file survives a reload. */
   id?: string;
   url?: string;
@@ -106,6 +108,15 @@ export interface ReplyCost {
 }
 
 /** What a tool hands back after it runs. */
+/** Something saved in the user's space, shown under the reply with a button to open it. */
+export interface SpaceCard {
+  kind: "records" | "deck" | "page";
+  id: string;
+  title: string;
+  note?: string;
+  url?: string;
+}
+
 export interface ToolResult {
   /** Short result for the model (kept small; trimmed before sending). */
   text: string;
@@ -126,6 +137,7 @@ export interface ToolResult {
   task?: { id: string; title: string };
   /** One of the user's own skills was loaded. */
   skill?: string;
+  space?: SpaceCard;
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -167,6 +179,7 @@ export interface AgentReply {
   learn?: { type: "new" | "improve"; skill?: string };
   /** A background task started in this turn. */
   task?: { id: string; title: string };
+  space?: SpaceCard[];
   /** Summary of older turns the client should keep and send next time. */
   summary?: { text: string; upToId: string };
 }

@@ -22,7 +22,7 @@ import { extractFile } from "@/lib/extract";
 import { toMetaMessages } from "@/lib/meta/client";
 import { normalizeTurns } from "@/lib/agent/request";
 import { taskTurns, uploadsIn } from "@/lib/server/tasks";
-import { attachUploads, openUpload, startUpload } from "@/lib/server/uploads";
+import { attachUploads, openUpload, originalOf, startUpload } from "@/lib/server/uploads";
 
 const menu = readFileSync("tests/fixtures/scanned-menu.pdf");
 const meter = { add: () => {} };
@@ -42,12 +42,14 @@ beforeEach(() => {
 const ask = (id: string, text = "اختارلي وجبة"): ChatTurn[] => [{ role: "user", content: [{ type: "text", text }, { type: "upload", id, name: "menu.pdf" }] }];
 
 describe("uploaded files", () => {
-  it("are shown to Claude as the file itself, and the original is deleted", async () => {
+  it("are shown to Claude as the file itself, and the original is kept a day for editing", async () => {
     const { id } = await startUpload("u1", { name: "menu.pdf", mime: "application/pdf", size: 9 });
     const r = await openUpload("u1", id, meter);
     expect(r).toMatchObject({ state: "ready", fileId: "file_1", pages: 2 });
     expect(r!.text).toContain("265");
-    expect(removed).toEqual([id]);
+    expect(removed).toEqual([]);
+    expect((await originalOf("u1", id))?.name).toBe("menu.pdf");
+    expect(await originalOf("someone-else", id)).toBeNull();
     const turns = await attachUploads(ask(id), { uid: "u1", see: true, question: "x", meter });
     const req = JSON.stringify(buildClaudeRequest({ model: "claude-haiku-5-5", messages: [{ role: "system", content: "s" }, ...(turns as { role: "user"; content: never }[])] }).messages);
     expect(req).toContain('"source":{"type":"file","file_id":"file_1"}');
@@ -74,7 +76,7 @@ describe("uploaded files", () => {
     const withText = ask(id, `س\n\n<document name="menu.pdf" file="${id}">\nنص المنيو\n</document>`);
     const [see] = await attachUploads(withText, { uid: "u1", see: true, question: "x", meter });
     const words = (see.content as { type: string; text?: string }[]).filter((p) => p.type === "text").map((p) => p.text).join();
-    expect(words).toBe("س");
+    expect(words).toBe(`[file id of "menu.pdf": ${id}],س`);
     const [plain] = await attachUploads(withText, { uid: "u1", see: false, question: "x", meter });
     expect(JSON.stringify(plain).match(/نص المنيو/g)).toHaveLength(1);
   });

@@ -6,7 +6,7 @@
 
 import type { Tool } from "@/lib/agent/types";
 
-const UA = "ZamilAssistant/1.0 (https://zamil-two.vercel.app; personal assistant)";
+export const UA = "ZamilAssistant/1.0 (https://zamil-two.vercel.app; personal assistant)";
 
 async function getJson<T>(url: string, signal?: AbortSignal, timeoutMs = 10_000): Promise<T> {
   const c = new AbortController();

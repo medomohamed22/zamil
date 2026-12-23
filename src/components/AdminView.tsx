@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { piAuthHeader } from "@/lib/client/pi";
 import { AdminAi } from "./AdminAi";
+import { AdminPages } from "./AdminPages";
 import { AdminInsights } from "./AdminInsights";
 import type { DayStats } from "@/lib/admin";
 
@@ -338,6 +339,7 @@ export function AdminView() {
               </section>
             </div>
 
+            <AdminPages lang={lang} />
             <AdminInsights lang={lang} />
 
             <AdminAi lang={lang} />
@@ -345,25 +347,25 @@ export function AdminView() {
             <section className="mt-3 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950">
               <h2 className="text-sm font-bold">{s.daily}</h2>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[34rem] text-sm">
+                <table className="w-full text-[13px] sm:min-w-[34rem] sm:text-sm">
                   <thead>
                     <tr className="text-start text-xs text-neutral-500 dark:text-neutral-400">
-                      <th className="px-2 py-1.5 text-start font-semibold">
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.day}
                       </th>
-                      <th className="px-2 py-1.5 text-start font-semibold">
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.newUsers}
                       </th>
-                      <th className="px-2 py-1.5 text-start font-semibold">
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.activeShort}
                       </th>
-                      <th className="w-2/5 px-2 py-1.5 text-start font-semibold">
+                      <th className="w-2/5 px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.messages}
                       </th>
-                      <th className="px-2 py-1.5 text-start font-semibold">
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.images}
                       </th>
-                      <th className="px-2 py-1.5 text-start font-semibold">
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.costShort}
                       </th>
                     </tr>
@@ -374,16 +376,16 @@ export function AdminView() {
                         key={x.day}
                         className="border-t border-black/5 dark:border-white/10"
                       >
-                        <td className="px-2 py-1.5 tabular-nums">
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">
                           <span dir="ltr">{x.day.slice(5)}</span>
                         </td>
-                        <td className="px-2 py-1.5 tabular-nums">
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">
                           {x.new_users}
                         </td>
-                        <td className="px-2 py-1.5 tabular-nums">{x.active}</td>
-                        <td className="px-2 py-1.5">
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">{x.active}</td>
+                        <td className="px-1 py-1.5 sm:px-2">
                           <div className="flex items-center gap-2">
-                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-900">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full max-sm:hidden bg-neutral-100 dark:bg-neutral-900">
                               <div
                                 className="h-full rounded-full bg-black dark:bg-white"
                                 style={{
@@ -396,8 +398,8 @@ export function AdminView() {
                             </span>
                           </div>
                         </td>
-                        <td className="px-2 py-1.5 tabular-nums">{x.images}</td>
-                        <td className="px-2 py-1.5 tabular-nums">
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">{x.images}</td>
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">
                           <span dir="ltr">{usd(x.cost.total)}</span>
                         </td>
                       </tr>
@@ -416,22 +418,22 @@ export function AdminView() {
                 <p className="mt-2 text-sm text-neutral-500">{s.none}</p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[30rem] text-sm">
+                  <table className="w-full text-[13px] sm:min-w-[30rem] sm:text-sm">
                     <thead>
                       <tr className="text-xs text-neutral-500 dark:text-neutral-400">
-                        <th className="px-2 py-1.5 text-start font-semibold">
+                        <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                           {s.user}
                         </th>
-                        <th className="px-2 py-1.5 text-start font-semibold">
+                        <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                           {s.item}
                         </th>
-                        <th className="px-2 py-1.5 text-start font-semibold">
+                        <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                           {s.amount}
                         </th>
-                        <th className="px-2 py-1.5 text-start font-semibold">
+                        <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                           {s.status}
                         </th>
-                        <th className="px-2 py-1.5 text-start font-semibold">
+                        <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                           {s.when}
                         </th>
                       </tr>
@@ -442,14 +444,14 @@ export function AdminView() {
                           key={i}
                           className="border-t border-black/5 dark:border-white/10"
                         >
-                          <td className="px-2 py-1.5">
+                          <td className="px-1 py-1.5 sm:px-2">
                             <span dir="ltr">@{p.username}</span>
                           </td>
-                          <td className="px-2 py-1.5 capitalize">{p.item}</td>
-                          <td className="px-2 py-1.5 tabular-nums">
+                          <td className="px-1 py-1.5 sm:px-2 capitalize">{p.item}</td>
+                          <td className="px-1 py-1.5 sm:px-2 tabular-nums">
                             <span dir="ltr" className="whitespace-nowrap">{pi(p.amount_pi)}</span>
                           </td>
-                          <td className="px-2 py-1.5">
+                          <td className="px-1 py-1.5 sm:px-2">
                             <span
                               className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                                 p.status === "completed"
@@ -460,7 +462,7 @@ export function AdminView() {
                               {p.status}
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 tabular-nums text-neutral-500">
+                          <td className="px-1 py-1.5 sm:px-2 tabular-nums text-neutral-500">
                             <span dir="ltr">
                               {new Date(p.ts).toLocaleString(
                                 lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB",

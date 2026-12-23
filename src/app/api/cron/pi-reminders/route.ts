@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { sweepUploads } from "@/lib/server/uploads";
 import { pushToUsers } from "@/lib/server/push";
 import { agentDb, notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
 
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
     () => null,
   );
   await agentDb("cleanup", {}).catch(() => null);
+  await sweepUploads();
   const alertMb = Number(process.env.ZAMIL_DB_ALERT_MB) || 400;
   const dbMb = cleanup ? Math.round(cleanup.db_bytes / 1_048_576) : null;
   let alerted = false;

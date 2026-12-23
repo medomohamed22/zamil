@@ -319,12 +319,12 @@ interface PdfCursor {
  * form is drawn as its base letter instead (NFKC maps FExx → base), which
  * the font renders as the isolated shape. Used for drawing AND measuring.
  */
-interface PdfFace {
+export interface PdfFace {
   font: PDFFont;
   fix: (text: string) => string;
 }
 
-async function pdfFace(doc: PDFDocument, base64: string): Promise<PdfFace> {
+export async function pdfFace(doc: PDFDocument, base64: string): Promise<PdfFace> {
   const bytes = Buffer.from(base64, "base64");
   // subset must be FALSE: pdf-lib's fontkit subsetting corrupts Arabic
   // presentation-form glyphs. Cairo is small (~95 KB) so whole embedding is fine.
@@ -349,6 +349,8 @@ async function pdfFace(doc: PDFDocument, base64: string): Promise<PdfFace> {
   return { font, fix };
 }
 
+export const measureWith = (face: PdfFace) => (text: string, size: number) => face.font.widthOfTextAtSize(face.fix(text), size);
+
 export async function createPdf(args: Record<string, unknown>, opts: DocOptions = docOptions(args)): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const sections = asSections(args.sections);
@@ -366,7 +368,6 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
   if (opts.cover?.author) doc.setAuthor(opts.cover.author);
   const regular = await pdfFace(doc, CAIRO_REGULAR_BASE64);
   const bold = await pdfFace(doc, CAIRO_BOLD_BASE64);
-  const measureWith = (face: PdfFace) => (text: string, size: number) => face.font.widthOfTextAtSize(face.fix(text), size);
   const mReg = measureWith(regular);
   const mBold = measureWith(bold);
 

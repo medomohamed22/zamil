@@ -110,6 +110,13 @@ const ROUTES: { group: string; re: RegExp }[] = [
     group: "mini_apps",
     re: /لعبة|حاسبة|آلة حاسبة|تطبيق صغير|صفحة (ويب|تفاعلية|html)|اعمل(ي|لي)? (موقع|صفحة|تطبيق)|كويز|\bhtml\b|\bgame\b|calculator|web ?page|landing page|interactive|\bquiz\b|mini app/,
   },
+  { group: "records", re: /(?<!\p{L})(سج[ّ]?ل|دو[ّ]?ن)(ي|لي|ها|ه|هم|يلي)?(?!\p{L})|صرفت|مصروف|مصاريف|وزني|في (ال)?سجل|\blog (my|this|today)|\btrack my|\bi spent\b|\bexpenses?\b/iu },
+  {
+    group: "edit_files",
+    re: /(عد[ّ]?ل|غي[ّ]?ر|صح[ّ]?ح|املا|املأ|املى|ادمج|دمج|قس[ّ]?م|احذف|امسح|شيل|ضيف|أضف|اضف|رت[ّ]?ب|وق[ّ]?ع).{0,40}(ملف|pdf|وورد|word|اكسل|إكسل|excel|شيت|صفح|نموذج|استمار|فورم|عقد|العرض|مستند)|\b(edit|change|fix|fill|merge|combine|split|rotate|sign|remove|delete)\b.{0,40}\b(file|files|pdfs?|word|excel|sheet|pages?|form|document|contract|slides)\b/iu,
+  },
+  { group: "study", re: /بطاقات|فلاش ?كارد|flash ?cards?|راجعني|راجع معايا|راجعلي/i },
+  { group: "places", re: /أقرب|اقرب|قريب(ة|ه)? مني|المسافة|المسافه|📍|\bnearest\b|\bnear me\b|\bnearby\b|\bhow far\b|\bdistance (from|between|to)\b/iu },
   { group: "research", re: /بحث (عميق|شامل|معمق)|ابحث بعمق|دراسة سوق|deep research|in-depth research|market research/ },
   {
     group: "code",

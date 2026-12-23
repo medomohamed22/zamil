@@ -215,7 +215,7 @@ function addUsage(total: RunAgentResult["usage"], u?: Usage) {
  */
 const CLOSABLE = new Set([
   "generate_image", "edit_image", "image_add_text", "image_crop_resize", "image_adjust", "design_compose", "create_pdf", "create_docx", "create_xlsx", "create_pptx",
-  "create_mini_app", "edit_mini_app", "draft_email", "memory_save", "memory_forget", "save_skill", "chart", "qr_code", "schedule_delete",
+  "create_mini_app", "edit_mini_app", "draft_email", "memory_save", "memory_forget", "save_skill", "chart", "qr_code", "schedule_delete", "record_add", "record_change", "flashcards_create", "publish_page", "edit_document", "edit_sheet",
 ]);
 /** What it means is explained once, in the system prompt. */
 const FINAL_REPLY = { type: "string" };
@@ -349,6 +349,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let draft: EmailDraft | undefined = cp?.draft;
   let todos: TodoItem[] | undefined = cp?.todos;
   let task: AgentReply["task"];
+  const space = new Map<string, NonNullable<ToolResult["space"]>>();
   let skill: string | undefined = cp?.skill;
   const videos: ProducedVideo[] = [];
   let text = cp?.text ?? "";
@@ -572,6 +573,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (words && closing && stepCalls === 1 && !problems.length && !result.viewImages?.length) lastWords = words;
       if (result.engine) expert = result.engine;
       if (result.task) task = result.task;
+      if (result.space) space.set(`${result.space.kind}:${result.space.id}`, { ...space.get(`${result.space.kind}:${result.space.id}`), ...result.space });
       if (result.skill) skill = result.skill;
       if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
       for (const s of result.sources ?? []) ctx.trustedUrls?.add(normalizeUrl(s.url));
@@ -757,6 +759,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(todos ? { todos } : {}),
     ...(videos.length ? { videos } : {}),
     ...(task ? { task } : {}),
+      ...(space.size ? { space: [...space.values()].slice(-4) } : {}),
     ...(skill ? { skill } : {}),
     usage: { ...usage, steps, model, ...(expert ? { expert } : {}) },
   };

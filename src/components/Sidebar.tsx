@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./icons";
 import type { Account } from "@/lib/client/sync";
 import { PiSignInButton } from "./PiSignInButton";
 
-export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants";
+export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants" | "space";
 
 interface SidebarProps {
   lang: UILang;
@@ -131,6 +131,7 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
               </div>
             )}
             {props.sections?.tasks && nav("assistants", "agents", t(lang, "assistantsNav"))}
+            {props.sections?.tasks && nav("space", "book", t(lang, "spaceNav"))}
             {props.sections?.library && nav("library", "image", t(lang, "library"))}
             {props.sections?.projects && nav("projects", "folder", t(lang, "projects"))}
           </nav>

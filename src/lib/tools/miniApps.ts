@@ -45,7 +45,7 @@ export async function loadMiniApp(uid: string, id: string): Promise<string | nul
   return r?.value?.html ?? null;
 }
 
-export function miniAppTools(uid: string): Tool[] {
+export function miniAppTools(uid: string, publish?: (o: { title: string; html: string; key: string; page?: string }) => Promise<{ id: string; url: string }>): Tool[] {
   const key = (id: string) => `app:${uid}:${id}`;
   const load = async (id: string): Promise<Saved> => {
     const r = /^app_[0-9a-f]{12}$/.test(id) ? await piDb<{ value?: Saved } | null>("kv_get", { key: key(id) }) : null;
@@ -102,5 +102,23 @@ export function miniAppTools(uid: string): Tool[] {
       parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
       run: async (a) => ({ text: (await load(String(a.id))).html }),
     },
+    ...(publish
+      ? [
+          {
+            name: "publish_page",
+            description:
+              "Put a page made here on a public link anyone can open. Only when the user asks to publish or share it. Pages can't collect or send data, so never publish something that asks visitors for personal details or passwords. " +
+              "page: the code at the end of an earlier link (/p/…), to update that page and keep its link.",
+            maxCallsPerTurn: 2,
+            parameters: { type: "object", properties: { id: { type: "string", description: "app_…" }, title: { type: "string" }, page: { type: "string" } }, required: ["id"], additionalProperties: false },
+            async run(a: Record<string, unknown>): Promise<ToolResult> {
+              const app = await load(String(a.id));
+              const title = String(a.title ?? app.title);
+              const r = await publish({ title, html: app.html, key: String(a.id), page: typeof a.page === "string" ? a.page : undefined });
+              return { text: `Published: ${r.url} (anyone with the link can open it). Give the user the link; they can take it down in My space.`, space: { kind: "page", id: r.id, title, url: r.url } };
+            },
+          } satisfies Tool,
+        ]
+      : []),
   ];
 }

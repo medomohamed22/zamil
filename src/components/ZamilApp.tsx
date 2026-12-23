@@ -24,6 +24,9 @@ import { AssistantsView } from "@/components/AssistantsView";
 import { piAuthHeader } from "@/lib/client/pi";
 import { track } from "@/lib/client/track";
 import type { AssistantRow } from "@/lib/assistants";
+import type { SpaceCard } from "@/lib/agent/types";
+import { SpaceView } from "@/components/SpaceView";
+import { spaceTarget } from "@/components/SpaceCards";
 import { Welcome } from "@/components/Welcome";
 import { welcomeKey } from "@/lib/welcome";
 import { SkillSheet } from "@/components/SkillForm";
@@ -1120,6 +1123,14 @@ export default function ZamilApp() {
     sendRef.current = sendMessage;
   });
 
+  /** Which list, deck or page "My space" opens at (from a card in the chat). */
+  const [spaceAt, setSpaceAt] = useState<ReturnType<typeof spaceTarget>>();
+  const openSpace = useCallback((c: SpaceCard) => {
+    setSpaceAt(spaceTarget(c));
+    setView("space");
+    track("view_space");
+  }, []);
+
   /** The text of a file whose message was sent before it was read. */
   function fileText(attachmentId: string, text: string, info?: string) {
     setChats((prev) =>
@@ -1426,7 +1437,8 @@ export default function ZamilApp() {
 
   function go(next: View) {
     setView(next);
-    if (next === "assistants" || next === "library" || next === "projects" || next === "tasks") track(`view_${next}`);
+    if (next === "space") setSpaceAt(undefined);
+    if (next === "assistants" || next === "library" || next === "projects" || next === "tasks" || next === "space") track(`view_${next}`);
     if (next === "tasks") setTasksDot(false);
     setDrawerOpen(false);
   }
@@ -1551,7 +1563,7 @@ export default function ZamilApp() {
   const needsKey = !ai.key && serverKey === false;
   const userName = memoryOn ? nameFromMemories(memories) : undefined;
   const headerTitle =
-    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : view === "tasks" ? t(lang, "tasksNav") : view === "assistants" ? t(lang, "assistantsNav") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : view === "tasks" ? t(lang, "tasksNav") : view === "assistants" ? t(lang, "assistantsNav") : view === "space" ? t(lang, "spaceNav") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
@@ -1670,6 +1682,7 @@ export default function ZamilApp() {
               onTask={taskAction}
               onLearn={learnAction}
               onFileText={fileText}
+              onOpenSpace={openSpace}
               onSteer={sending && trialChars === null ? steer : undefined}
               assistant={activeChat?.assistant}
               welcome={
@@ -1703,6 +1716,10 @@ export default function ZamilApp() {
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
               />
+            </div>
+          ) : view === "space" ? (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <SpaceView key={`${spaceAt?.tab}:${spaceAt?.id}`} lang={lang} target={spaceAt} />
             </div>
           ) : view === "assistants" ? (
             <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">

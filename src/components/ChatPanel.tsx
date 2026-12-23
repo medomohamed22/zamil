@@ -30,6 +30,8 @@ import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
 import { track } from "@/lib/client/track";
 import type { ChatAssistant } from "@/lib/assistants";
+import type { SpaceCard } from "@/lib/agent/types";
+import { SpaceCards } from "./SpaceCards";
 import { TaskCard } from "./TaskCard";
 import type { ToolHint } from "./ToolMenu";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -62,6 +64,7 @@ interface ChatPanelProps {
   /** Add to the running reply (undefined while that isn't possible). */
   onSteer?: (text: string) => void;
   assistant?: ChatAssistant;
+  onOpenSpace?: (c: SpaceCard) => void;
   onFileText?: (attachmentId: string, text: string, info?: string) => void;
   /** A new user's first screen, in place of the start screen. */
   welcome?: React.ReactNode;
@@ -89,6 +92,7 @@ export function ChatPanel({
   onLearn,
   onSteer,
   assistant,
+  onOpenSpace,
   onFileText,
   welcome,
   onApproveDraft,
@@ -388,6 +392,7 @@ export function ChatPanel({
                         onFix={(e) => onSend(lang === "ar" ? `في الصفحة خطأ، أصلحه: ${e}` : `The page has an error, please fix it: ${e}`)}
                       />
                     )}
+                    {msg.space && !msg.streaming && <SpaceCards cards={msg.space} lang={lang} onOpen={(c) => onOpenSpace?.(c)} />}
                     {!msg.streaming && msg.sources && msg.sources.length > 0 && (
                       <SourcesBar sources={msg.sources} lang={lang} />
                     )}

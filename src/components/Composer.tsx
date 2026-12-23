@@ -163,6 +163,21 @@ export function Composer({
     await Promise.all(docs.map(([a, f]) => readDocument(a, f)));
   }
 
+  /** Written into the message, so the person sees exactly what is shared (to about 10 metres). */
+  function addLocation() {
+    const failed = () => toast(t(lang, "locationFailed"));
+    if (!navigator.geolocation) return failed();
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const at = `${t(lang, "myLocation")}: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
+        setInput((v) => (v.trim() ? `${v.trim()}\n${at}` : `${at}\n`));
+        textareaRef.current?.focus();
+      },
+      failed,
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
+    );
+  }
+
   function removeAttachment(id: string) {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }
@@ -322,6 +337,7 @@ export function Composer({
                 disabled={sending}
                 onAttach={() => fileInputRef.current?.click()}
                 onCamera={() => cameraInputRef.current?.click()}
+                onLocation={addLocation}
                 onPick={(h) => {
                   setHint(h);
                   textareaRef.current?.focus();

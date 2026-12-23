@@ -23,7 +23,7 @@ export const MEMORY_ON_STORAGE = "zamil-memory-on";
 export const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
 export const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
-export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants";
+export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants" | "space";
 export type Theme = "light" | "dark";
 
 export function uid(): string {
@@ -123,6 +123,7 @@ export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
     usage: reply.usage,
     skill: reply.skill,
     learn: reply.learn,
+    space: reply.space,
     ...(reply.task ? { task: { ...reply.task, status: "queued" as const } } : {}),
     streaming: false,
     activeTool: undefined,
@@ -234,7 +235,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         for (const f of m.files ?? []) {
           content += editable.has(f)
             ? `\n\n[file made: ${f.name} — file spec (to change it, call spec.tool again with spec.args edited): ${f.spec}]`
-            : `\n\n[file made: ${f.name}]`;
+            : `\n\n[file made: ${f.name}${f.upload ? ` — file id: ${f.upload} (to change it again, use the edit_files tools)` : ""}]`;
         }
         return content.trim() === "" ? null : { role: "assistant", content, id: m.id };
       }

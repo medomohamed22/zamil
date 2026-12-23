@@ -43,7 +43,7 @@ export default function TermsPage() {
             "Don't use Zamil for anything illegal, to harm others, to impersonate real people, to create abusive or misleading content, or to attack or overload the service. We may suspend accounts that do.",
           ],
         },
-        { title: "Content", body: ["What you write and what Zamil makes for you are yours; you are responsible for how you use them. Generated images and files are kept for 30 days only."] },
+        { title: "Content", body: ["What you write and what Zamil makes for you are yours; you are responsible for how you use them. Generated images and files are kept for 30 days only. You are responsible for pages you publish on a public link; we may hide a page that is reported or breaks these terms."] },
         { title: "Availability", body: ["The service is provided as is and may sometimes be unavailable. We may change these terms; continuing to use Zamil means you accept the changes."] },
       ]}
       ar={[
@@ -76,7 +76,7 @@ export default function TermsPage() {
           ],
         },
         { title: "الاستخدام المسموح", body: ["لا تستخدم زميل في أي شيء غير قانوني، أو لإيذاء الآخرين، أو لانتحال شخصية حقيقية، أو لمحتوى مسيء أو مضلل، أو لمهاجمة الخدمة. قد نوقف الحسابات المخالفة."] },
-        { title: "المحتوى", body: ["ما تكتبه وما يصنعه لك زميل يخصك، وأنت مسؤول عن استخدامه. الصور والملفات المولدة تُحفظ 30 يومًا فقط."] },
+        { title: "المحتوى", body: ["ما تكتبه وما يصنعه لك زميل يخصك، وأنت مسؤول عن استخدامه. الصور والملفات المولدة تُحفظ 30 يومًا فقط. أنت مسؤول عن الصفحات التي تنشرها على رابط عام، وقد نخفي أي صفحة يُبلَّغ عنها أو تخالف هذه الشروط."] },
         { title: "توفر الخدمة", body: ["الخدمة مقدمة «كما هي» وقد تتوقف أحيانًا. قد نعدّل هذه الشروط، واستمرارك في الاستخدام يعني موافقتك."] },
       ]}
     />

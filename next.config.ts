@@ -33,9 +33,11 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // The microphone stays allowed (on-device voice typing).
-          { key: "Permissions-Policy", value: "geolocation=(), usb=(), serial=(), bluetooth=(), hid=()" },
+          { key: "Permissions-Policy", value: "geolocation=(self), usb=(), serial=(), bluetooth=(), hid=()" },
         ],
       },
+      // Published pages run in a frame that may never lead anywhere else (see lib/lockedPage).
+      { source: "/p/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-src 'self'; object-src 'none'; base-uri 'self'" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // Python runs in a frame with no origin of its own: it can load these files and nothing else.
       {
         source: "/pyodide/:path*",

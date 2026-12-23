@@ -1,8 +1,9 @@
 /**
  * Files on their way to the AI. The phone uploads the original as it is; here it is handed
  * to Claude as a real document (it sees the pages, pictures and tables itself) and its text
- * is kept for later questions, the library and models that can't open files. The original is
- * removed from our storage right away; Claude's copy expires by itself.
+ * is kept for later questions, the library and models that can't open files. Files that can be
+ * edited stay in our storage for about a day, others are removed right away; Claude's copy
+ * expires by itself.
  */
 import { randomBytes } from "node:crypto";
 import { relevantExcerpt } from "@/lib/client/docSearch";
@@ -47,7 +48,7 @@ async function record(uid: string, id: string): Promise<UploadRecord | null> {
 }
 const save = (id: string, r: UploadRecord) => piDb("kv_put", { key: key(id), value: r });
 
-async function store<T>(action: "sign" | "read" | "remove", id: string): Promise<T> {
+async function store<T>(action: "sign" | "read" | "remove" | "sweep", id = ""): Promise<T> {
   const url = process.env.ZAMIL_MEDIA_FUNCTION_URL?.trim().replace(/zamil-media\/?$/, "zamil-upload");
   const res = await fetch(`${url}?action=${action}`, {
     method: "POST",
@@ -58,6 +59,9 @@ async function store<T>(action: "sign" | "read" | "remove", id: string): Promise
   if (!res.ok) throw new Error(`upload store ${action}: ${res.status}`);
   return (await res.json()) as T;
 }
+
+/** Daily: removes what is over a day old even when nobody uploads. */
+export const sweepUploads = () => store("sweep").catch(() => undefined);
 
 /** A one-time link the client sends the file to. */
 export async function startUpload(uid: string, f: { name: string; mime: string; size: number }): Promise<{ id: string; url: string }> {
@@ -111,8 +115,28 @@ export async function openUpload(uid: string, id: string, meter: Pick<SpendMeter
     now = { ...now, state: now.fileId ? "ready" : "failed" };
   }
   await save(id, now);
-  void store("remove", id).catch(() => undefined);
+  // Kept for a day only where Zamil can change the file for the user (see tools/editFiles).
+  if (now.state === "failed" || !EDITABLE.has(kindOf(r.name, r.mime) ?? "")) void store("remove", id).catch(() => undefined);
   return now;
+}
+
+const EDITABLE = new Set(["pdf", "docx", "xlsx", "pptx"]);
+
+/** The original of an uploaded file while it is still kept; null afterwards. */
+export async function originalOf(uid: string, id: string): Promise<{ bytes: Uint8Array; name: string; mime: string } | null> {
+  const r = await record(uid, id);
+  if (!r) return null;
+  const link = await store<{ url: string }>("read", id).catch(() => null);
+  const res = link && (await fetch(link.url, { signal: AbortSignal.timeout(60_000) }).catch(() => null));
+  return res?.ok ? { bytes: new Uint8Array(await res.arrayBuffer()), name: r.name, mime: r.mime } : null;
+}
+
+/** Keep a file Zamil just edited, so the next change starts from it. */
+export async function keepUpload(uid: string, bytes: Uint8Array, name: string, mime: string): Promise<string> {
+  const { id, url } = await startUpload(uid, { name, mime, size: bytes.length });
+  const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array(bytes), signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`keep ${res.status}`);
+  return id;
 }
 
 /** Wait until the model can look at the file ("seen") or all of it is read ("ready"). */
@@ -138,6 +162,7 @@ export async function attachUploads(turns: ChatTurn[], o: { uid: string; see: bo
       if (t.role !== "user" || typeof t.content === "string" || !t.content.some((p) => p.type === "upload")) return t;
       let parts: MessageContentPart[] = t.content.filter((p) => p.type !== "upload");
       const files: MessageContentPart[] = [];
+      const names: string[] = [];
       for (const p of t.content) {
         if (p.type !== "upload") continue;
         const hasText = parts.some((x) => x.type === "text" && x.text.includes(`file="${p.id}"`));
@@ -149,15 +174,16 @@ export async function attachUploads(turns: ChatTurn[], o: { uid: string; see: bo
         if (o.see && r?.fileId) {
           const own = parts.flatMap((x) => (x.type === "text" ? (x.text.match(docBlock(p.id)) ?? []) : [])).join("");
           parts = parts.map((x) => (x.type === "text" ? { ...x, text: x.text.replace(docBlock(p.id), "").trim() || p.name } : x));
+          names.push(`[file id of "${p.name}": ${p.id}]`);
           files.push({ type: "document", file_id: r.fileId, name: p.name, text: own || (r.text ? wrap(p.name, r, o.question, TEXT_FOR_ONE) : "") });
         } else if (!hasText) {
-          files.push({ type: "text", text: r?.text ? wrap(p.name, r, o.question, o.maxText ?? TEXT_FOR_ONE) : `[Attached file: ${p.name} — it could not be opened. Tell the user, and suggest sending it as PDF or as photos.]` });
+          files.push({ type: "text", text: r?.text ? wrap(p.name, r, o.question, o.maxText ?? TEXT_FOR_ONE, p.id) : `[Attached file: ${p.name} — it could not be opened. Tell the user, and suggest sending it as PDF or as photos.]` });
         }
       }
-      return { ...t, content: [...files, ...parts] };
+      return { ...t, content: [...files, ...(names.length ? [{ type: "text" as const, text: names.join("\n") }] : []), ...parts] };
     }),
   );
 }
 
-const wrap = (name: string, r: UploadRecord, question: string, max: number) =>
-  `<document name="${name.replace(/"/g, "'")}"${r.info ? ` info="${r.info}"` : ""}>\n${relevantExcerpt(r.text ?? "", question, max).text}\n</document>`;
+const wrap = (name: string, r: UploadRecord, question: string, max: number, id?: string) =>
+  `<document name="${name.replace(/"/g, "'")}"${id ? ` file="${id}"` : ""}${r.info ? ` info="${r.info}"` : ""}>\n${relevantExcerpt(r.text ?? "", question, max).text}\n</document>`;

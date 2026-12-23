@@ -164,6 +164,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
                     {lim.deep > 0 && <li>{t(lang, "featDeep").replace("{n}", String(lim.deep))}</li>}
                     <li>{t(lang, "featAgent").replace("{s}", String(AGENT_LIMITS[it.id as Tier].schedules)).replace("{r}", String(AGENT_LIMITS[it.id as Tier].reminders))}</li>
                     <li>{t(lang, "featStudio").replace("{a}", String(AGENT_LIMITS[it.id as Tier].assistants)).replace("{f}", String(AGENT_LIMITS[it.id as Tier].files))}</li>
+                    <li>{t(lang, "featSpace").replace("{r}", AGENT_LIMITS[it.id as Tier].records.toLocaleString("en-US")).replace("{c}", AGENT_LIMITS[it.id as Tier].cards.toLocaleString("en-US")).replace("{p}", String(AGENT_LIMITS[it.id as Tier].pages))}</li>
                     {AGENT_LIMITS[it.id as Tier].research && <li>{t(lang, "featResearch")}</li>}
                     {lim.app > 0 && <li>{t(lang, "featApps").replace("{n}", String(lim.app))}</li>}
                     {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideoSoon")}</li>}

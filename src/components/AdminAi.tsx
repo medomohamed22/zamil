@@ -229,28 +229,28 @@ export function AdminAi({ lang }: { lang: UILang }) {
         <p className="mt-1 text-sm text-neutral-500">{s.empty}</p>
       ) : (
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[24rem] text-sm">
+          <table className="w-full text-[13px] sm:text-sm">
             <thead>
               <tr className="text-xs text-neutral-500 dark:text-neutral-400">
-                <th className="px-2 py-1 text-start" />
-                <th className="px-2 py-1 text-start font-semibold">{s.today}</th>
-                <th className="px-2 py-1 text-start font-semibold">{s.week}</th>
-                <th className="px-2 py-1 text-start font-semibold">#</th>
+                <th className="px-1 py-1 sm:px-2 text-start" />
+                <th className="px-1 py-1 sm:px-2 text-start font-semibold">{s.today}</th>
+                <th className="px-1 py-1 sm:px-2 text-start font-semibold">{s.week}</th>
+                <th className="px-1 py-1 sm:px-2 text-start font-semibold">#</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
               <tr className="font-bold">
-                <td className="px-2 py-1">Σ</td>
-                <td className="px-2 py-1"><span dir="ltr">{usd(total.today)}</span></td>
-                <td className="px-2 py-1"><span dir="ltr">{usd(total.week)}</span></td>
+                <td className="px-1 py-1 sm:px-2">Σ</td>
+                <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(total.today)}</span></td>
+                <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(total.week)}</span></td>
                 <td />
               </tr>
               {kinds.map(([k, x]) => (
                 <tr key={k} className="border-t border-black/5 dark:border-white/10">
-                  <td className="px-2 py-1"><span dir="ltr">{kindName(k)}</span></td>
-                  <td className="px-2 py-1"><span dir="ltr">{usd(x.today)}</span></td>
-                  <td className="px-2 py-1"><span dir="ltr">{usd(x.week)}</span></td>
-                  <td className="px-2 py-1">{x.calls}</td>
+                  <td className="py-1 pe-1 [overflow-wrap:anywhere]"><bdi dir="ltr">{kindName(k)}</bdi></td>
+                  <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(x.today)}</span></td>
+                  <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(x.week)}</span></td>
+                  <td className="px-1 py-1 sm:px-2">{x.calls}</td>
                 </tr>
               ))}
             </tbody>
@@ -267,11 +267,11 @@ export function AdminAi({ lang }: { lang: UILang }) {
       {rows.length > 0 && (
         <>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[26rem] text-sm">
+            <table className="w-full text-[13px] sm:text-sm">
               <thead>
                 <tr className="text-xs text-neutral-500 dark:text-neutral-400">
                   {[s.model, s.passed, s.avg, s.speed].map((h) => (
-                    <th key={h} className="px-2 py-1 text-start font-semibold">{h}</th>
+                    <th key={h} className="px-1 py-1 sm:px-2 text-start font-semibold">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -283,10 +283,10 @@ export function AdminAi({ lang }: { lang: UILang }) {
                     const avg = (f: (x: EvalRow) => number) => r.reduce((n, x) => n + f(x), 0) / r.length;
                     return (
                       <tr key={`${m}${hard}`} className="border-t border-black/5 dark:border-white/10">
-                        <td className="px-2 py-1"><span dir="ltr">{engineLabel(m)}{hard ? " · hard" : ""}</span></td>
-                        <td className="px-2 py-1"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span></td>
-                        <td className="px-2 py-1"><span dir="ltr">{usd(avg((x) => x.micros))}</span></td>
-                        <td className="px-2 py-1"><span dir="ltr">{(avg((x) => x.ms) / 1000).toFixed(1)}s</span></td>
+                        <td className="py-1 pe-1 [overflow-wrap:anywhere]"><span dir="ltr">{engineLabel(m)}{hard ? " · hard" : ""}</span></td>
+                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span></td>
+                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(avg((x) => x.micros))}</span></td>
+                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{(avg((x) => x.ms) / 1000).toFixed(1)}s</span></td>
                       </tr>
                     );
                   }),

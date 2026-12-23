@@ -27,12 +27,14 @@ export function ToolMenu({
   disabled,
   onAttach,
   onCamera,
+  onLocation,
   onPick,
 }: {
   lang: UILang;
   disabled?: boolean;
   onAttach: () => void;
   onCamera: () => void;
+  onLocation: () => void;
   onPick: (hint: ToolHint) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -83,6 +85,7 @@ export function ToolMenu({
         <div role="menu" className="absolute bottom-12 start-0 z-30 w-52 overflow-hidden rounded-2xl border border-black/10 bg-white py-1 shadow-xl dark:border-white/15 dark:bg-neutral-900">
           {item("paperclip", t(lang, "attachFile"), onAttach)}
           {item("camera", t(lang, "takePhoto"), onCamera)}
+          {item("globe", t(lang, "shareLocation"), onLocation)}
           <div className="my-1 border-t border-black/10 dark:border-white/10" />
           {TOOL_HINTS.map((h) => item(h.icon, t(lang, h.key), () => onPick(h.id)))}
         </div>

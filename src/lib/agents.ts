@@ -77,6 +77,8 @@ export interface ChatMessage {
   learn?: { type: "new" | "improve"; skill?: string };
   /** A plan to approve, or a background task whose progress and result this message shows. */
   task?: TaskRef;
+  /** Records, cards or pages this reply saved. */
+  space?: import("@/lib/agent/types").SpaceCard[];
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
   /** Videos made for this reply (url is a browser object URL once downloaded). */

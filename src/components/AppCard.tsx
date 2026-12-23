@@ -3,25 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatFile } from "@/lib/agents";
+import { lockedPage } from "@/lib/lockedPage";
 import { miniAppId } from "@/lib/miniAppId";
 import { fileBlob } from "@/lib/client/files";
 import { saveFromApp } from "@/lib/client/download";
+import { copyText } from "@/lib/client/chatUtils";
+import { piAuthHeader } from "@/lib/client/pi";
 import type { UILang } from "@/lib/i18n";
+import { SPACE_TEXT } from "@/lib/spaceText";
 import { Icon } from "./icons";
 
 export const isMiniApp = (f: ChatFile) => miniAppId(f) !== null;
-
-/** The page can run its own code and nothing else: no network, no other files, no access to Zamil. */
-const LOCK = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1">`;
-/** Tells the card about errors, so the user can have them fixed with one tap. */
-const WATCH = `<script>(function(){var n=0;function s(m){if(n++<3)parent.postMessage({zamilApp:1,error:String(m).slice(0,300)},"*")}addEventListener("error",function(e){s(e.message+(e.lineno?" (line "+e.lineno+")":""))});addEventListener("unhandledrejection",function(e){s(e.reason&&e.reason.message||e.reason)})})()</script>`;
-
-export function lockedPage(html: string): string {
-  const head = /<head[^>]*>/i.exec(html);
-  if (head) return html.slice(0, head.index + head[0].length) + LOCK + WATCH + html.slice(head.index + head[0].length);
-  const doc = /<!doctype[^>]*>/i.exec(html);
-  return `${doc ? doc[0] : "<!doctype html>"}<head>${LOCK}${WATCH}</head>${doc ? html.slice(doc.index + doc[0].length) : html}`;
-}
 
 const L = {
   en: { full: "Full screen", close: "Close", reload: "Restart", save: "Download", fix: "Fix it", err: "The page has an error", loading: "Loading…", gone: "This page has expired (kept 30 days)." },
@@ -31,6 +23,7 @@ const L = {
 /** A small page Zamil built, running live in the chat. */
 export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; onFix?: (error: string) => void }) {
   const s = L[lang];
+  const p = SPACE_TEXT[lang];
   const [html, setHtml] = useState<string | null | undefined>(undefined);
   const [full, setFull] = useState(false);
   const [run, setRun] = useState(0);
@@ -64,6 +57,19 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
     return () => window.removeEventListener("keydown", esc);
   }, [full]);
 
+  const [pub, setPub] = useState<"" | "busy" | string>("");
+  const publish = async () => {
+    setPub("busy");
+    try {
+      const res = await fetch("/api/space", { method: "POST", headers: { "Content-Type": "application/json", ...piAuthHeader() }, body: JSON.stringify({ do: "publish", id: miniAppId(file), title: file.name.replace(/\.html$/, "") }) });
+      const d = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !d.url) return setPub(d.error === "limit" ? p.paid : d.error === "refused" ? p.refused : d.error === "gone" ? s.gone : p.err);
+      setPub(d.url);
+      await copyText(d.url).catch(() => false);
+    } catch {
+      setPub(p.err);
+    }
+  };
   const page = useMemo(() => (html ? lockedPage(html) : ""), [html]);
   const title = file.name.replace(/\.html$/, "");
   const btn = "flex h-9 w-9 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10";
@@ -72,6 +78,9 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
       <span dir="auto" className="min-w-0 flex-1 truncate px-1.5 text-sm font-semibold">{title}</span>
       <button type="button" className={btn} title={s.reload} aria-label={s.reload} onClick={() => { setError(""); setRun((n) => n + 1); }}>
         <Icon name="refresh" className="h-4 w-4" />
+      </button>
+      <button type="button" disabled={pub === "busy"} onClick={() => void publish()} className="min-h-9 rounded-full px-3 text-[13px] font-semibold hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10">
+        {pub === "busy" ? p.publishing : p.publish}
       </button>
       <button type="button" className={btn} title={s.save} aria-label={s.save} onClick={() => void saveFromApp({ name: file.name, url: file.base64 ? undefined : file.url, blob: () => fileBlob(file), lang, kind: "file" })}>
         <Icon name="download" className="h-4 w-4" />
@@ -97,11 +106,23 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
       )}
     </div>
   );
+  const note = pub && pub !== "busy" && (
+    <p role="status" className="border-t border-black/10 px-3 py-2 text-[13px] leading-6 dark:border-white/10">
+      {pub.startsWith("https://") ? (
+        <>
+          {p.published} <a href={pub} target="_blank" rel="noreferrer" dir="ltr" className="break-all font-semibold underline underline-offset-2">{pub.replace("https://", "")}</a>
+        </>
+      ) : (
+        pub
+      )}
+    </p>
+  );
   if (full) {
     return createPortal(
       <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] dark:bg-black">
         {bar}
         {view}
+        {note}
         {problem}
       </div>,
       document.body,
@@ -111,6 +132,7 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
     <div className="mt-2.5 overflow-hidden rounded-2xl border border-black/15 dark:border-white/20">
       {bar}
       {view}
+      {note}
       {problem}
     </div>
   );

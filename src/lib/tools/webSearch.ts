@@ -139,7 +139,7 @@ export const webSearchTool: Tool = {
           (recent ? "Prefer results from the last few weeks. " : "") +
           "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find." +
 " Right after every fact or number put its source as a markdown link: [site name](full URL)." +
-          (linked ? " Leave out facts whose page you can't link." : "");
+          (linked ? " Don't search again for facts you couldn't find: say they are missing." : "");
     const input = queries.map((q, i) => `${i + 1}. ${q}`).join("\n");
     const viaMeta = async () => {
       const data = (await createResponse(

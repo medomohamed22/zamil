@@ -48,7 +48,7 @@ export function researchTool(pay: () => Promise<void>): Tool {
           minItems: 2,
           maxItems: 3,
           description: "Independent sides of the question to look into.",
-          items: { type: "object", properties: { topic: { type: "string" }, queries: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 2 } }, required: ["topic", "queries"], additionalProperties: false },
+          items: { type: "object", properties: { topic: { type: "string" }, queries: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 1 } }, required: ["topic", "queries"], additionalProperties: false },
         },
       },
       required: ["question", "angles"],
@@ -59,7 +59,7 @@ export function researchTool(pay: () => Promise<void>): Tool {
       await pay();
       const question = String(a.question).slice(0, 2_000);
       const angles = (a.angles as { topic: string; queries: string[] }[]).slice(0, 3);
-      const briefs = (await Promise.all(angles.map((x) => search(x.topic, x.queries, ctx)))).filter((b) => b !== null);
+      const briefs = (await Promise.all(angles.map((x) => search(x.topic, x.queries.slice(0, 1), ctx)))).filter((b) => b !== null);
       if (!briefs.length) throw new Error("The searches failed. Tell the user to try again in a minute.");
 
       // What is still missing? One more search at most.

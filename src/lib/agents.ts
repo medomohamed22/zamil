@@ -64,7 +64,7 @@ export interface ChatMessage {
   /** Follow-up suggestions shown as buttons under the reply. */
   suggestions?: string[];
   /** Token usage of this reply. */
-  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
+  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string };
   /** Memory changes made during this reply (shown as small chips). */
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** Connected-app actions waiting for (or after) the user's approval. */

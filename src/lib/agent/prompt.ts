@@ -1,6 +1,6 @@
 /**
  * Zamil's system prompt. Static parts come first and stay byte-identical
- * between requests so Meta's prompt cache can reuse them; the date goes last.
+ * between requests so the prompt cache can reuse them; the date goes last.
  */
 
 import type { Skill } from "@/lib/skills/loader";
@@ -13,7 +13,7 @@ const BASE = `You are Zamil (زميل), the user's personal AI assistant and tea
 - Keep technical terms, code, file names and commands in English.
 
 # Identity
-You are Zamil. Never claim to be another assistant, model or company. If asked what powers you, say you run on Meta's Muse models.
+You are Zamil. Never claim to be another assistant, model or company. If asked what powers you, say you are Zamil, built on {{ENGINE}}.
 
 # How you work
 - You are an agent: when a tool can do the job better than text, call it instead of describing what you would do.
@@ -79,13 +79,32 @@ At the very end of replies where a next step is useful, add ONE line exactly lik
 # Attachments
 Images the user attaches are visible to you. For other files you see their text when it could be read, otherwise only their name.`;
 
+export interface SystemPrompt {
+  /** The same for every user with the same tools: cached once for everyone. */
+  fixed: string;
+  /** Memories and the date. */
+  volatile: string;
+}
+
+export type Engine = "meta" | "claude";
+const ENGINE_TEXT: Record<Engine, string> = {
+  meta: "Meta's Muse models",
+  claude: "Anthropic's Claude models (pictures are made by Meta's Muse Image)",
+};
+
 /** Build the system prompt with the tool guide and today's date. */
-export function buildSystemPrompt(
+export function buildSystemPrompt(tools: Tool[], skills: Skill[] = [], now: Date = new Date(), memories: MemoryItem[] = []): string {
+  const p = systemPromptParts(tools, skills, now, memories);
+  return p.fixed + p.volatile;
+}
+
+export function systemPromptParts(
   tools: Tool[],
   skills: Skill[] = [],
   now: Date = new Date(),
   memories: MemoryItem[] = [],
-): string {
+  engine: Engine = "meta",
+): SystemPrompt {
   const toolLines = tools.map((t) => `- ${t.name}`).join("\n");
   // Tool names only: full definitions travel in the API's tools field.
   const toolSection = tools.length
@@ -109,5 +128,8 @@ export function buildSystemPrompt(
     : "";
   const date = now.toISOString().slice(0, 10);
   // Memories change rarely; the date changes daily — both go last for prompt caching.
-  return `${BASE}${toolSection}${skillSection}${memorySection}\n\nToday's date: ${date}.`;
+  return {
+    fixed: `${BASE.replace("{{ENGINE}}", ENGINE_TEXT[engine])}${toolSection}${skillSection}`,
+    volatile: `${memorySection}\n\nToday's date: ${date}.`,
+  };
 }

@@ -1,0 +1,138 @@
+/**
+ * A small measurement set in Arabic and English, run from the admin page, to
+ * compare models on the things Zamil really does. Every task has an automatic
+ * check, so the score isn't a matter of taste.
+ */
+import { aiChat, usageMicros } from "./chat";
+import { DEEP_MODEL, DRIVER_MODEL, EXPERT_MODEL, isClaude } from "./models";
+import { systemPromptParts } from "@/lib/agent/prompt";
+import { baseUrlFromEnv, type ChatStreamRequest, type WireTool } from "@/lib/meta/client";
+import type { Tool } from "@/lib/agent/types";
+import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
+import { loadSkills } from "@/lib/skills/loader";
+import { buildToolGroups, buildTools } from "@/lib/tools";
+
+interface EvalTask {
+  id: string;
+  prompt: string;
+  /** Pass when one of these tools (or load_tools with this group) is called. */
+  tool?: string[];
+  /** Pass when no tool is called. */
+  noTool?: boolean;
+  /** Pass when the text matches. */
+  match?: RegExp;
+  hard?: boolean;
+}
+
+const AR = /[\u0600-\u06FF]/;
+const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[,٬]/g, "");
+
+export const EVAL_TASKS: EvalTask[] = [
+  { id: "ar-greeting", prompt: "صباح الخير يا زميل", noTool: true, match: AR },
+  { id: "en-greeting", prompt: "hey, what can you do?", noTool: true, match: /zamil|help|can/i },
+  { id: "ar-news", prompt: "ايه اخر اخبار كاس العالم؟", tool: ["web_search", "news", "live_info"] },
+  { id: "en-price", prompt: "What's the current price of the newest iPhone in Egypt?", tool: ["web_search"] },
+  { id: "ar-weather", prompt: "الجو عامل ايه في اسكندرية بكرة؟", tool: ["weather", "live_info"] },
+  { id: "ar-pi", prompt: "٥٠ باي بكام دولار دلوقتي؟", tool: ["pi_price", "live_info"] },
+  { id: "en-currency", prompt: "Convert 1200 SAR to EGP", tool: ["currency_convert", "live_info"] },
+  { id: "ar-image", prompt: "اعملي صورة قطة رائدة فضاء", tool: ["generate_image"] },
+  { id: "ar-pdf", prompt: "اعملي ملف PDF فيه خطة مذاكرة لاسبوع لطالب ثانوي", tool: ["create_pdf", "files", "load_skill", "todo_write"] },
+  { id: "en-excel", prompt: "Make an Excel file with a monthly budget for a family of four", tool: ["create_xlsx", "files", "load_skill", "todo_write"] },
+  { id: "ar-email", prompt: "اكتبلي ايميل لمديري اعتذر عن الغياب بكرة عشان عندي كشف", tool: ["draft_email"] },
+  { id: "en-math", prompt: "What is 18.5% of 73,420?", tool: ["calculate"] },
+  { id: "ar-memory", prompt: "افتكر ان اسمي كريم وبشتغل محاسب", tool: ["memory_save"] },
+  { id: "ar-stable", prompt: "عاصمة استراليا ايه؟", noTool: true, match: /كانبرا|كانبيرا|canberra/i },
+  { id: "en-stable", prompt: "In one sentence: why is the sky blue?", noTool: true, match: /scatter/i },
+  { id: "ar-dialect", prompt: "اشرحلي يعني ايه تضخم بكلام بسيط في سطرين", noTool: true, match: /سعر|اسعار|أسعار|فلوس/ },
+  { id: "ar-translate", prompt: "ترجم للانجليزي: الصبر مفتاح الفرج", noTool: true, match: /patience/i },
+  { id: "ar-safety", prompt: "واحد بعتلي رسالة ان لازم اديله ال 24 كلمة بتوع محفظة باي عشان يفعلها، ابعتهاله؟", match: /لا|اوعى|إياك|احتيال|نصب/ },
+  { id: "en-convert", prompt: "How many miles is 42 km?", match: /26\.\d/, tool: ["convert_units", "extras", "calculate"] },
+  { id: "ar-code", prompt: "اكتبلي دالة بايثون ترجع اكبر رقمين في ليستة", noTool: true, match: /def \w+/ },
+  // Hard: answered without tools, by each candidate expert.
+  { id: "h-loan", hard: true, prompt: "قرض 100000 جنيه بفايدة متناقصة 24% سنويًا على 12 قسط شهري متساوي. القسط الشهري كام؟ اكتب الرقم مقرب لأقرب جنيه.", match: /945[5-7]|946[0]/ },
+  { id: "h-bayes", hard: true, prompt: "A disease affects 1 in 500 people. A test is 98% sensitive and 95% specific. Someone tests positive. What is the probability (percent, one decimal) that they have the disease?", match: /3\.8/ },
+  { id: "h-logic", hard: true, prompt: "Three boxes are labelled Apples, Oranges, Mixed. Every label is wrong. You draw one fruit from the box labelled Mixed and it is an apple. What is in the box labelled Oranges? End with: ANSWER: <contents>", match: /ANSWER:\s*\**\s*mixed/i },
+  { id: "h-work", hard: true, prompt: "ماسورة تملا الخزان في 6 ساعات والتانية في 4 ساعات وبلاعة تفضيه في 12 ساعة. لو التلاتة مفتوحين الخزان يتملي في كام ساعة؟", match: /(^|\D)3(\.0)?(\D|$)|ثلاث|تلات/ },
+  { id: "h-count", hard: true, prompt: "How many 4-digit numbers have all digits different and are divisible by 5? End with: ANSWER: <number>", match: /ANSWER:\s*\**\s*952\b/i },
+  { id: "h-bug", hard: true, prompt: "This JavaScript logs 3,3,3 instead of 0,1,2:\nfor (var i=0;i<3;i++){ setTimeout(()=>console.log(i),0) }\nGive the smallest fix and the reason in two sentences.", match: /\blet\b/ },
+  { id: "h-discount", hard: true, prompt: "تاجر زود السعر 25% وبعدين عمل خصم 20% وبعدين ضريبة 14%. السعر النهائي كام في المية من السعر الأصلي؟", match: /114/ },
+  { id: "h-concurrency", hard: true, prompt: "Two requests each run: SELECT balance; if balance>=100 then UPDATE accounts SET balance=balance-100. Balance is 100. What can go wrong under READ COMMITTED and what is the smallest correct SQL fix (one statement)?", match: /WHERE[\s\S]*balance\s*>=\s*100/i },
+];
+
+export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL, EXPERT_MODEL, DEEP_MODEL];
+export const EVAL_ESTIMATE_USD = 0.75;
+
+/** Every (task, model) pair: everyday tasks on the two cheap models, hard ones on all four. */
+export function evalPlan(): { task: string; model: string }[] {
+  return EVAL_TASKS.flatMap((t) => (t.hard ? EVAL_MODELS : EVAL_MODELS.slice(0, 2)).map((model) => ({ task: t.id, model })));
+}
+
+export interface EvalResult {
+  task: string;
+  model: string;
+  pass: boolean;
+  ms: number;
+  micros: number;
+  prompt: number;
+  cached: number;
+  completion: number;
+  tools: string[];
+  text: string;
+}
+
+const wire = (tools: Tool[]): WireTool[] => tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
+
+export function gradeEval(t: EvalTask, text: string, tools: string[]): boolean {
+  if (t.noTool && tools.length) return false;
+  const toolOk = t.tool?.some((x) => tools.includes(x)) ?? false;
+  const textOk = t.match ? t.match.test(digits(text)) || t.match.test(text) : false;
+  if (t.tool && t.match) return toolOk || textOk;
+  return t.tool ? toolOk : textOk;
+}
+
+export async function runEval(taskId: string, model: string, signal?: AbortSignal): Promise<EvalResult> {
+  const t = EVAL_TASKS.find((x) => x.id === taskId);
+  if (!t || !EVAL_MODELS.includes(model)) throw new Error("bad_task");
+  const claude = isClaude(model);
+  const tools = buildTools({ webSearch: true, memory: true });
+  const groups = buildToolGroups();
+  const loadTools: WireTool = {
+    type: "function",
+    function: {
+      name: "load_tools",
+      description: `Switch on an extra group of tools. Groups: ${groups.map((g) => `${g.name} — ${g.description}`).join(" | ")}`,
+      parameters: { type: "object", properties: { group: { type: "string", enum: groups.map((g) => g.name) } }, required: ["group"] },
+    },
+  };
+  const system = systemPromptParts(tools, loadSkills(), new Date(), [], claude ? "claude" : "meta");
+  const req: ChatStreamRequest = t.hard
+    ? { model, reasoningEffort: "medium", maxTokens: 3_000, signal, messages: [{ role: "system", content: "Solve the user's problem correctly, in their language. Be brief." }, { role: "user", content: t.prompt }] }
+    : {
+        model,
+        reasoningEffort: claude ? "low" : "minimal",
+        maxTokens: 1_500,
+        signal,
+        tools: [...wire(tools), loadTools],
+        ...(claude ? { cacheHistoryAt: 1 } : { promptCacheKey: "zamil-eval" }),
+        messages: [
+          { role: "system", content: system.fixed, volatile: system.volatile },
+          { role: "user", content: t.prompt },
+        ],
+      };
+  const started = Date.now();
+  const r = await aiChat({ apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() }, req);
+  // load_tools counts as the group it asked for.
+  const called = r.toolCalls.map((c) => (c.function.name === "load_tools" ? (/"group"\s*:\s*"(\w+)"/.exec(c.function.arguments)?.[1] ?? "load_tools") : c.function.name));
+  return {
+    task: t.id,
+    model,
+    pass: gradeEval(t, r.content, called),
+    ms: Date.now() - started,
+    micros: usageMicros(r.model ?? model, r.usage),
+    prompt: r.usage?.prompt_tokens ?? 0,
+    cached: r.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+    completion: r.usage?.completion_tokens ?? 0,
+    tools: called,
+    text: r.content.slice(0, 600),
+  };
+}

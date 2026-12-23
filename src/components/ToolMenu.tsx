@@ -5,12 +5,13 @@ import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
 
 /** A capability the user picked from the "+" menu; sent with the message. */
-export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code";
+export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code" | "deep";
 
-export const TOOL_HINTS: { id: ToolHint; icon: IconName; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintVideo" | "hintCode" }[] = [
+export const TOOL_HINTS: { id: ToolHint; icon: IconName; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintVideo" | "hintCode" | "hintDeep" }[] = [
   { id: "image", icon: "sparkle", key: "hintImage" },
   { id: "search", icon: "globe", key: "hintSearch" },
   { id: "file", icon: "file", key: "hintFile" },
+  { id: "deep", icon: "brain", key: "hintDeep" },
 ];
 
 export function hintLabel(lang: UILang, hint: ToolHint): string {

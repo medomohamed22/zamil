@@ -7,6 +7,12 @@
 import { createResponse } from "@/lib/meta/client";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import type { Source, Tool } from "@/lib/agent/types";
+import { createHash } from "node:crypto";
+import { usageMicros } from "@/lib/ai/chat";
+import { DRIVER_MODEL } from "@/lib/ai/models";
+import { CLAUDE_SEARCH_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
+import { claudeSearch } from "@/lib/claude/client";
+import { dbConfigured, piDb } from "@/lib/server/pi";
 
 interface OutputItem {
   type?: string;
@@ -47,6 +53,20 @@ const cache = new Map<string, { at: number; text: string; sources: Source[] }>()
 
 function cacheKey(queries: string[]): string {
   return queries.map((q) => q.toLowerCase().replace(/\s+/g, " ").trim()).sort().join(" | ");
+}
+
+type Entry = { at: number; text: string; sources: Source[] };
+const sharedKey = (key: string) => `search:${createHash("sha256").update(key).digest("hex").slice(0, 32)}`;
+
+async function sharedGet(key: string): Promise<Entry | null> {
+  if (!dbConfigured()) return null;
+  const r = await piDb<{ value?: Entry } | null>("kv_get", { key: sharedKey(key) }).catch(() => null);
+  const e = r?.value;
+  return e && typeof e.text === "string" && Array.isArray(e.sources) && Date.now() - e.at < CACHE_TTL_MS ? e : null;
+}
+
+async function sharedPut(key: string, value: Entry): Promise<void> {
+  if (dbConfigured()) await piDb("kv_put", { key: sharedKey(key), value }).catch(() => {});
 }
 
 export function clearSearchCache() {
@@ -92,28 +112,58 @@ export const webSearchTool: Tool = {
     const key = cacheKey(queries);
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { text: hit.text, sources: hit.sources };
+    // Shared by every server instance and user: the same question within the hour is free for all.
+    const shared = await sharedGet(key);
+    if (shared) {
+      cache.set(key, shared);
+      return { text: shared.text, sources: shared.sources };
+    }
+    await ctx.consumeQuota?.("search");
 
     const recent = args.freshness === "recent";
-    const data = await createResponse(
-      { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
-      {
-        // The search brief is simple work: always the cheap model, even on a "smart" turn.
-        model: DEFAULT_CHAT_MODEL,
-        instructions:
+    const instructions =
           "You are a research assistant. Search the web for ALL of the queries below in this one turn, then write one combined brief: " +
           "the key facts, numbers and dates, grouped by topic, noting when sources disagree and the date of each time-sensitive fact. " +
           (recent ? "Prefer results from the last few weeks. " : "") +
-          "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find.",
-        input: [{ role: "user", content: queries.map((q, i) => `${i + 1}. ${q}`).join("\n") }],
-        tools: [{ type: "web_search" }],
-        reasoning: { effort: "low" },
-      },
-      ctx.signal,
-    );
-    const { text, sources } = parseSearchOutput(data as { output?: OutputItem[] });
+          "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find.";
+    const input = queries.map((q, i) => `${i + 1}. ${q}`).join("\n");
+    const viaMeta = async () => {
+      const data = (await createResponse(
+        { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
+        // The search brief is simple work: always the cheap model, even on a "smart" turn.
+        { model: DEFAULT_CHAT_MODEL, instructions, input: [{ role: "user", content: input }], tools: [{ type: "web_search" }], reasoning: { effort: "low" } },
+        ctx.signal,
+      )) as { output?: OutputItem[]; usage?: { input_tokens?: number; output_tokens?: number } };
+      const calls = Math.max(1, (data.output ?? []).filter((o) => o.type === "web_search_call").length);
+      ctx.spend?.("search:meta", META_SEARCH_MICROS * calls + usageMicros(DEFAULT_CHAT_MODEL, { prompt_tokens: data.usage?.input_tokens, completion_tokens: data.usage?.output_tokens }), calls);
+      return parseSearchOutput(data);
+    };
+    const viaClaude = async () => {
+      const r = await claudeSearch(DRIVER_MODEL, instructions, input, ctx.signal);
+      ctx.spend?.("search:claude", CLAUDE_SEARCH_MICROS * r.searches + usageMicros(DRIVER_MODEL, r.usage), r.searches);
+      return r;
+    };
+    // The chosen provider first; the other one if it fails (Claude only when its key is set).
+    const claudeReady = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+    const order = ctx.search?.provider === "claude" ? [viaClaude, viaMeta] : claudeReady ? [viaMeta, viaClaude] : [viaMeta];
+    let found: { text: string; sources: Source[] } | null = null;
+    let lastError: unknown;
+    for (const run of order) {
+      try {
+        found = await run();
+        if (found.text) break;
+      } catch (err) {
+        if (ctx.signal?.aborted) throw err;
+        lastError = err;
+      }
+    }
+    if (!found && lastError) throw lastError;
+    const { text, sources } = found ?? { text: "", sources: [] };
     if (!text) throw new Error("Web search returned no answer.");
     if (cache.size > 500) cache.clear();
-    cache.set(key, { at: Date.now(), text, sources });
+    const entry = { at: Date.now(), text, sources };
+    cache.set(key, entry);
+    void sharedPut(key, entry);
     return { text, sources };
   },
 };

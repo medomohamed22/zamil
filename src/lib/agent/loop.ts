@@ -9,7 +9,9 @@
 
 import { normalizeUrl, urlsIn } from "./urls";
 import { storeProducedFile } from "@/lib/server/media";
-import { streamChat, type MetaAuth, type WireMessage, type WireTool, type Usage } from "@/lib/meta/client";
+import type { MetaAuth, WireMessage, WireTool, Usage } from "@/lib/meta/client";
+import { aiChat, usageMicros } from "@/lib/ai/chat";
+import { isClaude } from "@/lib/ai/models";
 import type { ThinkingLevel } from "@/lib/agents";
 import Ajv, { type ValidateFunction } from "ajv";
 import { MetaApiError } from "@/lib/meta/client";
@@ -33,7 +35,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -58,6 +60,8 @@ export interface RunAgentInput {
   model: string;
   thinking: ThinkingLevel;
   systemPrompt: string;
+  /** End of the system prompt that changes per user or day (memories, date). */
+  systemVolatile?: string;
   turns: ChatTurn[];
   tools: Tool[];
   emit: (event: AgentEvent) => void;
@@ -87,7 +91,13 @@ export interface RunAgentInput {
   /** Model to retry with when the main model fails twice in a row. */
   fallbackModel?: string;
   /** Test seam: replaces the streaming call. */
-  chat?: typeof streamChat;
+  chat?: typeof aiChat;
+  /** Tool the first step must call (e.g. the expert, when the user picked "Deep"). Claude only. */
+  forceTool?: string;
+  /** Stop working and answer once this turn has cost this much (micro-dollars). */
+  maxTurnMicros?: number;
+  spend?: ToolContext["spend"];
+  search?: ToolContext["search"];
 }
 
 /** Tool calls run per model step; extra ones get an error result. */
@@ -138,6 +148,10 @@ export interface RunAgentResult {
   toolsUsed: string[];
   toolErrors: number;
   escalated: boolean;
+  /** Claude failed and Meta answered instead: the reason. */
+  failedOver?: string;
+  /** The model declined to answer and wrote nothing. */
+  refused?: boolean;
   reply: AgentReply;
   steps: number;
   usage: { prompt: number; completion: number; reasoning: number; cached: number };
@@ -192,16 +206,22 @@ function clip(s: string | undefined, n = 120): string | undefined {
 }
 
 export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
-  const chat = input.chat ?? streamChat;
+  const chat = input.chat ?? aiChat;
   const maxSteps = input.maxSteps ?? 20;
   const groups = input.toolGroups ?? [];
   const active: Tool[] = [...input.tools];
   const activeGroups = new Set<string>();
+  /** Tools switched on since the last model call (Claude is told with a message; its tool list stays fixed). */
+  let newlyLoaded: string[] = [];
   const activate = (name: string): boolean => {
     const g = groups.find((x) => x.name === name);
     if (!g || activeGroups.has(name)) return false;
     activeGroups.add(name);
-    for (const t of g.tools) if (!active.some((a) => a.name === t.name)) active.push(t);
+    for (const t of g.tools)
+      if (!active.some((a) => a.name === t.name)) {
+        active.push(t);
+        newlyLoaded.push(t.name);
+      }
     return true;
   };
   // The tool list is part of the cached prompt prefix, so it is built the same way
@@ -232,19 +252,28 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     };
     active.push(loadTools);
   }
+  const baseTools = toWireTools(active);
+  const groupTools = toWireTools(groups.flatMap((g) => g.tools).filter((t, i, all) => !active.some((a) => a.name === t.name) && all.findIndex((x) => x.name === t.name) === i));
   const wanted = new Set(input.preloadGroups ?? []);
   for (const g of groups) if (wanted.has(g.name)) activate(g.name);
   const byName = () => new Map(active.map((t) => [t.name, t]));
   const callsPerTool = new Map<string, number>();
 
   const messages: WireMessage[] = [
-    { role: "system", content: input.systemPrompt },
+    { role: "system", content: input.systemPrompt, ...(input.systemVolatile ? { volatile: input.systemVolatile } : {}) },
     ...input.turns.map((t): WireMessage =>
       t.role === "user"
         ? { role: "user", content: t.content }
         : { role: "assistant", content: typeof t.content === "string" ? t.content : "" },
     ),
   ];
+  const historyAt = messages.length - 1;
+  /** Always the last message of a step, right before the next model call. */
+  const announceLoaded = () => {
+    if (newlyLoaded.length) messages.push({ role: "tools_loaded", names: newlyLoaded });
+    newlyLoaded = [];
+  };
+  announceLoaded();
 
   const sources: Source[] = [];
   const files: ProducedFile[] = [];
@@ -259,6 +288,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const madeBy = new Map<string, string>();
   const usage = { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
+  let answering = false;
+  const write = (d: string) => {
+    text += d;
+    input.emit({ type: "delta", text: d });
+  };
   const ctx: ToolContext = {
     apiKey: input.auth.apiKey,
     baseURL: input.auth.baseURL ?? "",
@@ -274,13 +308,24 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     emit: input.emit,
     noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
     trustedUrls: new Set(urlsIn(lastUserText(input.turns))),
+    spend: input.spend,
+    search: input.search,
+    answer: (d) => {
+      if (!d) return;
+      if (!answering && text.trim() !== "") write("\n\n");
+      answering = true;
+      write(d);
+    },
   };
 
+  let steps = 0;
   /** Stream one model call; separate it from earlier step text with a blank line.
    * If the main model fails twice (not for auth/rate limits), retry once on
    * the fallback model. */
   let model = input.model;
   let failures = 0;
+  let failedOver: string | undefined;
+  let micros = 0;
   const callModel = async (withTools: boolean) => {
     for (;;) {
       let first = true;
@@ -289,7 +334,15 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         const result = await chat(input.auth, {
           model,
           messages,
-          tools: withTools ? toWireTools(active) : undefined,
+          ...(isClaude(model)
+            ? {
+                // Fixed tool list for the whole turn; "no tools" is said with tool_choice.
+                tools: baseTools,
+                deferredTools: groupTools,
+                cacheHistoryAt: historyAt,
+                ...(!withTools ? { toolChoice: "none" as const } : input.forceTool && steps === 1 ? { toolChoice: { name: input.forceTool } } : {}),
+              }
+            : { tools: withTools ? toWireTools(active) : undefined }),
           reasoningEffort: input.thinking,
           // A short-reply cap must not cut a tool call's arguments in half.
           ...(input.maxReplyTokens ? { maxTokens: withTools ? Math.max(input.maxReplyTokens, 1_500) : input.maxReplyTokens } : {}),
@@ -307,11 +360,28 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           },
         });
         addUsage(usage, result.usage);
+        const cost = usageMicros(result.model ?? model, result.usage);
+        micros += cost;
+        input.spend?.(`chat:${result.model ?? model}`, cost);
         failures = 0;
         return result;
       } catch (err) {
+        if (input.signal?.aborted && isClaude(model)) {
+          // Stopped mid-reply: still billed, but no usage arrives. Record a rough cost.
+          const chars = messages.reduce((n, m) => n + ("content" in m && typeof m.content === "string" ? m.content.length : 0), 0);
+          input.spend?.(`chat:${model}`, usageMicros(model, { prompt_tokens: Math.round(chars / 3), completion_tokens: 400 }));
+        }
         if (input.signal?.aborted || streamed) throw err;
         const code = err instanceof MetaApiError ? err.code : "upstream_error";
+        // Claude is down, out of credit or refusing the request shape: Meta finishes the
+        // reply (the SDK has already retried). The user only sees an answer.
+        if (isClaude(model) && input.fallbackModel && !isClaude(input.fallbackModel)) {
+          console.error(JSON.stringify({ event: "claude_failover", code, status: err instanceof MetaApiError ? err.status : 0, message: err instanceof Error ? err.message.slice(0, 400) : "" }));
+          failedOver = code;
+          model = input.fallbackModel;
+          failures = 0;
+          continue;
+        }
         if (code === "invalid_key" || code === "rate_limited") throw err;
         failures += 1;
         if (failures >= 2 && input.fallbackModel && model !== input.fallbackModel) {
@@ -326,6 +396,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 
   /** Trim big tool results from older steps (they were already used). */
   const maskOldResults = (keepFrom: number) => {
+    // Claude checks that earlier messages are unchanged (and cached tokens are nearly free).
+    if (isClaude(input.model)) return;
     for (let i = 1; i < keepFrom; i++) {
       const m = messages[i];
       // Images shown for view_image in older steps: keep a note, drop the pixels.
@@ -344,6 +416,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 
   let resultChars = 0;
   let toolErrors = 0;
+  let answered = false;
+  let stepCalls = 0;
+  let expert: string | undefined;
   /** Mistakes of the model itself (unknown tool, bad JSON or arguments): these justify a stronger model. */
   let modelErrors = 0;
   let escalatedMidTurn = false;
@@ -407,6 +482,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         todos = result.todos;
         input.emit({ type: "todos", todos: result.todos });
       }
+      // Ends the turn only when nothing else was asked for in the same step.
+      if (result.answered && stepCalls === 1) answered = true;
+      if (result.engine) expert = result.engine;
       if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
       for (const s of result.sources ?? []) ctx.trustedUrls?.add(normalizeUrl(s.url));
       const numbered = numberSources(sources, result.sources);
@@ -431,23 +509,36 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
   };
 
-  let steps = 0;
   let finished = false;
+  let refused = false;
+  let cutOff = 0;
   let lastStepStart = 0;
   const tokenCap = input.maxTurnTokens ?? 400_000;
   while (steps < maxSteps) {
     // Cost guardrail: uncached prompt tokens count fully, cached ones at ~1/4.
     if (usage.prompt - usage.cached * 0.75 + usage.completion > tokenCap) break;
+    if (input.maxTurnMicros && micros > input.maxTurnMicros) break;
     steps += 1;
     // Only results from steps before the latest one are trimmed.
     maskOldResults(lastStepStart);
     const turn = await callModel(active.length > 0);
     if (turn.toolCalls.length === 0) {
       finished = true;
+      refused = turn.finishReason === "refusal" && !text.trim();
       break;
     }
     lastStepStart = messages.length;
-    messages.push({ role: "assistant", content: turn.content || null, tool_calls: turn.toolCalls });
+    messages.push({ role: "assistant", content: turn.content || null, tool_calls: turn.toolCalls, ...(turn.raw ? { raw: turn.raw } : {}) });
+    // The reply hit its length limit inside a tool call: its arguments are incomplete, so nothing runs.
+    if (turn.finishReason === "length") {
+      cutOff += 1;
+      for (const call of turn.toolCalls) {
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: "This call was cut off because it was too long, and was not run. Send it again with shorter content." }) });
+      }
+      if (cutOff >= 2) break;
+      continue;
+    }
+    stepCalls = turn.toolCalls.length;
     const seenOnce = new Set<string>();
     const outputs = await Promise.all(
       turn.toolCalls.map((call, i) => {
@@ -468,9 +559,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: "tool", tool_call_id: call.id, content: outputs[i] });
     });
+    if (answered) {
+      finished = true;
+      break;
+    }
     // Escalate to the stronger model when the cheap one keeps failing tools.
     // (Runtime failures such as quotas, timeouts or app permissions are not the model's fault.)
-    if (modelErrors >= 3 && !input.noEscalate && input.fallbackModel && model !== input.fallbackModel) {
+    if (modelErrors >= 3 && !input.noEscalate && !isClaude(model) && input.fallbackModel && model !== input.fallbackModel) {
       model = input.fallbackModel;
       escalatedMidTurn = true;
     }
@@ -489,6 +584,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ],
       });
     }
+    announceLoaded();
   }
 
   if (!finished) {
@@ -517,7 +613,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(draft ? { draft } : {}),
     ...(todos ? { todos } : {}),
     ...(videos.length ? { videos } : {}),
-    usage: { ...usage, steps, model },
+    usage: { ...usage, steps, model, ...(expert ? { expert } : {}) },
   };
   return {
     reply: activeGroups.size ? { ...reply, toolGroups: [...activeGroups] } : reply,
@@ -526,6 +622,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     toolsUsed: [...callsPerTool.keys()],
     toolErrors,
     escalated: escalatedMidTurn || model !== input.model,
+    ...(failedOver ? { failedOver } : {}),
+    ...(refused ? { refused } : {}),
   };
 }
 

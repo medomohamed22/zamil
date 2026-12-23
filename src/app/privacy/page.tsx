@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}
-      updated="December 19, 2026"
+      updated="December 23, 2026"
       en={[
         { title: "Who we are", body: ["Zamil is an AI assistant app on Pi Network, available at zamil-two.vercel.app. This page explains what data we handle and why."] },
         {
@@ -25,7 +25,7 @@ export default function PrivacyPage() {
             "Images and files Zamil creates are stored for 30 days, then deleted automatically.",
             "Share links: when you tap Share, a read-only copy of that chat is kept for 30 days; anyone with the link can view it.",
             "Your plan and payments: the Pi payment ID, the amount in Pi, the transaction ID and the date. Payments are made in Pi through the Pi Wallet; we never handle card or bank details.",
-            "Usage counts (how many messages, images, app actions and so on you used each day) to apply daily limits, kept for 35 days.",
+            "Usage counts (how many messages, images, app actions and so on you used each day) to apply daily limits, kept for 35 days. What your usage costs us per day (amounts only, no content) is kept for 120 days, to apply fair use.",
             "Service metrics without content (model, token counts, tools used, duration) to keep costs and quality in check, deleted after 90 days.",
             "Anonymous visit statistics (Vercel Web Analytics): pages, country and device type, without cookies.",
           ],
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         {
           title: "Who processes your data",
           body: [
-            "Pi Network (sign-in, payments, notifications); Meta (the AI models that answer your messages, generate images and search the web); Composio (connected apps, only if you connect one); Supabase and Vercel (hosting and storage).",
+            "Pi Network (sign-in, payments, notifications); Anthropic (Claude) and Meta (Muse) — the AI models that answer your messages and search the web; Meta also makes and edits images; Composio (connected apps, only if you connect one); Supabase and Vercel (hosting and storage).",
             "Public-information services, called without your personal data: Open-Meteo (weather), ExchangeRate-API (currencies), Wikipedia, Google News, Aladhan (prayer times) and OKX (the live Pi price used to price passes).",
             "We don't sell your data or use it for advertising.",
           ],
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
             "الصور والملفات التي يصنعها زميل تُحفظ لمدة 30 يومًا ثم تُحذف تلقائيًا.",
             "روابط المشاركة: عند الضغط على «مشاركة» نحفظ نسخة للقراءة فقط لمدة 30 يومًا، ويراها أي شخص معه الرابط.",
             "باقتك ومدفوعاتك: معرّف الدفعة في Pi والمبلغ بعملة Pi ومعرّف المعاملة والتاريخ. الدفع يتم بعملة Pi عبر محفظة Pi، ولا نتعامل مع بطاقات أو حسابات بنكية.",
-            "عدادات الاستخدام اليومي (الرسائل والصور وعمليات التطبيقات…) لتطبيق الحدود، وتُحفظ 35 يومًا.",
+            "عدادات الاستخدام اليومي (الرسائل والصور وعمليات التطبيقات…) لتطبيق الحدود، وتُحفظ 35 يومًا. وتكلفة استخدامك اليومية علينا (أرقام فقط بلا محتوى) تُحفظ 120 يومًا لتطبيق الاستخدام العادل.",
             "بيانات تشغيل بدون محتوى (النموذج وعدد التوكنز والأدوات والمدة)، وتُحذف بعد 90 يومًا.",
             "إحصاءات زيارات مجهولة الهوية (Vercel Web Analytics) دون ملفات تعريف ارتباط.",
           ],
@@ -83,7 +83,7 @@ export default function PrivacyPage() {
         {
           title: "من يعالج بياناتك",
           body: [
-            "شبكة Pi (الدخول والدفع والإشعارات)، وMeta (نماذج الذكاء الاصطناعي التي ترد على رسائلك وتصنع الصور وتبحث في الويب)، وComposio (التطبيقات المتصلة، فقط إذا وصّلت تطبيقًا)، وSupabase وVercel (الاستضافة والتخزين).",
+            "شبكة Pi (الدخول والدفع والإشعارات)، وAnthropic ‏(Claude) وMeta ‏(Muse) — نماذج الذكاء الاصطناعي التي ترد على رسائلك وتبحث في الويب، وMeta تصنع الصور وتعدّلها أيضًا، وComposio (التطبيقات المتصلة، فقط إذا وصّلت تطبيقًا)، وSupabase وVercel (الاستضافة والتخزين).",
             "خدمات معلومات عامة دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وأخبار جوجل، وAladhan لمواقيت الصلاة، وOKX لسعر Pi الحالي المستخدم في تسعير الباقات.",
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],

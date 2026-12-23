@@ -5,7 +5,8 @@
  * project). The client applies the changes to its memory list.
  */
 
-import { streamChat, type MetaAuth } from "@/lib/meta/client";
+import type { MetaAuth } from "@/lib/meta/client";
+import { aiChat, usageMicros } from "@/lib/ai/chat";
 import { MEMORY_KINDS, type MemoryItem, type MemoryKind } from "./types";
 
 export interface MemoryOps {
@@ -84,11 +85,12 @@ export async function extractMemoryOps(
   model: string,
   input: { user: string; assistant: string; memories: MemoryItem[]; project?: { name: string } | null },
   signal?: AbortSignal,
+  spend?: (kind: string, micros: number) => void,
 ): Promise<MemoryOps> {
   const list = input.memories.length
     ? input.memories.map((m) => `- [${m.id}]${m.projectId ? " (project)" : ""}${m.kind ? ` ${m.kind}:` : ""} ${m.text}`).join("\n")
     : "(none)";
-  const r = await streamChat(auth, {
+  const r = await aiChat(auth, {
     model,
     reasoningEffort: "minimal",
     maxTokens: 300,
@@ -102,5 +104,6 @@ export async function extractMemoryOps(
       },
     ],
   });
+  spend?.(`memory:${model}`, usageMicros(r.model ?? model, r.usage));
   return parseOps(r.content, input.memories, Boolean(input.project));
 }

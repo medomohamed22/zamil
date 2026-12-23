@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
-import { buildSystemPrompt } from "@/lib/agent/prompt";
+import { systemPromptParts } from "@/lib/agent/prompt";
 import {
   contentText,
   labelUploads,
@@ -22,7 +22,12 @@ import {
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
-import { resolveChatModel } from "@/lib/meta/models";
+import { budgetState, turnCapMicros } from "@/lib/ai/budget";
+import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
+import { DRIVER_MODEL } from "@/lib/ai/models";
+import { IMAGE_MICROS } from "@/lib/ai/pricing";
+import { SpendMeter, spendStatus } from "@/lib/ai/spend";
+import { expertTool } from "@/lib/tools/expert";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
@@ -30,7 +35,7 @@ import { APP_WORDS, appTools, connectorsEnabled, userSession } from "@/lib/serve
 import { isAdminUsername } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
-import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, authSession, type PiChatGate } from "@/lib/server/pi";
+import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, authSession, tierLimits, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -161,10 +166,18 @@ export async function POST(req: NextRequest) {
   }
   // One database call: shared burst limit + daily message quota (+ an advanced
   // answer for hard requests, on plans that include them).
-  const wantsSmart = difficulty === "hard" || body.regenerate === true || body.rewrite === "smarter";
+  const toolHint = parseToolHint(body.toolHint);
+  const askedDeep = toolHint === "deep" || body.rewrite === "smarter";
+  const wantsSmart = difficulty === "hard" || body.regenerate === true || askedDeep;
+  // Who answers: the site-wide setting, unless this user's pass or the whole
+  // site has already spent its money (then the cheapest model, or a stop).
+  const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(session.uid, req.signal)]);
+  const siteOver = (spent?.today_all ?? 0) >= cfg.dailyUsd * 1_000_000;
+  const claudeUser = usesClaude(cfg, session) && !siteOver;
   let msgQuota: PiChatGate;
   try {
-    msgQuota = await piChatGate(session.uid, wantsSmart, req.signal);
+    // On Claude the expert is counted when it is really called, not up front.
+    msgQuota = await piChatGate(session.uid, wantsSmart && !claudeUser && !siteOver, req.signal);
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 503 });
   }
@@ -181,11 +194,17 @@ export async function POST(req: NextRequest) {
       { status: 429 },
     );
   }
-  const smart = msgQuota.smart;
-  const model = smart ? FALLBACK_MODEL : resolveChatModel(process.env.META_MODEL);
+  const budget = budgetState(msgQuota.tier, spent);
+  if (budget === "stop") {
+    return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
+  }
+  const onClaude = claudeUser && budget === "ok";
+  const smart = msgQuota.smart && budget === "ok";
+  const model = onClaude ? DRIVER_MODEL : smart ? FALLBACK_MODEL : driverModel(false);
+  const meter = new SpendMeter();
   const routed = { model, escalated: smart, reason: smart ? "smarter" : undefined };
   const userKey: string | undefined = undefined;
-  const toolQuota = async (kind: "image" | "video" | "code", amount = 1) => {
+  const toolQuota = async (kind: "image" | "video" | "code" | "search", amount = 1) => {
     if (kind === "video") {
       const r = await piDb<{ ok?: boolean }>("video_use", { uid: session.uid }, runSignal);
       if (!r.ok) throw new Error(piQuotaToolError("video", msgQuota.tier));
@@ -193,6 +212,7 @@ export async function POST(req: NextRequest) {
     }
     const r = await piQuota(session.uid, kind, amount, runSignal);
     if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
+    if (kind === "image" && !r.fromPack) meter.add("image", IMAGE_MICROS * amount, amount);
   };
 
   const memoryOn = body.memory === true;
@@ -234,7 +254,6 @@ export async function POST(req: NextRequest) {
     }
   }
   const imageRefs = parseImageRefs(body.imageRefs);
-  const toolHint = parseToolHint(body.toolHint);
   // Free trial: only the last few short turns count; no project context or long history.
   const project = trial ? null : parseProject(body.project);
   const rewrite = parseRewrite(body.rewrite);
@@ -250,6 +269,19 @@ export async function POST(req: NextRequest) {
   const started = Date.now();
   const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
 
+  // The expert is a paid extra, offered only while Claude answers.
+  const limits = tierLimits()[msgQuota.tier];
+  const expert = onClaude && !trial && limits.smart + limits.deep > 0;
+  if (expert) {
+    tools.push(
+      expertTool({
+        deep: askedDeep && limits.deep > 0,
+        use: async (kind) => (await piQuota(session.uid, kind, 1, runSignal)).ok,
+        message: labeled[labeled.length - 1],
+      }),
+    );
+  }
+
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
     const auth = { apiKey, baseURL: baseUrlFromEnv() };
     // Compaction: summarise messages that no longer fit, once; the client
@@ -259,19 +291,28 @@ export async function POST(req: NextRequest) {
     const lastDropped = dropped[dropped.length - 1];
     if (dropped.length > 0 && lastDropped?.id) {
       try {
-        summary = await summarizeTurns(auth, model, prevSummary, dropped, runSignal);
+        summary = await summarizeTurns(auth, driverModel(onClaude), prevSummary, dropped, runSignal, meter.add);
         newSummary = { text: summary, upToId: lastDropped.id };
       } catch {
         // Keep going without a new summary (older messages are just dropped).
       }
     }
-    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...kept];
+    // The driver may not notice that a request is hard, so our own check says it.
+    const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, use ask_expert.") : kept;
+    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
+    const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta");
     const result = await runAgent({
       auth,
       model,
-      thinking,
-      systemPrompt:
-        buildSystemPrompt(tools, loadSkills(), new Date(), memories) +
+      // Claude's thinking level is part of its cache, so it stays the same all chat; the expert does the hard thinking.
+      thinking: onClaude ? cfg.effort : thinking,
+      spend: meter.add,
+      search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
+      maxTurnMicros: turnCapMicros(msgQuota.tier),
+      ...(expert && askedDeep ? { forceTool: "ask_expert" } : {}),
+      systemPrompt: system.fixed,
+      systemVolatile:
+        system.volatile +
         // Fixed per user (not per message), so the cached prompt prefix stays the same.
         (!appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
@@ -302,7 +343,8 @@ export async function POST(req: NextRequest) {
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),
       ],
-      fallbackModel: FALLBACK_MODEL,
+      // If Claude is unavailable, Meta's everyday model finishes the reply.
+      fallbackModel: onClaude ? driverModel(false) : smart || budget === "ok" ? FALLBACK_MODEL : undefined,
       // One cache key per conversation: its prefix (system + tools + history)
       // grows append-only, so every step and every turn reuses the cache.
       promptCacheKey: `zamil-${createHash("sha256").update(chatKey).digest("hex").slice(0, 24)}`,
@@ -354,14 +396,22 @@ export async function POST(req: NextRequest) {
       if (items.length) reply.suggestions = items;
     }
     if (newSummary) reply.summary = newSummary;
+    if (result.failedOver) console.warn(JSON.stringify({ event: "answered_by_backup", reason: result.failedOver }));
     if (!reply.text) {
       const ar = isArabicText(lastText);
+      if (result.refused) {
+        reply.text = ar ? "لا أستطيع المساعدة في هذا الطلب. يمكنك إعادة صياغته أو سؤالي عن شيء آخر." : "I can't help with that request. You can rephrase it or ask me something else.";
+        return reply;
+      }
       reply.text = reply.files?.length || reply.images?.length || reply.draft
         ? ar ? "تم. ✅" : "Done. ✅"
         : ar ? "لم أتمكن من إنتاج رد. حاول مرة أخرى." : "I couldn't produce a reply. Please try again.";
     }
     return reply;
   };
+
+  // Written after the reply, whether it finished, failed or was stopped.
+  const settle = <T>(work: Promise<T>) => work.finally(() => meter.flush(session.uid));
 
   if (wantsStream) {
     return sse(async (send) => {
@@ -377,9 +427,10 @@ export async function POST(req: NextRequest) {
         }
         send(e);
       };
-      const work = run(emit);
-      // Keep the function alive until the reply is done, even if the phone disconnected.
-      if (appClient) after(() => work.catch(() => undefined));
+      const work = settle(run(emit));
+      // Keep the function alive until the reply is done and its cost is written,
+      // even if the client disconnected (a website run is aborted, so it ends at once).
+      after(() => work.catch(() => undefined));
       const reply = await work;
       send({ type: "done", reply });
       if (detached && !runSignal.aborted) {
@@ -389,13 +440,20 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const reply = await run(() => {});
+    const reply = await settle(run(() => {}));
     return NextResponse.json({ mode: "live", model, reply });
   } catch (err) {
     const info = errorInfo(err);
     const status = info.code === "invalid_key" ? 401 : info.code === "rate_limited" ? 429 : 502;
     return NextResponse.json({ error: info.code, message: info.message }, { status });
   }
+}
+
+/** A short note at the end of the user's last message (nothing earlier changes, so the cache holds). */
+function withNote(turns: ChatTurn[], note: string): ChatTurn[] {
+  const last = turns[turns.length - 1];
+  const text = `\n\n[${note}]`;
+  return [...turns.slice(0, -1), { ...last, content: typeof last.content === "string" ? last.content + text : [...last.content, { type: "text", text }] }];
 }
 
 /** Free trial: the last 6 turns, each kept short, so the trial can't carry a huge history. */

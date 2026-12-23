@@ -50,14 +50,16 @@ describe("pricing", () => {
 
   it("has the planned catalog and limits (video only in Pro via credits)", () => {
     expect(catalog().map((c) => [c.id, c.usd, c.days])).toEqual([
-      ["weekly", 0.99, 7],
-      ["plus", 2.99, 30],
-      ["pro", 7.99, 30],
+      ["weekly", 1.49, 7],
+      ["plus", 4.49, 30],
+      ["pro", 9.99, 30],
       ["images", 0.99, 30],
     ]);
     const l = tierLimits();
-    expect(l.free).toEqual({ message: 5, image: 0, code: 0, smart: 0, app: 0 });
-    expect(l.pro.message).toBe(120);
+    expect(l.free).toEqual({ message: 5, image: 0, code: 0, smart: 0, app: 0, search: 0, deep: 0 });
+    expect(l.pro.message).toBe(50);
+    // The strongest model is only in the top pass.
+    expect([l.free.deep, l.weekly.deep, l.plus.deep, l.pro.deep]).toEqual([0, 0, 0, 1]);
   });
 });
 

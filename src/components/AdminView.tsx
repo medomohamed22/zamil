@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { piAuthHeader } from "@/lib/client/pi";
+import { AdminAi } from "./AdminAi";
 import type { DayStats } from "@/lib/admin";
 
 interface Stats {
@@ -54,7 +55,7 @@ const L = {
     last7: "in 7 days",
     revenue: "Revenue (30 days)",
     payments: "payments",
-    cost: "Meta cost today",
+    cost: "AI cost today",
     cost14: "in 14 days",
     storage: "Database",
     of: "of",
@@ -75,7 +76,7 @@ const L = {
     status: "Status",
     when: "When",
     none: "Nothing yet.",
-    note: "Cost is an estimate from recorded tokens, images, searches and videos at Meta's list prices.",
+    note: "Cost is an estimate from recorded tokens, images, searches and videos at list prices. The spending table above is exact per call.",
     allTime: "all time",
     notify: "with notifications on",
     paid: "paid",
@@ -93,7 +94,7 @@ const L = {
     last7: "في 7 أيام",
     revenue: "الإيرادات (30 يوم)",
     payments: "عملية دفع",
-    cost: "تكلفة Meta النهارده",
+    cost: "تكلفة الذكاء الاصطناعي النهارده",
     cost14: "في 14 يوم",
     storage: "قاعدة البيانات",
     of: "من",
@@ -114,7 +115,7 @@ const L = {
     status: "الحالة",
     when: "الوقت",
     none: "لسه مفيش.",
-    note: "التكلفة تقديرية من التوكنز والصور والبحث والفيديو المسجلين، بأسعار Meta الرسمية.",
+    note: "التكلفة تقديرية من التوكنز والصور والبحث والفيديو المسجلين، بالأسعار الرسمية. جدول المصروف فوق أدق لأنه بيتحسب لكل طلب.",
     allTime: "الإجمالي",
     notify: "مفعّلين الإشعارات",
     paid: "مدفوع",
@@ -126,14 +127,18 @@ const KIND_LABEL: Record<UILang, Record<string, string>> = {
     message: "Messages",
     image: "Images",
     code: "Code runs",
-    smart: "Advanced answers",
+    smart: "Expert answers",
+    deep: "Deep answers",
+    search: "Web searches",
     video: "Videos",
   },
   ar: {
     message: "رسائل",
     image: "صور",
     code: "تشغيل كود",
-    smart: "إجابات متقدمة",
+    smart: "ردود الخبير",
+    deep: "ردود عميقة",
+    search: "بحث في الويب",
     video: "فيديو",
   },
 };
@@ -331,6 +336,8 @@ export function AdminView() {
                 </ul>
               </section>
             </div>
+
+            <AdminAi lang={lang} />
 
             <section className="mt-3 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950">
               <h2 className="text-sm font-bold">{s.daily}</h2>

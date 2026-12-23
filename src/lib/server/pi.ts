@@ -169,6 +169,8 @@ export function sameSecret(given: string | null | undefined, expected: string | 
 
 /* ------------------------------ Database (zamil_pi_call) ------------------------------ */
 
+export const dbConfigured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && process.env.ZAMIL_MEDIA_SECRET);
+
 export async function piDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -201,23 +203,25 @@ export interface PiUser {
 
 export type Tier = "free" | "weekly" | "plus" | "pro";
 export type Item = "weekly" | "plus" | "pro" | "images";
-export type LimitKind = "message" | "image" | "code" | "smart" | "app";
+/** smart = expert answers, deep = the strongest model (Pro only). */
+export type LimitKind = "message" | "image" | "code" | "smart" | "app" | "search" | "deep";
 
 const num = (v: string | undefined, d: number) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : d;
 };
 
-/** Daily limits per tier (override with ZAMIL_LIMIT_<TIER>_<KIND>, e.g. ZAMIL_LIMIT_PRO_MESSAGE=150). */
+/** Daily limits per tier, set so a pass used to the limit every day still costs less than its price
+ * (checked in tests/budget.test.ts, enforced by lib/ai/budget.ts). Override with ZAMIL_LIMIT_<TIER>_<KIND>, e.g. ZAMIL_LIMIT_PRO_MESSAGE=60. */
 export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const e = process.env;
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
     // Free = a one-time trial of a few short messages (lifetime, not daily): no images, web search, code or apps.
-    free: { message: t("FREE", "MESSAGE", 5), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0) },
-    weekly: { message: t("WEEKLY", "MESSAGE", 40), image: t("WEEKLY", "IMAGE", 4), code: t("WEEKLY", "CODE", 10), smart: t("WEEKLY", "SMART", 2), app: t("WEEKLY", "APP", 15) },
-    plus: { message: t("PLUS", "MESSAGE", 50), image: t("PLUS", "IMAGE", 5), code: t("PLUS", "CODE", 10), smart: t("PLUS", "SMART", 3), app: t("PLUS", "APP", 30) },
-    pro: { message: t("PRO", "MESSAGE", 120), image: t("PRO", "IMAGE", 10), code: t("PRO", "CODE", 30), smart: t("PRO", "SMART", 5), app: t("PRO", "APP", 60) },
+    free: { message: t("FREE", "MESSAGE", 5), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0), search: t("FREE", "SEARCH", 0), deep: t("FREE", "DEEP", 0) },
+    weekly: { message: t("WEEKLY", "MESSAGE", 25), image: t("WEEKLY", "IMAGE", 2), code: t("WEEKLY", "CODE", 5), smart: t("WEEKLY", "SMART", 1), app: t("WEEKLY", "APP", 8), search: t("WEEKLY", "SEARCH", 3), deep: t("WEEKLY", "DEEP", 0) },
+    plus: { message: t("PLUS", "MESSAGE", 30), image: t("PLUS", "IMAGE", 2), code: t("PLUS", "CODE", 5), smart: t("PLUS", "SMART", 1), app: t("PLUS", "APP", 12), search: t("PLUS", "SEARCH", 4), deep: t("PLUS", "DEEP", 0) },
+    pro: { message: t("PRO", "MESSAGE", 50), image: t("PRO", "IMAGE", 4), code: t("PRO", "CODE", 15), smart: t("PRO", "SMART", 2), app: t("PRO", "APP", 25), search: t("PRO", "SEARCH", 6), deep: t("PRO", "DEEP", 1) },
   };
 }
 
@@ -231,9 +235,9 @@ export interface CatalogItem {
 export function catalog(): CatalogItem[] {
   const e = process.env;
   return [
-    { id: "weekly", usd: num(e.ZAMIL_PRICE_WEEKLY_USD, 0.99), days: 7 },
-    { id: "plus", usd: num(e.ZAMIL_PRICE_PLUS_USD, 2.99), days: 30 },
-    { id: "pro", usd: num(e.ZAMIL_PRICE_PRO_USD, 7.99), days: 30 },
+    { id: "weekly", usd: num(e.ZAMIL_PRICE_WEEKLY_USD, 1.49), days: 7 },
+    { id: "plus", usd: num(e.ZAMIL_PRICE_PLUS_USD, 4.49), days: 30 },
+    { id: "pro", usd: num(e.ZAMIL_PRICE_PRO_USD, 9.99), days: 30 },
     { id: "images", usd: num(e.ZAMIL_PRICE_IMAGES_USD, 0.99), days: 30 },
   ];
 }
@@ -380,6 +384,8 @@ export interface PiQuota {
   limit: number;
   tier: Tier;
   error?: string;
+  /** Paid from an image pack, not from the pass. */
+  fromPack?: boolean;
 }
 
 /** Count `amount` of `kind` for a Pi user against their tier's daily limit (atomic, in Supabase). */
@@ -390,9 +396,9 @@ export async function piQuota(
   signal?: AbortSignal,
   limits: Record<Tier, Record<LimitKind, number>> = tierLimits(),
 ): Promise<PiQuota> {
-  const r = await piDb<Partial<PiQuota>>("quota_use", { uid, kind, amount, limits }, signal);
+  const r = await piDb<Partial<PiQuota> & { from_pack?: boolean }>("quota_use", { uid, kind, amount, limits }, signal);
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
-  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error };
+  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, fromPack: r.from_pack === true };
 }
 
 /** Files stored so Pi Browser can download them (per user, per day). */
@@ -456,6 +462,6 @@ export function piQuotaToolError(kind: LimitKind | "video", tier: Tier, limit?: 
       : "Video generation is only in Zamil Pro (one 8-second video per 30-day pass). Tell the user they can get Pro from Settings → Plans.";
   }
   const what =
-    kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : kind === "app" ? "connected-app actions" : "messages";
+    kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : kind === "app" ? "connected-app actions" : kind === "search" ? "web searches" : kind === "deep" ? "deep answers" : "messages";
   return `Daily limit for ${what} reached on the ${tier} plan (${limit ?? 0}/day). It resets tomorrow. Tell the user plainly; a bigger pass is in Settings → Plans.`;
 }

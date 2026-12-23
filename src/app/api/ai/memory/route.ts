@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { EMPTY_OPS, extractMemoryOps, worthChecking } from "@/lib/agent/memoryExtract";
 import { parseMemories } from "@/lib/agent/request";
 import { baseUrlFromEnv } from "@/lib/meta/client";
-import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
+import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
+import { SpendMeter } from "@/lib/ai/spend";
 import { authSession } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 
@@ -26,12 +27,16 @@ export async function POST(req: NextRequest) {
     body.project && typeof body.project === "object" && typeof (body.project as { name?: unknown }).name === "string"
       ? { name: String((body.project as { name: string }).name).slice(0, 80) }
       : null;
+  const meter = new SpendMeter();
+  after(() => meter.flush(session.uid));
   try {
+    const claude = usesClaude(await aiConfig(), session);
     const ops = await extractMemoryOps(
       { apiKey, baseURL: baseUrlFromEnv() },
-      DEFAULT_CHAT_MODEL,
+      driverModel(claude),
       { user, assistant, memories: parseMemories(body.memories), project },
       req.signal,
+      meter.add,
     );
     return NextResponse.json(ops);
   } catch {

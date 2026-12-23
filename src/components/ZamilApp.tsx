@@ -954,6 +954,10 @@ export default function ZamilApp() {
           setUsageTick((v) => v + 1);
           return;
         }
+        if (data.error === "budget_reached") {
+          updateAgentMessage(chatId, agentId, { text: t(lang, "budgetReached"), error: true, quota: data.tier === "pro" ? "pro" : "user" });
+          return;
+        }
         if (data.error === "quota_exceeded") {
           const key = data.tier === "pro" ? "quotaPro" : "quotaUser";
           updateAgentMessage(chatId, agentId, {

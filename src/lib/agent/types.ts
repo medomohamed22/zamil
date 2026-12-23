@@ -96,6 +96,10 @@ export interface ToolResult {
   memory?: MemoryChange;
   /** Images (data URLs) the model asked to look at; shown to it on the next step. */
   viewImages?: string[];
+  /** The tool already wrote the answer to the user (ctx.answer): the turn is complete. */
+  answered?: boolean;
+  /** Stronger model that did the work (shown under the reply). */
+  engine?: string;
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -126,7 +130,7 @@ export interface AgentReply {
   /** Tool groups loaded in this turn; the client sends them back so the tool list stays the same next turn. */
   toolGroups?: string[];
   /** Token usage of the turn (shown as a small cost line). */
-  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string };
+  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string };
   /** Summary of older turns the client should keep and send next time. */
   summary?: { text: string; upToId: string };
 }
@@ -204,7 +208,13 @@ export interface ToolContext {
   /** Record that an image was used as an ingredient of a new one (or only viewed). */
   noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
   /** Shared-key daily limits; throws a model-readable error when the limit is reached. */
-  consumeQuota?: (kind: "image" | "video" | "code", amount?: number) => Promise<void>;
+  consumeQuota?: (kind: "image" | "video" | "code" | "search", amount?: number) => Promise<void>;
+  /** Record what a tool's own model call or paid service cost (micro-dollars). */
+  spend?: (kind: string, micros: number, calls?: number) => void;
+  /** Which web search to try first. */
+  search?: { provider: "meta" | "claude" };
+  /** Write straight into the reply (used by the expert, so its answer isn't rewritten). */
+  answer?: (delta: string) => void;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
   /** Set once a connected app returned the user's private data in this turn. */

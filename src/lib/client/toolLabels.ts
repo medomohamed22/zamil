@@ -6,6 +6,7 @@ import { appActionLabel } from "./appActions";
 /** Icon + label per tool. Unknown tools fall back to a generic label. */
 export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
   web_search: { icon: "globe", en: "Searched the web", ar: "بحث في الويب" },
+  ask_expert: { icon: "brain", en: "Asked the expert", ar: "استشارة الخبير" },
   web_fetch: { icon: "link", en: "Read a web page", ar: "قراءة صفحة ويب" },
   read_file: { icon: "file", en: "Read a file", ar: "قراءة ملف" },
   create_pdf: { icon: "file", en: "Created a PDF", ar: "إنشاء ملف PDF" },

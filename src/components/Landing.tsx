@@ -51,7 +51,7 @@ const COPY = {
     plansSub: "Try Zamil free, then pick a pass. Passes are paid in Pi at the live market rate, locked for 10 minutes when you buy.",
     plan: { free: "Free trial", weekly: "Weekly", plus: "Plus", pro: "Pro", forever: "one time", d7: "7 days", d30: "30 days" },
     trial: ["short trial messages", "Short messages and answers", "No images, web search or apps"],
-    perDay: { msg: "messages a day", img: "images a day", smart: "advanced answers a day", app: "app actions a day (Gmail, Calendar…)" },
+    perDay: { msg: "messages a day", img: "images a day", search: "web searches a day", deep: "deep answers a day (strongest model)", smart: "expert answers a day", app: "app actions a day (Gmail, Calendar…)" },
     video: "Video generation — coming soon",
     faqTitle: "Questions",
     faq: [
@@ -116,7 +116,7 @@ const COPY = {
     plansSub: "جرّب زميل مجانًا، وبعدها اختار باقة. الباقات تُدفع بـ Pi بسعر السوق الحالي، ويُثبَّت السعر 10 دقائق عند الشراء.",
     plan: { free: "تجربة مجانية", weekly: "أسبوعي", plus: "بلس", pro: "برو", forever: "مرة واحدة", d7: "7 أيام", d30: "30 يومًا" },
     trial: ["رسائل تجربة قصيرة", "رسائل وردود قصيرة", "بدون صور أو بحث أو تطبيقات"],
-    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", smart: "ردود متقدمة يوميًا", app: "عملية على تطبيقاتك يوميًا (Gmail، التقويم…)" },
+    perDay: { msg: "رسالة يوميًا", img: "صور يوميًا", search: "بحث في الويب يوميًا", deep: "ردود عميقة يوميًا (أقوى نموذج)", smart: "ردود الخبير يوميًا", app: "عملية على تطبيقاتك يوميًا (Gmail، التقويم…)" },
     video: "إنشاء الفيديو — قريبًا",
     faqTitle: "أسئلة شائعة",
     faq: [
@@ -310,6 +310,8 @@ export function Landing({ lang }: { lang: Lang }) {
                         <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.image} {c.perDay.img}</li>
                       </>
                     )}
+                    {p.lim.search > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.search} {c.perDay.search}</li>}
+                    {p.lim.deep > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.deep} {c.perDay.deep}</li>}
                     {p.lim.smart > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.smart} {c.perDay.smart}</li>}
                     {p.lim.app > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.app} {c.perDay.app}</li>}
                     {p.video && <li className="flex items-center gap-2 opacity-70"><Icon name="video" className="h-4 w-4 shrink-0" />{c.video}</li>}

@@ -1,0 +1,58 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { isAdminUsername } from "@/lib/admin";
+import { aiConfig, claudeReady, saveAiConfig } from "@/lib/ai/config";
+import { aiChat, usageMicros } from "@/lib/ai/chat";
+import { EVAL_ESTIMATE_USD, evalPlan, runEval } from "@/lib/ai/eval";
+import { DEEP_MODEL, DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
+import { SpendMeter } from "@/lib/ai/spend";
+import { authSession, piDb } from "@/lib/server/pi";
+
+export const maxDuration = 120;
+
+/**
+ * POST /api/admin/ai — owner only.
+ *   { action: "get" }                  settings, spending ledger, measurement plan
+ *   { action: "set", config }          change who uses Claude, the daily cap…
+ *   { action: "test" }                 one tiny call per model, to check the key
+ *   { action: "eval", task, model }    one measurement
+ */
+export async function POST(req: NextRequest) {
+  const session = await authSession(req.headers);
+  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (!isAdminUsername(session.username)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const meter = new SpendMeter();
+  try {
+    if (body.action === "set") {
+      const patch = body.config && typeof body.config === "object" ? (body.config as Record<string, unknown>) : {};
+      return NextResponse.json({ config: await saveAiConfig(patch) });
+    }
+    if (body.action === "test") {
+      const results = await Promise.all(
+        [DRIVER_MODEL, EXPERT_MODEL, DEEP_MODEL].map(async (model) => {
+          const started = Date.now();
+          try {
+            const r = await aiChat({ apiKey: "" }, { model, reasoningEffort: "low", maxTokens: 50, signal: req.signal, messages: [{ role: "user", content: "Reply with the single word: ready" }] });
+            meter.add(`test:${model}`, usageMicros(r.model ?? model, r.usage));
+            return { model, ok: Boolean(r.content.trim()), ms: Date.now() - started };
+          } catch (e) {
+            return { model, ok: false, ms: Date.now() - started, error: e instanceof Error ? e.message.slice(0, 300) : "failed" };
+          }
+        }),
+      );
+      return NextResponse.json({ results });
+    }
+    if (body.action === "eval") {
+      const r = await runEval(String(body.task), String(body.model), req.signal);
+      meter.add(`eval:${r.model}`, r.micros);
+      return NextResponse.json({ result: r });
+    }
+    const [config, spend] = await Promise.all([aiConfig(true), piDb("spend_report", { days: 14 }, req.signal)]);
+    return NextResponse.json({ config, claudeReady: claudeReady(), spend, plan: evalPlan(), estimateUsd: EVAL_ESTIMATE_USD }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "failed" }, { status: 502 });
+  } finally {
+    // Not charged to anyone's pass.
+    await meter.flush(null);
+  }
+}

@@ -1,7 +1,8 @@
 /**
- * Owner dashboard: who may open it, and the Meta cost estimate from the
+ * Owner dashboard: who may open it, and the cost estimate from the
  * metrics Zamil records per reply (tokens, images, searches, videos).
  */
+import { costMicros, IMAGE_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 
 /** Pi usernames allowed into /admin (server env ZAMIL_ADMIN_USERNAMES can replace the list). */
 export const DEFAULT_ADMINS = ["medomohamed22"];
@@ -15,15 +16,8 @@ export function isAdminUsername(username: string | undefined | null, env?: strin
   return Boolean(username) && adminUsernames(env).includes(String(username).toLowerCase());
 }
 
-/** Meta Model API prices in USD (per 1M tokens; per item for media and search). */
-export const META_PRICES = {
-  ember: { input: 0.07, cached: 0.002, output: 0.35 },
-  spark: { input: 1.25, cached: 0.15, output: 4.25 },
-  image: 0.01,
-  videoPerSecond: 0.08,
-  videoSeconds: 8,
-  search: 2.5 / 1000,
-};
+/** Per-item prices in USD (tokens are priced in lib/ai/pricing). */
+export const MEDIA_PRICES = { image: IMAGE_MICROS / 1e6, videoPerSecond: 0.08, videoSeconds: 8, search: META_SEARCH_MICROS / 1e6 };
 
 export interface DayModels {
   [model: string]: { runs: number; prompt: number; cached: number; completion: number };
@@ -40,17 +34,15 @@ export interface DayStats {
   videos: number;
 }
 
-/** Estimated Meta cost of one day, in USD (prompt tokens include the cached ones). */
+/** Estimated cost of one day, in USD (prompt tokens include the cached ones). */
 export function dayCost(d: Pick<DayStats, "models" | "images" | "searches" | "videos">): { tokens: number; media: number; total: number } {
   let tokens = 0;
   for (const [model, m] of Object.entries(d.models ?? {})) {
-    const p = /spark/i.test(model) ? META_PRICES.spark : META_PRICES.ember;
-    const cached = Math.min(m.cached ?? 0, m.prompt ?? 0);
-    tokens += (((m.prompt ?? 0) - cached) * p.input + cached * p.cached + (m.completion ?? 0) * p.output) / 1_000_000;
+    tokens += costMicros(model, { prompt: m.prompt ?? 0, cached: Math.min(m.cached ?? 0, m.prompt ?? 0), completion: m.completion ?? 0 }) / 1_000_000;
   }
   const media =
-    (d.images ?? 0) * META_PRICES.image +
-    (d.videos ?? 0) * META_PRICES.videoPerSecond * META_PRICES.videoSeconds +
-    (d.searches ?? 0) * META_PRICES.search;
+    (d.images ?? 0) * MEDIA_PRICES.image +
+    (d.videos ?? 0) * MEDIA_PRICES.videoPerSecond * MEDIA_PRICES.videoSeconds +
+    (d.searches ?? 0) * MEDIA_PRICES.search;
   return { tokens, media, total: tokens + media };
 }

@@ -183,10 +183,24 @@ export interface WireToolCall {
 }
 
 export type WireMessage =
-  | { role: "system"; content: string }
+  /** `volatile` (memories, date) changes more often than `content`, so it is cached separately. */
+  | { role: "system"; content: string; volatile?: string }
   | { role: "user"; content: MessageContent }
-  | { role: "assistant"; content: string | null; tool_calls?: WireToolCall[] }
-  | { role: "tool"; tool_call_id: string; content: string };
+  /** `raw`: the provider's own content blocks, sent back unchanged to that provider only. */
+  | { role: "assistant"; content: string | null; tool_calls?: WireToolCall[]; raw?: unknown[] }
+  | { role: "tool"; tool_call_id: string; content: string }
+  /** Tools switched on at this point of the turn (Claude keeps its tool list fixed). */
+  | { role: "tools_loaded"; names: string[] };
+
+/** The messages as Meta's API expects them (provider-specific parts removed). */
+export function toMetaMessages(messages: WireMessage[]): Record<string, unknown>[] {
+  return messages.flatMap((m): Record<string, unknown>[] => {
+    if (m.role === "tools_loaded") return [];
+    if (m.role === "system") return [{ role: m.role, content: m.content + (m.volatile ?? "") }];
+    if (m.role === "assistant") return [{ role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) }];
+    return [m];
+  });
+}
 
 export interface WireTool {
   type: "function";
@@ -198,21 +212,30 @@ export interface Usage {
   completion_tokens?: number;
   total_tokens?: number;
   completion_tokens_details?: { reasoning_tokens?: number };
-  prompt_tokens_details?: { cached_tokens?: number };
+  prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
 }
 
 export interface ChatStreamResult {
   content: string;
   toolCalls: WireToolCall[];
+  /** stop | tool_calls | length (cut off) | refusal */
   finishReason: string | null;
   usage?: Usage;
+  /** Provider content blocks to send back with the tool results. */
+  raw?: unknown[];
+  /** The model that really answered (a safety fallback can change it). */
+  model?: string;
 }
 
 export interface ChatStreamRequest {
   model: string;
   messages: WireMessage[];
   tools?: WireTool[];
-  toolChoice?: "auto" | "none";
+  toolChoice?: "auto" | "none" | { name: string };
+  /** Claude: tools declared but hidden until a tools_loaded message shows them. */
+  deferredTools?: WireTool[];
+  /** Claude: index of the message that ends the chat history (a cache point). Also turns caching on. */
+  cacheHistoryAt?: number;
   reasoningEffort?: string;
   temperature?: number;
   maxTokens?: number;
@@ -242,8 +265,8 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
     {
       body: {
         model: req.model,
-        messages: req.messages,
-        ...(hasTools ? { tools: req.tools, tool_choice: req.toolChoice ?? "auto" } : {}),
+        messages: toMetaMessages(req.messages),
+        ...(hasTools ? { tools: req.tools, tool_choice: typeof req.toolChoice === "string" ? req.toolChoice : "auto" } : {}),
         ...(req.reasoningEffort ? { reasoning_effort: req.reasoningEffort } : {}),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
         ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),

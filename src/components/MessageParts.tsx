@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ChatFile, ChatMessage } from "@/lib/agents";
+import { engineLabel } from "@/lib/ai/models";
 import { t, type UILang } from "@/lib/i18n";
 import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
@@ -328,6 +329,11 @@ export function MessageActions({
           <Icon name={voice === "speaking" ? "stop" : "volume"} className="h-4 w-4" />
         )}
       </button>
+      {engineLabel(message.usage?.expert ?? message.usage?.model) && (
+        <span dir="ltr" className="ms-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+          {engineLabel(message.usage?.expert ?? message.usage?.model)}
+        </span>
+      )}
     </div>
   );
 }

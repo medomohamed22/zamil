@@ -7,7 +7,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title={{ ar: "شروط الاستخدام", en: "Terms of Service" }}
-      updated="December 19, 2026"
+      updated="December 23, 2026"
       en={[
         { title: "Acceptance", body: ["By using Zamil you agree to these terms, the Privacy Policy and the Pi Network terms that apply to your Pi account."] },
         {
@@ -24,6 +24,7 @@ export default function TermsPage() {
           body: [
             "Every new account gets a one-time free trial of a few short messages (no images, web search or connected apps). Weekly, Plus and Pro passes and the image pack raise them for a fixed time (7 or 30 days) and are paid once in Pi through the Pi Wallet — they don't renew automatically. Connected apps are included only in paid passes, with a daily number of app actions.",
             "The price in Pi is calculated from the live market rate when you start a purchase and is locked for 10 minutes. The amount shown in your Pi Wallet is the amount you pay.",
+            "Each pass has daily limits, shown before you buy. Very long chats and very large files cost far more to answer, so each pass also has a fair-use ceiling: near it Zamil answers with a lighter model, and at it replies pause until earlier days drop out of the 7- or 30-day window. We may change prices and limits for new purchases.",
             "A pass starts when the payment is confirmed on the Pi blockchain. Buying the same pass again extends it; a higher pass starts immediately.",
             "Blockchain payments can't be reversed. If something went wrong with a payment, contact us through the Pi app and we'll help.",
           ],
@@ -60,6 +61,7 @@ export default function TermsPage() {
           body: [
             "كل حساب جديد له تجربة مجانية لمرة واحدة من رسائل قصيرة قليلة (بدون صور أو بحث في الويب أو تطبيقات متصلة). الباقات الأسبوعية وبلس وبرو وباقة الصور ترفع الحدود لمدة محددة (7 أو 30 يومًا) وتُدفع مرة واحدة بعملة Pi عبر محفظة Pi، ولا تتجدد تلقائيًا. التطبيقات المتصلة متاحة في الباقات المدفوعة فقط، بعدد يومي من العمليات.",
             "يُحسب السعر بالـ Pi من سعر السوق الحالي عند بدء الشراء، ويُثبَّت لمدة 10 دقائق. المبلغ الظاهر في محفظة Pi هو ما تدفعه.",
+            "لكل باقة حدود يومية تظهر قبل الشراء. المحادثات الطويلة جدًا والملفات الكبيرة جدًا تكلفتها أعلى بكثير، لذلك لكل باقة أيضًا حد استخدام عادل: عند الاقتراب منه يرد زميل بنموذج أخف، وعند الوصول إليه تتوقف الردود حتى تخرج الأيام الأقدم من مدة الـ 7 أو 30 يومًا. قد نغيّر الأسعار والحدود لعمليات الشراء الجديدة.",
             "تبدأ الباقة عند تأكيد الدفعة على بلوكتشين Pi. شراء نفس الباقة مرة أخرى يمددها، والباقة الأعلى تبدأ فورًا.",
             "مدفوعات البلوكتشين لا يمكن عكسها. إذا حدثت مشكلة في الدفع تواصل معنا عبر تطبيق Pi وسنساعدك.",
           ],

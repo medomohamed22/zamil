@@ -18,7 +18,7 @@ const WRITER = `You are a careful research writer. Write a report from the findi
 - Start with the answer in 2-4 sentences. Then sections with headings, tables where they compare things, and a short "what is uncertain" part.
 - Use only the findings. Cite with [n] right after each fact, using the source numbers given. Never invent a source, number or date.
 - Where findings disagree, say so and say which is more reliable and why. Prefer recent and primary sources.
-- 350-650 words. No preamble, no comments about how the findings were given to you.`;
+- 350-600 words in total, tables included; always finish the last section. No preamble, no comments about how the findings were given to you.`;
 
 export function researchTool(pay: () => Promise<void>): Tool {
   const search = async (topic: string, queries: string[], ctx: ToolContext): Promise<Brief | null> => {
@@ -103,7 +103,8 @@ export function researchTool(pay: () => Promise<void>): Tool {
         {
           model: EXPERT_MODEL,
           reasoningEffort: "low",
-          maxTokens: 1_900,
+          // Room to finish: the word limit above is what keeps it short.
+          maxTokens: 2_800,
           signal: ctx.signal,
           onDelta: ctx.answer,
           messages: [

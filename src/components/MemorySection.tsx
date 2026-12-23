@@ -68,7 +68,7 @@ export function MemorySection({
   const about = memories.filter((m) => !m.projectId);
   const grouped: Record<string, MemoryItem[]> = {};
   for (const m of about) (grouped[m.kind ?? "other"] ??= []).push(m);
-  const loc = lang === "ar" ? "ar-EG" : "en-GB";
+  const loc = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const month = (ms: number) => new Date(ms).toLocaleDateString(loc, { month: "short", year: "numeric" });
   const day = (ms: number) => new Date(ms).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" });
   const dates = (m: MemoryItem) =>

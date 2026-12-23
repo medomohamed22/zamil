@@ -1578,26 +1578,23 @@ export default function ZamilApp() {
           >
             <Icon name={collapsed ? "sidebar" : "menu"} className="h-5 w-5" />
           </button>
-          {view === "chat" && activeChat?.projectId && (
-            <button
-              type="button"
-              onClick={() => go("projects")}
-              className="flex h-8 max-w-[40%] shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 text-xs font-semibold dark:bg-neutral-900"
-            >
-              <Icon name="folder" className="h-3.5 w-3.5 shrink-0" />
-              <span dir="auto" className="truncate">{projects.find((p) => p.id === activeChat.projectId)?.name}</span>
-            </button>
-          )}
-          {view === "chat" && activeChat?.assistant && activeChat.messages.length > 0 && (
-            <button type="button" onClick={() => go("assistants")} className="flex h-8 max-w-[40%] shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-2.5 text-xs font-semibold dark:bg-neutral-900">
-              <Icon name="agents" className="h-3.5 w-3.5 shrink-0" />
-              <span dir="auto" className="truncate">{activeChat.assistant.name}</span>
-            </button>
-          )}
           {headerTitle ? (
-            <h1 dir="auto" className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold">
-              {headerTitle}
-            </h1>
+            <div className="min-w-0 flex-1 px-1 leading-tight">
+              <h1 dir="auto" className="truncate text-start text-[15px] font-semibold">
+                {headerTitle}
+              </h1>
+              {/* Who or what this chat belongs to, under its title so the title keeps its room. */}
+              {view === "chat" && (activeChat?.assistant || activeChat?.projectId) && (
+                <button
+                  type="button"
+                  onClick={() => go(activeChat.assistant ? "assistants" : "projects")}
+                  className="relative mt-0.5 flex max-w-full items-center gap-1 text-xs font-medium text-neutral-500 after:absolute after:-inset-x-2 after:-inset-y-2.5 dark:text-neutral-400"
+                >
+                  <Icon name={activeChat.assistant ? "agents" : "folder"} className="h-3 w-3 shrink-0" />
+                  <span dir="auto" className="truncate">{activeChat.assistant?.name ?? projects.find((p) => p.id === activeChat.projectId)?.name}</span>
+                </button>
+              )}
+            </div>
           ) : (
             <span className={`flex-1 px-1 font-display text-[24px] font-semibold leading-none tracking-tight ${collapsed ? "" : "lg:invisible"}`}>
               Zamil

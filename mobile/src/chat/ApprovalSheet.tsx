@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { PendingApproval } from "@/lib/agent/types";
 import { api } from "~/lib/api";
-import { textDir, useLang } from "~/lib/i18n";
+import { alignFor, textDir, useLang } from "~/lib/i18n";
 import { haptic } from "~/native/haptics";
 import { useChats } from "~/store/chats";
 import { Button } from "~/ui/Button";
@@ -86,7 +86,7 @@ export function ApprovalSheet() {
                   <Txt size={11} weight={700} muted style={{ textTransform: "uppercase", letterSpacing: 0.5 }}>
                     {lang === "ar" ? (AR_LABELS[d.label] ?? d.label) : d.label}
                   </Txt>
-                  <Txt size={14} style={{ writingDirection: textDir(d.value, lang), textAlign: textDir(d.value, lang) === "rtl" ? "right" : "left" }} selectable>
+                  <Txt size={14} style={{ writingDirection: textDir(d.value, lang), textAlign: alignFor(textDir(d.value, lang)) }} selectable>
                     {d.value}
                   </Txt>
                 </View>

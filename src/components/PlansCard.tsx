@@ -34,7 +34,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
   const [state, setState] = useState<{ item: Item; phase: "quote" | "paying" | "done" | "error" | "cancelled"; detail?: string } | null>(null);
   const isPi = inPiBrowser();
   const date = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+    iso ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 
   const load = useCallback(async (force = false) => {
     const [m, p] = await Promise.all([

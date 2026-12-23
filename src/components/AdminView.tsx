@@ -463,7 +463,7 @@ export function AdminView() {
                           <td className="px-2 py-1.5 tabular-nums text-neutral-500">
                             <span dir="ltr">
                               {new Date(p.ts).toLocaleString(
-                                lang === "ar" ? "ar-EG" : "en-GB",
+                                lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
                                 {
                                   day: "numeric",
                                   month: "short",

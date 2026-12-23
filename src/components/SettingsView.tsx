@@ -42,8 +42,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
-      <h2 className="text-2xl font-bold">{t(lang, "settings")}</h2>
-      <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{t(lang, "settingsSub")}</p>
+      <h2 className="sr-only">{t(lang, "settings")}</h2>
       {extra}
 
       <section

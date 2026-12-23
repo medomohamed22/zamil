@@ -6,6 +6,12 @@ import { kv } from "./kv";
 
 export { textDir, isArabicText, type UILang };
 
+/**
+ * textAlign for a text's own direction. On Android "left" and "right" mean the start and
+ * end of the *layout*, so in an Arabic layout they are swapped (text inputs are not).
+ */
+export const alignFor = (dir: "rtl" | "ltr", layoutRtl = I18nManager.isRTL): "left" | "right" => ((dir === "rtl") === layoutRtl ? "left" : "right");
+
 /** App-only strings (everything else comes from the website's dictionary). */
 const APP = {
   en: {

@@ -27,7 +27,7 @@ export function SharedChatView({ chat }: { chat: SharedChat | null }) {
         <main className="mx-auto max-w-3xl px-4 py-6">
           <h1 dir="auto" className="text-xl font-bold">{chat.title || (ar ? "محادثة مع زميل" : "A chat with Zamil")}</h1>
           <p className="mt-1 text-xs text-neutral-500">
-            {new Date(chat.createdAt).toLocaleDateString(ar ? "ar-EG" : "en-GB", { day: "numeric", month: "long", year: "numeric" })}
+            {new Date(chat.createdAt).toLocaleDateString(ar ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric" })}
           </p>
           <ul className="mt-6 space-y-6">
             {chat.messages.map((m, i) =>

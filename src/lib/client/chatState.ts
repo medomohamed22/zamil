@@ -31,8 +31,9 @@ export function uid(): string {
 }
 
 export function titleFrom(text: string): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const short = clean.length > 28 ? `${clean.slice(0, 27)}…` : clean;
+  // Stray quotes at the ends are dropped; a long title ends at a whole word (the screen trims the rest).
+  const clean = text.replace(/\s+/g, " ").replace(/^[\s"'«»“”]+|[\s"'«»“”]+$/g, "");
+  const short = clean.length > 60 ? `${clean.slice(0, 60).replace(/\s+\S*$/, "")}…` : clean;
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 

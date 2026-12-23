@@ -97,7 +97,7 @@ export function ProjectsView({
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-10 md:flex-row">
       <aside className="md:w-64 md:shrink-0">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">{t(lang, "projects")}</h1>
+          <h1 className="text-sm font-semibold text-neutral-500 max-md:sr-only dark:text-neutral-400">{t(lang, "projects")}</h1>
           <button
             type="button"
             onClick={create}

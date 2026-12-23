@@ -29,7 +29,7 @@ export default function Plans() {
     { key: "code", en: "Code runs", ar: "تشغيل الكود" },
     { key: "app", en: "App actions", ar: "إجراءات التطبيقات" },
   ];
-  const until = me?.user.plan_until ? new Date(me.user.plan_until).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { day: "numeric", month: "short", year: "numeric" }) : null;
+  const until = me?.user.plan_until ? new Date(me.user.plan_until).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short", year: "numeric" }) : null;
   const buy = () =>
     Alert.alert(t("plansTitle"), t("buyInPiBrowser"), [
       { text: t("cancel"), style: "cancel" },

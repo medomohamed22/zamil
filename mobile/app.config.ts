@@ -10,7 +10,7 @@ const config: ExpoConfig = {
   name: "Zamil",
   slug: "zamil",
   scheme: "zamil",
-  version: "1.3.0",
+  version: "1.3.1",
   orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "app.zamil.android",
-    versionCode: 6,
+    versionCode: 7,
     predictiveBackGestureEnabled: true,
     softwareKeyboardLayoutMode: "resize",
     adaptiveIcon: {

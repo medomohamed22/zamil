@@ -109,6 +109,7 @@ export function ChatPanel({
   const [showJump, setShowJump] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
+  const jumpTimer = useRef<number | undefined>(undefined);
   const [learning, setLearning] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   // The message box keeps its own state, so typing doesn't re-render the message list.
@@ -135,8 +136,12 @@ export function ChatPanel({
     if (!el) return;
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
     nearBottomRef.current = near;
+    // Shown while scrolling away from the end; gone 3 seconds after the last movement, so it never covers the text being read.
+    window.clearTimeout(jumpTimer.current);
     setShowJump(!near && messages.length > 0);
+    if (!near) jumpTimer.current = window.setTimeout(() => setShowJump(false), 3_000);
   }
+  useEffect(() => () => window.clearTimeout(jumpTimer.current), []);
 
   function scrollToBottom() {
     const el = scrollRef.current;
@@ -189,6 +194,7 @@ export function ChatPanel({
 
   return (
     <section aria-label="Chat with Zamil" className="relative flex h-full min-h-0 flex-col bg-white dark:bg-black">
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 && welcome !== undefined && !assistant ? (
           welcome
@@ -302,7 +308,7 @@ export function ChatPanel({
               }
               return (
                 <li key={msg.id} className="animate-zamil-rise flex items-start gap-3">
-                  <ZAvatar />
+                  <span className="max-sm:hidden"><ZAvatar /></span>
                   {/* Replies are full-width text (no bubble): easier to read long answers and tables. */}
                   <div className="min-w-0 flex-1 pt-0.5">
                     {msg.added?.map((a, i) => (
@@ -487,7 +493,7 @@ export function ChatPanel({
               );
             })}
             {lastAgent && !lastAgent.streaming && !sending && lastAgent.suggestions && lastAgent.suggestions.length > 0 && (
-              <li className="flex flex-wrap gap-2 ps-11" aria-label={t(lang, "suggestions")}>
+              <li className="flex flex-wrap gap-2 sm:ps-11" aria-label={t(lang, "suggestions")}>
                 {lastAgent.suggestions.map((sug) => (
                   <button
                     key={sug}
@@ -504,6 +510,20 @@ export function ChatPanel({
           </ul>
         )}
       </div>
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          aria-label={t(lang, "jumpToLatest")}
+          title={t(lang, "jumpToLatest")}
+          tabIndex={showJump ? 0 : -1}
+          aria-hidden={!showJump}
+          className={`absolute bottom-4 left-1/2 z-10 flex h-10 w-10 -translate-x-1/2 items-center justify-center rounded-full border border-black/10 bg-white text-black shadow-lg transition duration-300 hover:bg-neutral-100 dark:border-white/20 dark:bg-neutral-900 dark:text-white dark:hover:bg-neutral-800 ${
+            showJump ? "opacity-100" : "pointer-events-none translate-y-2 opacity-0"
+          }`}
+        >
+          <Icon name="arrow-down" className="h-5 w-5" />
+        </button>
+      </div>
 
       {voiceOpen && (
         <VoiceMode
@@ -513,16 +533,6 @@ export function ChatPanel({
           onSend={(text) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined })}
           onClose={() => setVoiceOpen(false)}
         />
-      )}
-      {showJump && messages.length > 0 && (
-        <button
-          type="button"
-          onClick={scrollToBottom}
-          className="absolute bottom-[86px] left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-black px-3.5 text-xs font-semibold text-white shadow-lg transition hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
-        >
-          <Icon name="arrow-down" className="h-4 w-4" />
-          {t(lang, "jumpToLatest")}
-        </button>
       )}
 
       <Composer

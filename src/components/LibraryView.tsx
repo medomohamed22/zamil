@@ -69,7 +69,7 @@ export function LibraryView({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-10">
-      <h1 className="text-xl font-bold">{t(lang, "library")}</h1>
+      <h1 className="sr-only">{t(lang, "library")}</h1>
       <div role="tablist" className="mt-4 flex gap-1 border-b border-black/10 dark:border-white/10">
         {(VIDEO_ENABLED || videos.length > 0 ? (["images", "videos", "files"] as const) : (["images", "files"] as const)).map((k) => (
           <button

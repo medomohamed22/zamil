@@ -6,7 +6,7 @@ import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDel
 import type { ChatMessage } from "@/lib/agents";
 import { engineLabel } from "@/lib/ai/models";
 import { displayed } from "@/lib/client/chatState";
-import { textDir, useLang, useT } from "~/lib/i18n";
+import { alignFor, textDir, useLang, useT } from "~/lib/i18n";
 import { track } from "~/lib/track";
 import { haptic } from "~/native/haptics";
 import { regenerate } from "~/store/send";
@@ -89,7 +89,7 @@ function UserBubble({ message, onEdit }: { message: ChatMessage; onEdit: (m: Cha
           }}
           style={{ maxWidth: "85%", backgroundColor: c.invBg, borderRadius: radius.xl, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 11 }}
         >
-          <Txt size={15} color={c.invText} style={{ writingDirection: textDir(text, lang), textAlign: textDir(text, lang) === "rtl" ? "right" : "left" }} selectable>
+          <Txt size={15} color={c.invText} style={{ writingDirection: textDir(text, lang), textAlign: alignFor(textDir(text, lang), false) }} selectable>
             {text}
           </Txt>
         </Press>

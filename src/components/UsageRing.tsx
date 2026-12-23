@@ -73,7 +73,7 @@ export function UsageRing({
   const danger = pct >= 90;
   const tierName = t(lang, me.user.tier === "free" ? "planFree" : me.user.tier === "weekly" ? "planWeekly" : me.user.tier === "plus" ? "planPlus" : "planPro");
   const until = me.user.plan_until
-    ? new Date(me.user.plan_until).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short" })
+    ? new Date(me.user.plan_until).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short" })
     : "";
   // Free trial: one lifetime count of messages; paid plans: today's usage.
   const trial = me.user.tier === "free";

@@ -135,7 +135,7 @@ describe("simple requests stay simple", () => {
   it("confirms a reminder without another model call", () => {
     const next = new Date("2026-12-23T12:18:00Z");
     const o = { kind: "reminder" as const, title: "اشرب الماء", next, days: null, tz: "Africa/Cairo", now: new Date(T) };
-    expect(confirmation({ ...o, lang: "ar" })).toMatch(/^تم ✅ سأذكّرك «اشرب الماء» اليوم الساعة ٢:١٨/);
+    expect(confirmation({ ...o, lang: "ar" })).toMatch(/^تم ✅ سأذكّرك «اشرب الماء» اليوم الساعة 2:18/);
     expect(confirmation({ ...o, lang: "en", days: [0, 1, 2, 3, 4, 5, 6], next: new Date("2026-12-24T06:00:00Z") })).toContain("every day at 8:00");
   });
   it("sends a group's instructions only when the group is loaded", async () => {

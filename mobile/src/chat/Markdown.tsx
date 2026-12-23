@@ -43,7 +43,8 @@ function textStyle(ctx: Ctx, weight: 400 | 500 | 600 | 700 = 400, size = ctx.siz
     lineHeight: Math.round(size * (ctx.arabic ? 1.95 : 1.6)),
     color: ctx.c.text,
     writingDirection: ctx.dir,
-    textAlign: (ctx.dir === "rtl" ? "right" : "left") as "right" | "left",
+    // The whole reply is laid out in its own direction, where "left" is the start (see alignFor).
+    textAlign: "left" as const,
   };
 }
 

@@ -69,7 +69,7 @@ export async function createTask(env: Pick<AutomationEnv, "uid" | "tier">, title
 
 /** What the user reads after a reminder or schedule is saved (no extra model call). */
 export function confirmation(o: { kind: "reminder" | "task"; title: string; next: Date; days: number[] | null; tz: string; lang: "ar" | "en"; now?: Date }): string {
-  const loc = o.lang === "ar" ? "ar-EG" : "en-GB";
+  const loc = o.lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const key = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: o.tz });
   const now = o.now ?? new Date();
   const time = o.next.toLocaleTimeString(loc, { timeZone: o.tz, hour: "numeric", minute: "2-digit" });

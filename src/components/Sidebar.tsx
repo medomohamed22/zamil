@@ -99,17 +99,6 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 space-y-2 px-3 pb-2 pt-3">
-        <button
-          type="button"
-          onClick={() => {
-            props.onNewChat();
-            props.onAfterNavigate();
-          }}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold transition hover:bg-black/5 dark:hover:bg-white/10"
-        >
-          <Icon name="compose" className="h-5 w-5 shrink-0" />
-          {t(lang, "newChat")}
-        </button>
         <label className="relative block">
           <span className="sr-only">{t(lang, "searchChats")}</span>
           <Icon name="search" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
@@ -118,10 +107,21 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t(lang, "searchChats")}
-            dir="auto"
-            className="min-h-10 w-full rounded-xl border border-black/10 bg-neutral-50 ps-9 pe-3 text-sm outline-none transition focus:border-black/30 focus:bg-white dark:border-white/10 dark:bg-neutral-900 dark:focus:bg-black"
+            dir={query ? "auto" : lang === "ar" ? "rtl" : "ltr"}
+            className="min-h-10 w-full rounded-xl border border-black/10 bg-neutral-50 px-9 text-sm outline-none transition focus:border-black/30 focus:bg-white dark:border-white/10 dark:bg-neutral-900 dark:focus:bg-black"
           />
         </label>
+        <button
+          type="button"
+          onClick={() => {
+            props.onNewChat();
+            props.onAfterNavigate();
+          }}
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-semibold transition hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          <Icon name="compose" className="h-4 w-4 shrink-0" />
+          {t(lang, "newChat")}
+        </button>
         {(props.sections?.library || props.sections?.projects || props.sections?.tasks) && (
           <nav className="space-y-0.5 pt-1">
             {props.sections?.tasks && (
@@ -292,8 +292,8 @@ export function Sidebar(props: SidebarProps) {
         <aside
           role="dialog"
           aria-label={t(lang, "menu")}
-          className={`absolute inset-y-0 start-0 flex w-[300px] max-w-[85vw] flex-col bg-white shadow-xl transition-transform duration-200 dark:bg-black ${
-            open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
+          className={`absolute inset-y-0 start-0 flex w-[300px] max-w-[85vw] flex-col bg-white transition-transform duration-200 dark:bg-black ${
+            open ? "translate-x-0 shadow-xl" : "-translate-x-full rtl:translate-x-full"
           }`}
         >
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-black/10 px-4 dark:border-white/10">

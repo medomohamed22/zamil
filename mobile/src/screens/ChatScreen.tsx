@@ -49,7 +49,12 @@ export function ChatScreen() {
   const composer = useRef<ComposerHandle>(null);
   const list = useRef<FlashListRef<ChatMessage>>(null);
   const messages = chat?.messages ?? [];
+  const projects = useChats((s) => s.projects);
+  /** Who or what this chat belongs to, under its title. */
+  const under = chat?.assistant?.name ?? projects.find((p) => p.id === chat?.projectId)?.name;
   const [showJump, setShowJump] = useState(false);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(jumpTimer.current), []);
 
   // Back button: close the drawer first, then leave an open chat for a new one.
   useEffect(() => {
@@ -113,22 +118,25 @@ export function ChatScreen() {
       {!wide && <IconButton name="menu" label={t("menu")} onPress={() => setDrawer(true)} />}
       <View style={{ flex: 1, alignItems: wide ? "flex-start" : "center", paddingHorizontal: 8 }}>
         {chat?.title && messages.length ? (
-          <Txt size={15.5} weight={600} numberOfLines={1}>
-            {chat.title}
-          </Txt>
+          <>
+            <Txt size={15.5} weight={600} numberOfLines={1} style={{ lineHeight: 24 }}>
+              {chat.title}
+            </Txt>
+            {under && (
+              <Press onPress={() => router.push(chat.assistant ? "/assistants" : "/projects")} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+                <Icon name={chat.assistant ? "agents" : "folder"} size={12} color={c.muted} />
+                <Txt size={12} muted weight={500} numberOfLines={1} style={{ lineHeight: 18, flexShrink: 1 }}>
+                  {under}
+                </Txt>
+              </Press>
+            )}
+          </>
         ) : (
           <Txt display size={23} numberOfLines={1}>
             Zamil
           </Txt>
         )}
       </View>
-      {chat?.assistant && messages.length > 0 && (
-        <Press onPress={() => router.push("/assistants")} style={{ height: 32, maxWidth: 120, justifyContent: "center", backgroundColor: c.surface2, borderRadius: 999, paddingHorizontal: 12 }}>
-          <Txt size={12.5} weight={600} numberOfLines={1}>
-            {chat.assistant.name}
-          </Txt>
-        </Press>
-      )}
       <UsageRing />
       <IconButton name="compose" label={t("newChat")} onPress={() => useChats.getState().setActive(null)} disabled={!chat} />
     </View>
@@ -156,21 +164,24 @@ export function ChatScreen() {
             keyboardShouldPersistTaps="handled"
             onScroll={(e) => {
               const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-              setShowJump(contentSize.height - contentOffset.y - layoutMeasurement.height > 400);
+              const away = contentSize.height - contentOffset.y - layoutMeasurement.height > 400;
+              // Gone 3 seconds after the last movement, so it never covers the text being read.
+              clearTimeout(jumpTimer.current);
+              setShowJump(away);
+              if (away) jumpTimer.current = setTimeout(() => setShowJump(false), 3_000);
             }}
             scrollEventThrottle={64}
           />
         )}
         {showJump && messages.length > 0 && (
-          <Animated.View entering={FadeIn} exiting={FadeOut} style={{ position: "absolute", bottom: 12, alignSelf: "center" }}>
+          <Animated.View entering={FadeIn} exiting={FadeOut} style={{ position: "absolute", bottom: 16, alignSelf: "center" }}>
             <Press
               onPress={() => list.current?.scrollToEnd({ animated: true })}
-              style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: c.invBg, borderRadius: 999, paddingHorizontal: 14, height: 36, elevation: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={t("jumpToLatest")}
+              style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: c.dark ? c.surface2 : c.bg, borderWidth: 1, borderColor: c.border, elevation: 5, shadowColor: "#000" }}
             >
-              <Icon name="arrow-down" size={16} color={c.invText} />
-              <Txt size={12.5} weight={600} color={c.invText}>
-                {lang === "ar" ? "إلى الأحدث" : "Jump to latest"}
-              </Txt>
+              <Icon name="arrow-down" size={20} color={c.text} />
             </Press>
           </Animated.View>
         )}

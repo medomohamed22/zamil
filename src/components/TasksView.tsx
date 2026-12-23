@@ -117,10 +117,10 @@ export function TasksView({
   };
 
   const when = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+    iso ? new Date(iso).toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
   const repeat = (x: ScheduleRow) => {
     if (x.once_at) return when(x.once_at);
-    const time = x.hhmm ? new Date(`2020-01-01T${x.hhmm}`).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { hour: "numeric", minute: "2-digit" }) : "";
+    const time = x.hhmm ? new Date(`2020-01-01T${x.hhmm}`).toLocaleTimeString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "numeric", minute: "2-digit" }) : "";
     return `${x.days.length === 7 ? s.every : x.days.map((d) => s.days[d]).join(lang === "ar" ? "، " : ", ")} · ${time}`;
   };
   const empty = (a: string, b: string) => (

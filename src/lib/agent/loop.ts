@@ -10,7 +10,7 @@
 import { normalizeUrl, urlsIn } from "./urls";
 import { storeProducedFile } from "@/lib/server/media";
 import type { MetaAuth, WireMessage, WireTool, Usage } from "@/lib/meta/client";
-import { aiChat, usageMicros } from "@/lib/ai/chat";
+import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { isClaude } from "@/lib/ai/models";
 import type { ThinkingLevel } from "@/lib/agents";
 import Ajv, { type ValidateFunction } from "ajv";
@@ -362,7 +362,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         addUsage(usage, result.usage);
         const cost = usageMicros(result.model ?? model, result.usage);
         micros += cost;
-        input.spend?.(`chat:${result.model ?? model}`, cost);
+        input.spend?.(`chat:${result.model ?? model}`, cost, 1, billed(result.model ?? model, result.usage));
         failures = 0;
         return result;
       } catch (err) {

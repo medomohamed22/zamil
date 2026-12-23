@@ -134,6 +134,12 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
         </View>
       ))}
       {!live && m.text ? <ReplyActions message={m} canRegenerate={isLast} /> : null}
+      {!live && m.usage?.cost ? (
+        // Owner only: the server sends the cost to no one else.
+        <Txt size={11.5} muted style={{ writingDirection: "ltr", marginTop: 2 }}>
+          {`In ${m.usage.cost.lines.reduce((n, l) => n + (l.input ?? 0), 0)} · Out ${m.usage.cost.lines.reduce((n, l) => n + (l.output ?? 0), 0)} · ${(m.usage.cost.micros / 10_000).toFixed(3)}¢`}
+        </Txt>
+      ) : null}
       {!live && isLast && m.suggestions?.length ? (
         <View style={{ gap: 8, marginTop: 10 }}>
           {m.suggestions.slice(0, 3).map((sg) => (

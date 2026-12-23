@@ -8,7 +8,7 @@ import { createResponse } from "@/lib/meta/client";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import type { Source, Tool } from "@/lib/agent/types";
 import { createHash } from "node:crypto";
-import { usageMicros } from "@/lib/ai/chat";
+import { billed, usageMicros } from "@/lib/ai/chat";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { CLAUDE_SEARCH_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 import { claudeSearch } from "@/lib/claude/client";
@@ -135,12 +135,13 @@ export const webSearchTool: Tool = {
         ctx.signal,
       )) as { output?: OutputItem[]; usage?: { input_tokens?: number; output_tokens?: number } };
       const calls = Math.max(1, (data.output ?? []).filter((o) => o.type === "web_search_call").length);
-      ctx.spend?.("search:meta", META_SEARCH_MICROS * calls + usageMicros(DEFAULT_CHAT_MODEL, { prompt_tokens: data.usage?.input_tokens, completion_tokens: data.usage?.output_tokens }), calls);
+      const u = { prompt_tokens: data.usage?.input_tokens, completion_tokens: data.usage?.output_tokens };
+      ctx.spend?.("search:meta", META_SEARCH_MICROS * calls + usageMicros(DEFAULT_CHAT_MODEL, u), calls, billed(DEFAULT_CHAT_MODEL, u));
       return parseSearchOutput(data);
     };
     const viaClaude = async () => {
       const r = await claudeSearch(DRIVER_MODEL, instructions, input, ctx.signal);
-      ctx.spend?.("search:claude", CLAUDE_SEARCH_MICROS * r.searches + usageMicros(DRIVER_MODEL, r.usage), r.searches);
+      ctx.spend?.("search:claude", CLAUDE_SEARCH_MICROS * r.searches + usageMicros(DRIVER_MODEL, r.usage), r.searches, billed(DRIVER_MODEL, r.usage));
       return r;
     };
     // The chosen provider first; the other one if it fails (Claude only when its key is set).

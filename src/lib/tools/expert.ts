@@ -4,7 +4,7 @@
  * (not the whole chat, not the tools), so a call costs cents and the main
  * chat's cache stays warm.
  */
-import { aiChat, usageMicros } from "@/lib/ai/chat";
+import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { DEEP_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
 import type { ChatTurn, MessageContentPart, Tool } from "@/lib/agent/types";
 
@@ -96,7 +96,7 @@ export function expertTool(o: ExpertOptions): Tool {
         },
       );
       const used = r.model ?? model;
-      ctx.spend?.(`expert:${used}`, usageMicros(used, r.usage));
+      ctx.spend?.(`expert:${used}`, usageMicros(used, r.usage), 1, billed(used, r.usage));
       const text = r.content.trim();
       if (!text) throw new Error("The expert gave no answer. Answer it yourself.");
       const cut = r.finishReason === "length";

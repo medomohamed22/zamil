@@ -54,6 +54,20 @@ describe("pricing", () => {
   });
 });
 
+describe("the owner's bill", () => {
+  it("adds up calls of the same model and keeps input and output apart", async () => {
+    const { SpendMeter } = await import("@/lib/ai/spend");
+    const { billed, usageMicros } = await import("@/lib/ai/chat");
+    const m = new SpendMeter();
+    const u = { prompt_tokens: 10_000, completion_tokens: 400, prompt_tokens_details: { cached_tokens: 8_000, cache_write_tokens: 2_000 } };
+    for (let i = 0; i < 2; i++) m.add("chat:claude-haiku-5-5", usageMicros("claude-haiku-5-5", u), 1, billed("claude-haiku-5-5", u));
+    m.add("image", IMAGE_MICROS);
+    const b = m.bill();
+    expect(b.lines[0]).toMatchObject({ calls: 2, input: 20_000, cached: 16_000, output: 800, inMicros: 660, outMicros: 400, micros: 1_060 });
+    expect(b.micros).toBe(11_060);
+  });
+});
+
 describe("rollout", () => {
   it("defaults to Meta and ignores bad settings", () => {
     expect(parseAiConfig(undefined)).toEqual(DEFAULT_AI_CONFIG);

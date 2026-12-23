@@ -5,9 +5,9 @@
  */
 
 import type { MetaAuth } from "@/lib/meta/client";
-import { aiChat, usageMicros } from "@/lib/ai/chat";
+import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { turnsAsText } from "./context";
-import type { ChatTurn } from "./types";
+import type { ChatTurn, ToolContext } from "./types";
 
 export async function summarizeTurns(
   auth: MetaAuth,
@@ -15,7 +15,7 @@ export async function summarizeTurns(
   previous: string | null,
   dropped: ChatTurn[],
   signal?: AbortSignal,
-  spend?: (kind: string, micros: number) => void,
+  spend?: ToolContext["spend"],
 ): Promise<string> {
   const r = await aiChat(auth, {
     model,
@@ -36,7 +36,7 @@ export async function summarizeTurns(
       },
     ],
   });
-  spend?.(`summary:${model}`, usageMicros(r.model ?? model, r.usage));
+  spend?.(`summary:${model}`, usageMicros(r.model ?? model, r.usage), 1, billed(r.model ?? model, r.usage));
   return r.content.trim();
 }
 

@@ -392,6 +392,8 @@ export async function POST(req: NextRequest) {
       }),
     );
     const reply = result.reply;
+    // The owner sees what each reply cost; nobody else gets these numbers.
+    if (reply.usage && isAdminUsername(session.username)) reply.usage.cost = meter.bill();
     // Follow-up suggestions: the model ends with <<suggest: a | b>>.
     const sug = /\n*<<suggest:\s*([^>]*)>>\s*$/.exec(reply.text);
     if (sug) {

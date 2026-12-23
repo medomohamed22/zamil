@@ -83,6 +83,22 @@ export interface EmailDraft {
   to?: string;
 }
 
+/** Tokens of a model call and what each side cost (micro-dollars). Input includes the cached part. */
+export interface BilledTokens {
+  input: number;
+  cached: number;
+  output: number;
+  inMicros: number;
+  outMicros: number;
+}
+
+/** What one reply cost us; sent only to the owner's account. */
+export interface ReplyCost {
+  micros: number;
+  /** One line per model or service, e.g. "chat:<model>", "image". */
+  lines: ({ kind: string; calls: number; micros: number } & Partial<BilledTokens>)[];
+}
+
 /** What a tool hands back after it runs. */
 export interface ToolResult {
   /** Short result for the model (kept small; trimmed before sending). */
@@ -130,7 +146,7 @@ export interface AgentReply {
   /** Tool groups loaded in this turn; the client sends them back so the tool list stays the same next turn. */
   toolGroups?: string[];
   /** Token usage of the turn (shown as a small cost line). */
-  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string };
+  usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string; cost?: ReplyCost };
   /** Summary of older turns the client should keep and send next time. */
   summary?: { text: string; upToId: string };
 }
@@ -210,7 +226,7 @@ export interface ToolContext {
   /** Shared-key daily limits; throws a model-readable error when the limit is reached. */
   consumeQuota?: (kind: "image" | "video" | "code" | "search", amount?: number) => Promise<void>;
   /** Record what a tool's own model call or paid service cost (micro-dollars). */
-  spend?: (kind: string, micros: number, calls?: number) => void;
+  spend?: (kind: string, micros: number, calls?: number, tokens?: BilledTokens) => void;
   /** Which web search to try first. */
   search?: { provider: "meta" | "claude" };
   /** Write straight into the reply (used by the expert, so its answer isn't rewritten). */

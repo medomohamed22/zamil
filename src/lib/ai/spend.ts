@@ -1,23 +1,30 @@
 /** Collects what one request cost, then writes it to the user's ledger in one database call. */
+import type { BilledTokens, ReplyCost } from "@/lib/agent/types";
 import { piDb } from "@/lib/server/pi";
 
 export class SpendMeter {
-  private items = new Map<string, { micros: number; calls: number }>();
+  private items = new Map<string, { micros: number; calls: number; tokens?: BilledTokens }>();
 
-  add = (kind: string, micros: number, calls = 1) => {
+  add = (kind: string, micros: number, calls = 1, t?: BilledTokens) => {
     if (!(micros > 0)) return;
     const x = this.items.get(kind) ?? { micros: 0, calls: 0 };
-    this.items.set(kind, { micros: x.micros + Math.round(micros), calls: x.calls + calls });
+    const p = x.tokens ?? { input: 0, cached: 0, output: 0, inMicros: 0, outMicros: 0 };
+    const tokens = t
+      ? { input: p.input + t.input, cached: p.cached + t.cached, output: p.output + t.output, inMicros: p.inMicros + t.inMicros, outMicros: p.outMicros + t.outMicros }
+      : x.tokens;
+    this.items.set(kind, { micros: x.micros + Math.round(micros), calls: x.calls + calls, ...(tokens ? { tokens } : {}) });
   };
 
-  total(): number {
-    return [...this.items.values()].reduce((n, x) => n + x.micros, 0);
+  /** Everything recorded so far, for the owner's per-reply line. */
+  bill(): ReplyCost {
+    const lines = [...this.items].map(([kind, x]) => ({ kind, calls: x.calls, micros: x.micros, ...x.tokens }));
+    return { micros: lines.reduce((n, x) => n + x.micros, 0), lines };
   }
 
   /** uid null = not charged to a user (admin tests, prepaid image packs). Never throws. */
   async flush(uid: string | null): Promise<void> {
     if (!this.items.size) return;
-    const items = [...this.items].map(([kind, x]) => ({ kind, ...x }));
+    const items = [...this.items].map(([kind, x]) => ({ kind, micros: x.micros, calls: x.calls }));
     this.items.clear();
     await piDb("spend_add", { ...(uid ? { uid } : {}), items }).catch((e) =>
       console.error(JSON.stringify({ event: "spend_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" })),

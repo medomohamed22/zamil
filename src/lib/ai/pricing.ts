@@ -24,16 +24,23 @@ const RATES: [RegExp, Rate][] = [
   [/spark/, { input: 1.25, read: 0.15, write: 1.25, output: 4.25 }],
   [/ember/, { input: 0.07, read: 0.002, write: 0.07, output: 0.35 }],
 ];
+/** Prices checked against platform.claude.com/docs/en/about-claude/pricing on 2026-12-23. */
 /** Haiku 5.5 costs five times more once a prompt passes 100K tokens. */
 const HAIKU_LONG = 100_000;
 
-export function costMicros(model: string, u: TokenUse): number {
+/** Input and output cost in micro-dollars, not rounded. */
+export function costSplit(model: string, u: TokenUse): { input: number; output: number } {
   // An unknown model is priced like the most expensive one, so it can't slip under a budget.
   const rate = RATES.find(([re]) => re.test(model))?.[1] ?? RATES[2][1];
   const k = /^claude-haiku-5-5/.test(model) && u.prompt > HAIKU_LONG ? 5 : 1;
   const write = u.cacheWrite ?? 0;
   const fresh = Math.max(0, u.prompt - u.cached - write);
-  return Math.round(k * (fresh * rate.input + u.cached * rate.read + write * rate.write + u.completion * rate.output));
+  return { input: k * (fresh * rate.input + u.cached * rate.read + write * rate.write), output: k * u.completion * rate.output };
+}
+
+export function costMicros(model: string, u: TokenUse): number {
+  const c = costSplit(model, u);
+  return Math.round(c.input + c.output);
 }
 
 /** Per-item prices (Meta): an image, a web search. Claude's own search costs four times more. */

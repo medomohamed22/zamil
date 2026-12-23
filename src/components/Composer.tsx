@@ -184,7 +184,7 @@ export function Composer({
     const bad = attachments.find((a) => a.extract === "failed");
     if (bad) {
       setSendWhenReady(false);
-      toast(`${bad.name}: ${bad.extractError ?? t(lang, "fileUnreadable")} ${t(lang, "fileRemoveFirst")}`);
+      toast(`${bad.extractError ?? t(lang, "fileUnreadable")} ${t(lang, "fileRemoveFirst")} (${bad.name})`);
       return;
     }
     // Still uploading: it goes by itself when the upload ends.

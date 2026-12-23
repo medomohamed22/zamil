@@ -2,6 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AGENT_LIMITS, TASK_UNITS } from "@/lib/agentLimits";
 import { parseMemories } from "@/lib/agent/request";
 import { createTask, validTz } from "@/lib/tools/automation";
+import { draftSkill } from "@/lib/agent/learn";
+import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
+import { SpendMeter } from "@/lib/ai/spend";
+import { baseUrlFromEnv } from "@/lib/meta/client";
 import { loadMiniApp } from "@/lib/tools/miniApps";
 import { agentDb, authSession, piDb, piQuota, tierLimits, type Tier } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
@@ -50,6 +54,26 @@ export async function POST(req: NextRequest) {
         if (!name || !body) return no("bad_request");
         if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
         return ok(await agentDb("skill_put", { uid, name, description: str(b.description, 240) || name, body }));
+      }
+      case "draft_skill": {
+        if (!rateLimit(`skill:${uid}`, 12, 3_600_000).ok) return no("rate_limited", 429);
+        if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
+        const name = str(b.skill, 60);
+        const existing = name ? (await agentDb<{ name: string; description: string; body: string }[]>("skills", { uid })).find((s) => s.name === name) : undefined;
+        if (name && !existing) return no("not_found", 404);
+        const meter = new SpendMeter();
+        try {
+          const claude = usesClaude(await aiConfig(), session);
+          const draft = await draftSkill(
+            { apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() },
+            driverModel(claude),
+            { turns: plainTurns(b.messages, 14_000), steps: list(b.steps, 30, 160), existing },
+            meter.add,
+          );
+          return draft ? ok(draft) : no("no_draft", 422);
+        } finally {
+          await meter.flush(uid);
+        }
       }
       case "toggle_schedule": {
         const lim = AGENT_LIMITS[await tierOf()];

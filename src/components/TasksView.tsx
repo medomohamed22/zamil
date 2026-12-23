@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { UILang } from "@/lib/i18n";
 import { markTasksSeen, taskApi, taskErrorText, type ScheduleRow, type SkillRow, type TaskFull, type TaskOverview, type TaskRow } from "@/lib/client/tasks";
 import { Icon } from "./icons";
+import { SkillForm } from "./SkillForm";
 
 const L = {
   en: {
@@ -19,12 +20,7 @@ const L = {
     stop: "Stop",
     use: "Use",
     edit: "Edit",
-    save: "Save",
-    cancel: "Cancel",
     newSkill: "New skill",
-    name: "Name",
-    desc: "When to use it",
-    body: "Instructions",
     next: "Next",
     paused: "Paused",
     ended: "Ended",
@@ -50,12 +46,7 @@ const L = {
     stop: "إيقاف",
     use: "استخدم",
     edit: "تعديل",
-    save: "حفظ",
-    cancel: "إلغاء",
     newSkill: "مهارة جديدة",
-    name: "الاسم",
-    desc: "متى تُستخدم",
-    body: "التعليمات",
     next: "القادم",
     paused: "متوقف",
     ended: "انتهى",
@@ -72,7 +63,6 @@ const L = {
 
 const card = "rounded-2xl border border-black/10 p-3.5 dark:border-white/15";
 const small = "min-h-9 rounded-full border border-black/15 px-3.5 text-xs font-semibold disabled:opacity-40 dark:border-white/20";
-const field = "w-full rounded-xl border border-black/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-black/40 dark:border-white/20 dark:focus:border-white/40";
 
 /** Tasks: results of background work, schedules and reminders, and the user's own skills. */
 export function TasksView({
@@ -222,28 +212,16 @@ export function TasksView({
       {data && tab === 2 && (
         <>
           {editing ? (
-            <form
-              className={`${card} mt-4 space-y-3`}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act("skill", { action: "put_skill", ...editing }, () => setEditing(null));
-              }}
-            >
-              {(["name", "description", "body"] as const).map((k) => (
-                <label key={k} className="block text-xs font-semibold">
-                  {k === "name" ? s.name : k === "description" ? s.desc : s.body}
-                  {k === "body" ? (
-                    <textarea required rows={8} maxLength={8000} dir="auto" className={`${field} mt-1 font-normal leading-6`} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} />
-                  ) : (
-                    <input required={k === "name"} maxLength={k === "name" ? 60 : 240} dir="auto" className={`${field} mt-1 font-normal`} value={editing[k]} onChange={(e) => setEditing({ ...editing, [k]: e.target.value })} />
-                  )}
-                </label>
-              ))}
-              <div className="flex gap-2">
-                <button type="submit" disabled={busy === "skill"} className={`${small} border-transparent bg-black text-white dark:bg-white dark:text-black`}>{s.save}</button>
-                <button type="button" className={small} onClick={() => setEditing(null)}>{s.cancel}</button>
-              </div>
-            </form>
+            <div className={`${card} mt-4`}>
+              <SkillForm
+                key={editing.name}
+                skill={editing}
+                lang={lang}
+                lockName={editing.name !== ""}
+                onCancel={() => setEditing(null)}
+                onSave={(v) => act("skill", { action: "put_skill", ...v }, () => setEditing(null))}
+              />
+            </div>
           ) : (
             data.limits.tasks && (
               <button type="button" className={`${small} mt-4 flex items-center gap-1.5`} onClick={() => setEditing({ name: "", description: "", body: "" })}>

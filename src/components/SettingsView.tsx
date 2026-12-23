@@ -3,7 +3,9 @@
 import type React from "react";
 
 import { t, type UILang } from "@/lib/i18n";
-import { MEMORY_KINDS, type MemoryItem } from "@/lib/agent/types";
+import type { MemoryItem } from "@/lib/agent/types";
+import type { TidyReport } from "@/lib/client/memory";
+import { MemorySection } from "./MemorySection";
 import { Icon } from "./icons";
 
 interface SettingsViewProps {
@@ -18,6 +20,9 @@ interface SettingsViewProps {
   onToggleMemory: () => void;
   memories: MemoryItem[];
   onDeleteMemory: (id: string) => void;
+  tidy?: TidyReport | null;
+  onTidy?: () => Promise<boolean>;
+  onUndoTidy?: () => void;
 }
 
 export function SettingsView({
@@ -30,12 +35,11 @@ export function SettingsView({
   onToggleMemory,
   memories,
   onDeleteMemory,
+  tidy,
+  onTidy,
+  onUndoTidy,
   extra,
 }: SettingsViewProps) {
-  // Memories about the user (project memories live in each project).
-  const about = memories.filter((m) => !m.projectId);
-  const grouped: Record<string, MemoryItem[]> = {};
-  for (const m of about) (grouped[m.kind ?? "other"] ??= []).push(m);
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
       <h2 className="text-2xl font-bold">{t(lang, "settings")}</h2>
@@ -94,75 +98,16 @@ export function SettingsView({
 
 
 
-      <section
-        aria-label={t(lang, "memorySection")}
-        className="mt-5 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-black sm:p-5"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-base font-bold">
-              <Icon name="brain" className="h-4 w-4" />
-              {t(lang, "memorySection")}
-            </h3>
-            <p className="mt-1 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">{t(lang, "memoryNote")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={memoryOn}
-            aria-label={t(lang, "memorySection")}
-            onClick={onToggleMemory}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition ${memoryOn ? "bg-black dark:bg-white" : "bg-neutral-300 dark:bg-neutral-700"}`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all dark:bg-black ${memoryOn ? "start-[22px]" : "start-0.5"}`}
-            />
-          </button>
-        </div>
-        {about.length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">{t(lang, "memoryEmpty")}</p>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {MEMORY_KINDS.filter((k) => grouped[k]?.length).map((k) => (
-              <div key={k}>
-                <p className="mb-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400">{t(lang, `memKind_${k}` as Parameters<typeof t>[1])}</p>
-                <ul className="divide-y divide-black/10 rounded-xl border border-black/10 dark:divide-white/10 dark:border-white/10">
-                  {grouped[k].map((m) => (
-                    <li key={m.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
-                      <span className="min-w-0 text-sm leading-relaxed" dir="auto">
-                        {m.text}
-                        {m.source === "auto" && (
-                          <span className="ms-2 rounded-full bg-neutral-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
-                            {t(lang, "memoryAuto")}
-                          </span>
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteMemory(m.id)}
-                        aria-label={t(lang, "memoryDelete")}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
-                      >
-                        <Icon name="trash" className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {about.some((m) => m.source === "auto") && (
-              <button
-                type="button"
-                onClick={() => about.filter((m) => m.source === "auto").forEach((m) => onDeleteMemory(m.id))}
-                className="text-xs font-semibold text-neutral-500 underline underline-offset-2 hover:text-black dark:text-neutral-400 dark:hover:text-white"
-              >
-                {t(lang, "memoryClearAuto")}
-              </button>
-            )}
-          </div>
-        )}
-        <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{t(lang, "memoryProjectsNote")}</p>
-      </section>
+      <MemorySection
+        lang={lang}
+        memoryOn={memoryOn}
+        onToggleMemory={onToggleMemory}
+        memories={memories}
+        onDeleteMemory={onDeleteMemory}
+        tidy={tidy}
+        onTidy={onTidy}
+        onUndoTidy={onUndoTidy}
+      />
 
       <section
         aria-label={t(lang, "historySection")}

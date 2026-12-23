@@ -6,6 +6,7 @@
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
 import type { ChatTurn, MemoryItem, Tool, ToolContext } from "@/lib/agent/types";
 import type { ToolGroup } from "@/lib/agent/loop";
+import { GROUP_GUIDES } from "@/lib/agent/prompt";
 import { IMAGE_MICROS } from "@/lib/ai/pricing";
 import type { SpendMeter } from "@/lib/ai/spend";
 import { isAdminUsername } from "@/lib/admin";
@@ -85,7 +86,10 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
   ]);
 
-  const tools = buildTools({ webSearch: !trial, memory: o.memoryOn, images: !trial }).map((t) => (t.name === "load_skill" && skills.length ? loadSkillToolFor(skills) : t));
+  const tools = buildTools({ webSearch: !trial, memory: o.memoryOn, images: !trial })
+    // Claude thinks on its own; the scratchpad tool would only add a step.
+    .filter((t) => !(o.onClaude && t.name === "think"))
+    .map((t) => (t.name === "load_skill" && skills.length ? loadSkillToolFor(skills) : t));
   let groups = buildToolGroups();
   if (trial) groups = groups.filter((g) => ["files", "extras", "live_info"].includes(g.name));
   else {
@@ -123,6 +127,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         description:
           "the user's own accounts: email (Gmail, Outlook), calendar and meetings (Google Calendar, Zoom), tasks (Google Tasks, Todoist), files (Drive, Sheets, Docs, Notion), GitHub, Slack, YouTube, LinkedIn — read, search, send, create, and links to connect an app",
         tools: apps.tools,
+        guide: GROUP_GUIDES.apps,
       });
     }
   }

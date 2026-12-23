@@ -6,7 +6,8 @@ import { fetchMe } from "@/lib/client/me";
 import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
 import { ConnectorsCard } from "@/components/ConnectorsCard";
-import { applyMemoryOps, fetchMemoryOps, memoriesFor } from "@/lib/client/memory";
+import { mergeMemories } from "@/lib/agent/memoryItem";
+import { applyMemoryOps, applyTidy, fetchMemoryOps, memoriesFor, readTidy, requestTidy, saveTidy, tidyDue, undoTidy, type TidyReport } from "@/lib/client/memory";
 import Link from "next/link";
 import { isAdminUsername } from "@/lib/admin";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,8 +20,9 @@ import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
 import { TasksView } from "@/components/TasksView";
+import { SkillSheet } from "@/components/SkillForm";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
-import { deviceTz, hasNewResults, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
+import { deviceTz, hasNewResults, learningRests, restLearning, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type SkillRow, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
 import type { ReplyVersion } from "@/lib/agents";
 import { ShareButton } from "@/components/ShareButton";
 import type { Rewrite } from "@/lib/agent/request";
@@ -190,7 +192,7 @@ export default function ZamilApp() {
         rememberSynced(remote);
         const alive = (c: ChatConversation) => !chatIsDead(tombs, c);
         setChats((prev) => mergeChats(prev.filter(alive), remote.filter(alive)));
-        setMemories((prev) => withoutDead(unionById(prev, state?.memories ?? []), tombs.memory));
+        setMemories((prev) => withoutDead(mergeMemories(prev, state?.memories ?? []), tombs.memory));
         setProjects((prev) => withoutDead(unionById(prev, state?.projects ?? []), tombs.project));
         setSyncError(false);
         setSyncReady(true);
@@ -298,6 +300,7 @@ export default function ZamilApp() {
     setChats([]);
     setActiveChatId(null);
     setMemories([]);
+    noteTidy(null);
     setProjects([]);
   }
   const abortRef = useRef<AbortController | null>(null);
@@ -688,6 +691,7 @@ export default function ZamilApp() {
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
       } else if (event.type === "memory") {
         const change = event.change;
+        if (change.action === "forgot") dropPortrait();
         const forgotten = change.action === "forgot" ? memoriesRef.current.find((x) => x.id === change.id)?.text : undefined;
         updateAgentMessage(chatId, agentId, (m) => ({
           memoryNotes: [
@@ -718,6 +722,7 @@ export default function ZamilApp() {
         setMode("live");
         updateAgentMessage(chatId, agentId, (m) => {
           const patch = replyPatch(event.reply);
+          if (patch.learn?.type === "new" && learningRests()) patch.learn = undefined;
           // Videos arrive by their own event and download separately: keep those.
           return { ...patch, videos: m.videos ?? patch.videos };
         });
@@ -841,6 +846,7 @@ export default function ZamilApp() {
       // Now and then, look even without an obvious cue.
       force: userTurns % 6 === 0,
     });
+    if (ops?.remove.length) dropPortrait();
     if (!ops || ops.add.length + ops.update.length + ops.remove.length === 0) return;
     const { memories: next, notes } = applyMemoryOps(memoriesRef.current, ops, chat.projectId);
     memoriesRef.current = next;
@@ -893,6 +899,7 @@ export default function ZamilApp() {
     const chatSummary = chats.find((c) => c.id === chatId)?.summary;
     const isTemp = chats.find((c) => c.id === chatId)?.temporary === true;
     const projectId = chats.find((c) => c.id === chatId)?.projectId;
+    const recentSkill = chats.find((c) => c.id === chatId)?.messages.filter((m) => m.role === "agent").slice(-3).reverse().find((m) => m.skill)?.skill;
     const lastApi = historyForApi[historyForApi.length - 1];
     const question =
       typeof lastApi?.content === "string"
@@ -935,6 +942,8 @@ export default function ZamilApp() {
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
           tz: deviceTz(),
+          // The skill the last few replies followed: a correction now may be worth keeping in it.
+          ...(recentSkill ? { activeSkill: recentSkill } : {}),
           ...(canRunPython() ? { caps: ["python"] } : {}),
         }),
         signal: controller.signal,
@@ -1107,6 +1116,86 @@ export default function ZamilApp() {
     } catch (e) {
       updateAgentMessage(chat.id, messageId, { task: { ...task, error: taskErrorText(e, lang === "ar") } });
     }
+  }
+
+  /** Finished work → a skill draft the user reads and approves. */
+  const [skillDraft, setSkillDraft] = useState<{ draft: SkillRow & { change?: string }; improve: boolean; chatId: string; messageId: string } | null>(null);
+  async function learnAction(messageId: string, accept: boolean) {
+    const chat = activeChat;
+    const i = chat?.messages.findIndex((m) => m.id === messageId) ?? -1;
+    const m = chat?.messages[i];
+    if (!chat || !m?.learn) return;
+    if (!accept) {
+      updateAgentMessage(chat.id, messageId, { learn: undefined });
+      restLearning();
+      return;
+    }
+    try {
+      const draft = await taskApi<SkillRow & { change?: string }>({
+        action: "draft_skill",
+        ...(m.learn.type === "improve" ? { skill: m.learn.skill } : {}),
+        steps: (m.steps ?? []).filter((x) => x.status === "done").map((x) => `${x.name}${x.detail ? `: ${x.detail}` : ""}`.slice(0, 150)),
+        messages: textOnly(messagesForApi(chat.messages.slice(Math.max(0, i - 5), i + 1))),
+      });
+      setSkillDraft({ draft, improve: m.learn.type === "improve", chatId: chat.id, messageId });
+    } catch (e) {
+      toast(taskErrorText(e, lang === "ar"));
+    }
+  }
+  async function saveSkillDraft(v: SkillRow) {
+    if (!skillDraft) return;
+    try {
+      const r = await taskApi<{ ok: boolean }>({ action: "put_skill", name: v.name, description: v.description, body: v.body });
+      if (!r.ok) throw new Error("limit");
+      updateAgentMessage(skillDraft.chatId, skillDraft.messageId, { learn: undefined });
+      setSkillDraft(null);
+      toast(t(lang, "learnSaved"));
+    } catch (e) {
+      toast(taskErrorText(e, lang === "ar"));
+    }
+  }
+
+  // The weekly tidy-up of what Zamil remembers (also from Settings, on request).
+  const [tidyReport, setTidyReport] = useState<TidyReport | null>(null);
+  const noteTidy = (r: TidyReport | null) => {
+    setTidyReport(r);
+    saveTidy(r);
+  };
+  async function tidyMemory(force: boolean): Promise<boolean> {
+    const sentAt = Date.now();
+    const plan = await requestTidy(await authHeader(), memoriesRef.current, force);
+    if (!plan) return false;
+    const before = memoriesRef.current.filter((m) => !m.projectId);
+    const r = applyTidy(memoriesRef.current, plan, sentAt);
+    memoriesRef.current = r.memories;
+    setMemories(r.memories);
+    const changed = r.merged + r.removed > 0;
+    noteTidy({ at: Date.now(), summary: plan.summary, merged: r.merged, removed: r.removed, ...(changed ? { before } : {}) });
+    if (!force && changed) toast(t(lang, "tidyDone"), 7000, { label: t(lang, "view"), run: () => go("settings") });
+    return true;
+  }
+  useEffect(() => {
+    // What the last tidy-up on this device did.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTidyReport(readTidy());
+  }, []);
+  useEffect(() => {
+    if (!account || !syncReady || !memoryOn) return;
+    // A little after opening, so it never competes with the first message.
+    const id = window.setTimeout(() => {
+      if (tidyDue(memoriesRef.current, readTidy())) void tidyMemory(false);
+    }, 20_000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit
+  }, [account, syncReady, memoryOn]);
+  /** Deleting a memory also drops the portrait and the undo copy, which may still mention it. */
+  function deleteMemory(id: string) {
+    setMemories((prev) => prev.filter((m) => m.id !== id));
+    dropPortrait();
+  }
+  function dropPortrait() {
+    const last = readTidy();
+    if (last) noteTidy({ at: last.at, summary: "", merged: last.merged, removed: last.removed });
   }
 
   /** Background result → a chat, so the user can go on from it. */
@@ -1482,6 +1571,7 @@ export default function ZamilApp() {
               onSend={sendMessage}
               onStop={stopSending}
               onTask={taskAction}
+              onLearn={learnAction}
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}
@@ -1536,7 +1626,14 @@ export default function ZamilApp() {
                 memoryOn={memoryOn}
                 onToggleMemory={() => setMemoryOn((v) => !v)}
                 memories={memories}
-                onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+                onDeleteMemory={deleteMemory}
+                tidy={tidyReport}
+                onTidy={account ? () => tidyMemory(true) : undefined}
+                onUndoTidy={() => {
+                  if (!tidyReport?.before) return;
+                  setMemories((prev) => undoTidy(prev, tidyReport.before!));
+                  noteTidy({ at: tidyReport.at, summary: "", merged: 0, removed: 0 });
+                }}
                 extra={
                   account ? (
                     <>
@@ -1560,6 +1657,7 @@ export default function ZamilApp() {
         </main>
       </div>
       <Toaster />
+      {skillDraft && <SkillSheet key={skillDraft.messageId} draft={skillDraft.draft} improve={skillDraft.improve} lang={lang} onSave={saveSkillDraft} onClose={() => setSkillDraft(null)} />}
       {pendingApproval && (
         <ApprovalSheet
           key={pendingApproval.card.id}

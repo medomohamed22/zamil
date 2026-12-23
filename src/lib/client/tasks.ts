@@ -93,6 +93,23 @@ export function taskPatch(m: ChatMessage, t: TaskFull): Partial<ChatMessage> {
   };
 }
 
+/* "Save this method" is offered again only a few days after the user says no. */
+const REST = "zamil-learn-rest";
+export const restLearning = () => {
+  try {
+    localStorage.setItem(REST, String(Date.now() + 3 * 86_400_000));
+  } catch {
+    // Ignore storage errors.
+  }
+};
+export const learningRests = () => {
+  try {
+    return (Number(localStorage.getItem(REST)) || 0) > Date.now();
+  } catch {
+    return false;
+  }
+};
+
 const SEEN = "zamil-tasks-seen";
 export const markTasksSeen = () => {
   try {

@@ -10,7 +10,7 @@ export function loadSkillToolFor(own: { name: string; body: string }[]): Tool {
     async run(args, ctx) {
       const name = String(args.name ?? "").trim();
       const mine = own.find((s) => s.name === name) ?? own.find((s) => s.name.toLowerCase() === name.toLowerCase());
-      return mine ? { text: `The user's own saved skill:\n${mine.body}` } : loadSkillTool.run(args, ctx);
+      return mine ? { text: `The user's own saved skill:\n${mine.body}`, skill: mine.name } : loadSkillTool.run(args, ctx);
     },
   };
 }

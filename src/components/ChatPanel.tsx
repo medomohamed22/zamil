@@ -57,6 +57,8 @@ interface ChatPanelProps {
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
+  /** "Save this method" offer: accepted (write a draft to approve) or dismissed. */
+  onLearn: (messageId: string, accept: boolean) => Promise<void>;
   /** Agent-mode card: approve the plan, stop the run, or drop the plan. */
   onTask: (messageId: string, action: "start" | "stop" | "cancel", plan?: string[]) => Promise<void>;
   onApproveDraft: (messageId: string) => void;
@@ -76,6 +78,7 @@ export function ChatPanel({
   onSend,
   onStop,
   onTask,
+  onLearn,
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
@@ -96,6 +99,7 @@ export function ChatPanel({
   const [showJump, setShowJump] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
+  const [learning, setLearning] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   // The message box keeps its own state, so typing doesn't re-render the message list.
   const composerRef = useRef<ComposerHandle>(null);
@@ -425,6 +429,27 @@ export function ChatPanel({
                         <Icon name="refresh" className="h-4 w-4" />
                         {t(lang, "retry")}
                       </button>
+                    )}
+                    {!msg.streaming && msg.learn && msg.id === lastAgent?.id && !sending && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={learning === msg.id}
+                          onClick={() => {
+                            setLearning(msg.id);
+                            void onLearn(msg.id, true).finally(() => setLearning(null));
+                          }}
+                          className="flex min-h-9 items-center gap-1.5 rounded-full border border-black/15 px-3.5 text-[13px] font-semibold transition hover:bg-neutral-100 disabled:opacity-50 dark:border-white/20 dark:hover:bg-neutral-900"
+                        >
+                          <Icon name="book" className="h-4 w-4" />
+                          <span dir="auto">
+                            {learning === msg.id ? t(lang, "learnWriting") : msg.learn.type === "improve" ? t(lang, "learnImprove").replace("{s}", msg.learn.skill ?? "") : t(lang, "learnNew")}
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => void onLearn(msg.id, false)} aria-label={t(lang, "learnDismiss")} className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-900">
+                          <Icon name="close" className="h-4 w-4" />
+                        </button>
+                      </div>
                     )}
                     {!msg.streaming && msg.text && !msg.error && (
                       <MessageActions

@@ -68,6 +68,12 @@ export interface MemoryItem {
   /** "auto" when Zamil noticed it by itself, "user" when asked to remember. */
   source?: "auto" | "user";
   updatedAt?: number;
+  /** True since (ms). */
+  at?: number;
+  /** Only true until then (an exam, a trip, a deadline). */
+  until?: number;
+  /** What it was before life changed, newest first. */
+  was?: { text: string; from?: number; until: number }[];
 }
 
 export type MemoryChange = { action: "saved"; item: MemoryItem } | { action: "forgot"; id: string };
@@ -118,6 +124,8 @@ export interface ToolResult {
   engine?: string;
   /** A background task the tool started (its card is shown in the chat). */
   task?: { id: string; title: string };
+  /** One of the user's own skills was loaded. */
+  skill?: string;
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -149,6 +157,10 @@ export interface AgentReply {
   toolGroups?: string[];
   /** Token usage of the turn (shown as a small cost line). */
   usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string; cost?: ReplyCost };
+  /** The user's own skill this reply followed. */
+  skill?: string;
+  /** Offer to save this way of working as a skill, or to improve the one that was used. */
+  learn?: { type: "new" | "improve"; skill?: string };
   /** A background task started in this turn. */
   task?: { id: string; title: string };
   /** Summary of older turns the client should keep and send next time. */

@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
+import { learnFrom } from "@/lib/agent/learn";
 import { systemPromptParts } from "@/lib/agent/prompt";
 import {
   contentText,
@@ -267,7 +268,7 @@ export async function POST(req: NextRequest) {
     // The driver may not notice that a request is hard, so our own check says it.
     const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, use ask_expert.") : kept;
     const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
-    const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta");
+    const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", validTz(body.tz));
     const result = await runAgent({
       auth,
       model,
@@ -366,6 +367,15 @@ export async function POST(req: NextRequest) {
       if (items.length) reply.suggestions = items;
     }
     if (newSummary) reply.summary = newSummary;
+    const learn = learnFrom({
+      tools: result.toolsUsed,
+      toolErrors: result.toolErrors,
+      skillUsed: reply.skill,
+      activeSkill: nonEmptyString(body.activeSkill)?.slice(0, 60),
+      userText: typedText(lastText),
+      paid: !trial && !reply.task,
+    });
+    if (learn) reply.learn = learn;
     if (result.failedOver) console.warn(JSON.stringify({ event: "answered_by_backup", reason: result.failedOver }));
     if (!reply.text) {
       const ar = isArabicText(lastText);

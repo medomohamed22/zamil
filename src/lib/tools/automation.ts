@@ -65,6 +65,26 @@ export async function createTask(env: Pick<AutomationEnv, "uid" | "tier">, title
   return id;
 }
 
+/** What the user reads after a reminder or schedule is saved (no extra model call). */
+export function confirmation(o: { kind: "reminder" | "task"; title: string; next: Date; days: number[] | null; tz: string; lang: "ar" | "en"; now?: Date }): string {
+  const loc = o.lang === "ar" ? "ar-EG" : "en-GB";
+  const key = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: o.tz });
+  const now = o.now ?? new Date();
+  const time = o.next.toLocaleTimeString(loc, { timeZone: o.tz, hour: "numeric", minute: "2-digit" });
+  const today = key(o.next) === key(now);
+  const tomorrow = key(o.next) === key(new Date(now.getTime() + 86_400_000));
+  const date = o.next.toLocaleDateString(loc, { timeZone: o.tz, weekday: "long", day: "numeric", month: "long" });
+  const names = (o.days ?? []).map((d) => new Date(Date.UTC(2023, 0, 1 + d)).toLocaleDateString(loc, { timeZone: "UTC", weekday: "long" }));
+  if (o.lang === "ar") {
+    const day = today ? "اليوم" : tomorrow ? "غدًا" : date;
+    if (!o.days) return `تم ✅ ${o.kind === "reminder" ? "سأذكّرك" : "سأنفّذ"} «${o.title}» ${day} الساعة ${time}.`;
+    return `تم ✅ «${o.title}» ${names.length === 7 ? "كل يوم" : `كل ${names.join(" و")}`} الساعة ${time}. أول مرة: ${day}.\n\nيمكنك إيقافه أو حذفه من صفحة «المهام».`;
+  }
+  const day = today ? "today" : tomorrow ? "tomorrow" : `on ${date}`;
+  if (!o.days) return `Done ✅ ${o.kind === "reminder" ? "I'll remind you" : "I'll run"}: “${o.title}” ${day} at ${time}.`;
+  return `Done ✅ “${o.title}” ${names.length === 7 ? "every day" : `every ${names.join(", ")}`} at ${time}. First time: ${day}.\n\nYou can pause or delete it in Tasks.`;
+}
+
 export function automationTools(env: AutomationEnv): Tool[] {
   const lim = AGENT_LIMITS[env.tier];
   return [
@@ -104,7 +124,7 @@ export function automationTools(env: AutomationEnv): Tool[] {
       description:
         "Do something at a set time, once or repeatedly. kind=reminder: just notifies the user with the title (free). kind=task: Zamil runs the prompt then " +
         `(reading mail, news, prices, writing a report…) and notifies the user with the result (uses ${SCHEDULED_UNITS} messages per run). ` +
-        `Times are in the user's time zone (${env.tz}). Repeating: time + days. Once: at. This plan allows ${lim.schedules} scheduled task(s) and ${lim.reminders} reminders.`,
+        `Times are in the user's time zone (${env.tz}). Repeating: time + days. Once: at, or in_minutes for a wait like "in 10 minutes" (never look up the current time for it). This plan allows ${lim.schedules} scheduled task(s) and ${lim.reminders} reminders.`,
       parameters: {
         type: "object",
         properties: {
@@ -114,16 +134,18 @@ export function automationTools(env: AutomationEnv): Tool[] {
           time: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Repeating: HH:MM, 24-hour." },
           days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "Repeating: weekdays, 0 = Sunday … 6 = Saturday. Omit for every day." },
           at: { type: "string", description: "Once: local date and time, YYYY-MM-DDTHH:MM." },
+          in_minutes: { type: "integer", minimum: 1, maximum: 525600, description: "Once: this many minutes from now." },
+          only_request: { type: "boolean", description: "true when this is all the user asked for: the app then confirms it to them and the turn ends." },
         },
         required: ["kind", "title"],
         additionalProperties: false,
       },
       preview: (a) => `${a.title ?? ""} · ${a.time ?? a.at ?? ""}`,
-      async run(a) {
+      async run(a, ctx) {
         const kind = a.kind === "task" ? "task" : "reminder";
         if (kind === "task" && !String(a.prompt ?? "").trim()) throw new Error("A scheduled task needs a prompt.");
-        const once = typeof a.at === "string" && a.at ? localToUtc(a.at, env.tz) : null;
-        if (!once && typeof a.time !== "string") throw new Error("Give time (repeating) or at (once).");
+        const once = typeof a.in_minutes === "number" ? new Date(Date.now() + a.in_minutes * 60_000) : typeof a.at === "string" && a.at ? localToUtc(a.at, env.tz) : null;
+        if (!once && typeof a.time !== "string") throw new Error("Give time (repeating), or at / in_minutes (once).");
         const id = newScheduleId();
         const r = await agentDb<{ ok: boolean; error?: string; max?: number; next_run?: string }>("schedule_put", {
           uid: env.uid,
@@ -142,6 +164,10 @@ export function automationTools(env: AutomationEnv): Tool[] {
               ? `This plan allows ${r.max ?? 0} active ${kind === "task" ? "scheduled tasks" : "reminders"}. The user can pause or delete one in Tasks, or get a bigger plan.`
               : "That time has already passed. Ask for another time.",
           );
+        }
+        if (a.only_request === true && r.next_run && ctx.answer) {
+          ctx.answer(confirmation({ kind, title: String(a.title), next: new Date(r.next_run), days: once ? null : Array.isArray(a.days) && a.days.length ? (a.days as number[]) : [0, 1, 2, 3, 4, 5, 6], tz: env.tz, lang: env.lang }));
+          return { text: `Saved (id ${id}) and confirmed to the user.`, answered: true };
         }
         const next = r.next_run ? new Date(r.next_run).toLocaleString("en-GB", { timeZone: env.tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
         return { text: `Saved (id ${id}). First run: ${next} (${env.tz}). The user can pause or delete it in Tasks. Confirm in one short line with the day and time.` };

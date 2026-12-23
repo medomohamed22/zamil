@@ -120,6 +120,8 @@ export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
     todos: reply.todos && reply.todos.length > 0 ? reply.todos : undefined,
     suggestions: reply.suggestions && reply.suggestions.length > 0 ? reply.suggestions : undefined,
     usage: reply.usage,
+    skill: reply.skill,
+    learn: reply.learn,
     ...(reply.task ? { task: { ...reply.task, status: "queued" as const } } : {}),
     streaming: false,
     activeTool: undefined,

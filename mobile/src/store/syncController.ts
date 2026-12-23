@@ -1,3 +1,4 @@
+import { mergeMemories } from "@/lib/agent/memoryItem";
 import { AppState } from "react-native";
 import { chatIsDead } from "@/lib/client/tombstones";
 import { addChatAll, addTombs, deleteRemote, loadMarks, loadTombs, mergeChats, pull, pushChats, pushState, saveMarks, unionById } from "~/lib/sync";
@@ -28,7 +29,7 @@ export async function startSync(userId: string): Promise<boolean> {
     st.setChats((prev) => mergeChats(prev.filter((c) => !chatIsDead(r.tombs, c)), r.chats));
     // Chats deleted elsewhere: remove from this phone too.
     for (const c of useChats.getState().chats) if (chatIsDead(r.tombs, c)) useChats.getState().removeChat(c.id);
-    st.setMemories((prev) => withoutDead(unionById(prev, r.memories ?? []), r.tombs.memory));
+    st.setMemories((prev) => withoutDead(mergeMemories(prev, r.memories ?? []), r.tombs.memory));
     st.setProjects((prev) => withoutDead(unionById(prev, r.projects ?? []), r.tombs.project));
     ready = true;
   } catch {

@@ -7,6 +7,7 @@
  */
 
 import type { ToolGroup } from "@/lib/agent/loop";
+import { GROUP_GUIDES } from "@/lib/agent/prompt";
 import type { Tool } from "@/lib/agent/types";
 import { calculateTool } from "./calculate";
 import { documentTools } from "./documents";
@@ -55,12 +56,14 @@ export function buildToolGroups(): ToolGroup[] {
       name: "files",
       description: "create real PDF, Word, Excel and PowerPoint files (covers, charts, pictures, totals)",
       tools: documentTools,
+      guide: GROUP_GUIDES.files,
     },
     {
       name: "image_editing",
       description:
         "edit pictures: AI edits (edit_image), Arabic/English text on images with real fonts, shapes, logos/overlays, crop/resize to social sizes, colors, collages, layered designs (posters, posts, ads), view_image to check results",
       tools: [editImageTool, ...imageEditTools],
+      guide: GROUP_GUIDES.image_editing,
     },
     {
       name: "live_info",
@@ -101,7 +104,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   ...(VIDEO_ENABLED ? [{ group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ }] : []),
   {
     group: "automation",
-    re: /ذك[ّ]?رني|نبهني|كل (يوم|صباح|اسبوع|أسبوع|ليلة|جمعة|سبت|احد|أحد|اثنين|تلات|ثلاثاء|اربع|أربعاء|خميس)|يوميا|يوميًا|جدول(ي|ل|ها|ه)|مواعيد زميل|في الخلفية|تذكير|remind|every (day|morning|evening|week|night|mon|tue|wed|thu|fri|sat|sun)|\bdaily\b|schedule (a|this|it)|in the background|احفظ (الطريقة|الاسلوب|الأسلوب|دي ك|ده ك)|مهارة جديدة|save (this )?as a skill/,
+    re: /[ذف]ك[ّ]?ر(ني|يني)|نب[ّ]?هني|صح[ّ]?يني|كل (يوم|صباح|اسبوع|أسبوع|ليلة|جمعة|سبت|احد|أحد|اثنين|تلات|ثلاثاء|اربع|أربعاء|خميس)|يوميا|يوميًا|جدول(ي|ل|ها|ه)|مواعيد زميل|في الخلفية|تذكير|remind|every (day|morning|evening|week|night|mon|tue|wed|thu|fri|sat|sun)|\bdaily\b|schedule (a|this|it)|in the background|احفظ (الطريقة|الاسلوب|الأسلوب|دي ك|ده ك)|مهارة جديدة|save (this )?as a skill/,
   },
   {
     group: "mini_apps",

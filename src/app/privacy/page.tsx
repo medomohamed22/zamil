@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           title: "What we store",
           body: [
             "Your chats, memories and projects, so you can use them on any device. You can delete them in Settings at any time.",
-            "Memory: Zamil may save short facts you share that help later — your name, work, language and the style you like — by itself or when you ask. It never saves passwords, card or ID numbers, exact addresses, or health, religious, political or sexual details. See and delete them in Settings → Memory, or turn memory off. Temporary chats are never remembered.",
+            "Memory: Zamil may save short facts you share that help later — your name, work, language and the style you like — by itself or when you ask. It never saves passwords, card or ID numbers, exact addresses, or health, religious, political or sexual details. See and delete them in Settings → Memory, or turn memory off. When something changes, its earlier value is kept as history with the memory. Once a week Zamil joins duplicates and removes what no longer matters (never what you asked it to remember), and you can undo it. Temporary chats are never remembered.",
             "Images and files Zamil creates are stored for 30 days, then deleted automatically.",
             "Share links: when you tap Share, a read-only copy of that chat is kept for 30 days; anyone with the link can view it.",
             "Your plan and payments: the Pi payment ID, the amount in Pi, the transaction ID and the date. Payments are made in Pi through the Pi Wallet; we never handle card or bank details.",
@@ -65,7 +65,7 @@ export default function PrivacyPage() {
           title: "ما نحفظه",
           body: [
             "محادثاتك وذاكرتك ومشاريعك، لتستخدمها من أي جهاز، ويمكنك حذفها من الإعدادات في أي وقت.",
-            "الذاكرة: قد يحفظ زميل معلومات قصيرة تفيد لاحقًا — اسمك وعملك ولغتك والأسلوب الذي تحبه — من تلقاء نفسه أو عندما تطلب. لا يحفظ أبدًا كلمات السر أو أرقام البطاقات والهوية أو العناوين الدقيقة أو التفاصيل الصحية أو الدينية أو السياسية أو الجنسية. يمكنك رؤيتها وحذفها من الإعدادات ← الذاكرة أو إيقاف الذاكرة. المحادثات المؤقتة لا تُحفظ أبدًا.",
+            "الذاكرة: قد يحفظ زميل معلومات قصيرة تفيد لاحقًا — اسمك وعملك ولغتك والأسلوب الذي تحبه — من تلقاء نفسه أو عندما تطلب. لا يحفظ أبدًا كلمات السر أو أرقام البطاقات والهوية أو العناوين الدقيقة أو التفاصيل الصحية أو الدينية أو السياسية أو الجنسية. يمكنك رؤيتها وحذفها من الإعدادات ← الذاكرة أو إيقاف الذاكرة. عندما تتغيّر معلومة تُحفظ قيمتها السابقة معها كتاريخ. ومرة كل أسبوع يدمج زميل المكرر ويحذف ما لم يعد مهمًا (ولا يحذف أبدًا ما طلبت تذكّره)، ويمكنك التراجع. المحادثات المؤقتة لا تُحفظ أبدًا.",
             "الصور والملفات التي يصنعها زميل تُحفظ لمدة 30 يومًا ثم تُحذف تلقائيًا.",
             "روابط المشاركة: عند الضغط على «مشاركة» نحفظ نسخة للقراءة فقط لمدة 30 يومًا، ويراها أي شخص معه الرابط.",
             "باقتك ومدفوعاتك: معرّف الدفعة في Pi والمبلغ بعملة Pi ومعرّف المعاملة والتاريخ. الدفع يتم بعملة Pi عبر محفظة Pi، ولا نتعامل مع بطاقات أو حسابات بنكية.",

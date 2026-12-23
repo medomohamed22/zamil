@@ -131,6 +131,7 @@ export interface LoopCheckpoint {
   trusted: string[];
   privateDataSeen?: boolean;
   expert?: string;
+  skill?: string;
   reviewed?: boolean;
   toolErrors: number;
   resultChars: number;
@@ -148,6 +149,8 @@ export interface ToolGroup {
   name: string;
   description: string;
   tools: Tool[];
+  /** How to use it well: given to the model when the group is loaded. */
+  guide?: string;
 }
 
 /* Argument validation (JSON Schema) — bad arguments go back to the model
@@ -285,7 +288,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         if (!g) throw new Error(`No tool group "${name}".`);
         if (activeGroups.has(name)) return { text: `${name} is already loaded: ${g.tools.map((t) => t.name).join(", ")}.` };
         activate(name);
-        return { text: `Loaded: ${g.tools.map((t) => t.name).join(", ")}. You can call them now.` };
+        return { text: `Loaded: ${g.tools.map((t) => t.name).join(", ")}. You can call them now.${g.guide ? `\n\nHow to use them:\n${g.guide}` : ""}` };
       },
     };
     active.push(loadTools);
@@ -298,8 +301,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const callsPerTool = new Map<string, number>(input.resume?.calls);
 
   const cp = input.resume;
+  const guides = groups.filter((g) => activeGroups.has(g.name) && g.guide).map((g) => `\n\n# ${g.name} tools\n${g.guide}`).join("");
+  const volatile = (input.systemVolatile ?? "") + guides;
   const messages: WireMessage[] = cp?.messages ?? [
-    { role: "system", content: input.systemPrompt, ...(input.systemVolatile ? { volatile: input.systemVolatile } : {}) },
+    { role: "system", content: input.systemPrompt, ...(volatile ? { volatile } : {}) },
     ...input.turns.map((t): WireMessage =>
       t.role === "user"
         ? { role: "user", content: t.content }
@@ -324,6 +329,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let draft: EmailDraft | undefined = cp?.draft;
   let todos: TodoItem[] | undefined = cp?.todos;
   let task: AgentReply["task"];
+  let skill: string | undefined = cp?.skill;
   const videos: ProducedVideo[] = [];
   let text = cp?.text ?? "";
   const usedAsIngredient = new Set<string>(cp?.used);
@@ -541,6 +547,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (result.answered && stepCalls === 1) answered = true;
       if (result.engine) expert = result.engine;
       if (result.task) task = result.task;
+      if (result.skill) skill = result.skill;
       if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
       for (const s of result.sources ?? []) ctx.trustedUrls?.add(normalizeUrl(s.url));
       const numbered = numberSources(sources, result.sources);
@@ -664,6 +671,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ...(draft ? { draft } : {}),
         ...(todos ? { todos } : {}),
         ...(expert ? { expert } : {}),
+        ...(skill ? { skill } : {}),
       };
       if (!(await input.onStep(saved))) {
         paused = true;
@@ -699,6 +707,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(todos ? { todos } : {}),
     ...(videos.length ? { videos } : {}),
     ...(task ? { task } : {}),
+    ...(skill ? { skill } : {}),
     usage: { ...usage, steps, model, ...(expert ? { expert } : {}) },
   };
   return {

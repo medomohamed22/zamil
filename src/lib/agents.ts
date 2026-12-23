@@ -69,6 +69,10 @@ export interface ChatMessage {
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** Connected-app actions waiting for (or after) the user's approval. */
   approvals?: PendingApproval[];
+  /** The user's own skill this reply followed. */
+  skill?: string;
+  /** Offer to turn this work into a skill, or to improve the skill it used. */
+  learn?: { type: "new" | "improve"; skill?: string };
   /** A plan to approve, or a background task whose progress and result this message shows. */
   task?: TaskRef;
   /** The agent's task plan for this reply (todo_write). */

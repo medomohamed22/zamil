@@ -132,13 +132,25 @@ export function parseMemories(raw: unknown): MemoryItem[] {
   const out: MemoryItem[] = [];
   for (const m of raw.slice(0, 90)) {
     if (typeof m !== "object" || m === null) continue;
-    const { id, text, kind, projectId } = m as { id?: unknown; text?: unknown; kind?: unknown; projectId?: unknown };
+    const { id, text, kind, projectId, source, was, ...r } = m as { id?: unknown; text?: unknown; kind?: unknown; projectId?: unknown; source?: unknown; was?: unknown } & Record<string, unknown>;
+    const ms = (v: unknown) => (typeof v === "number" && v > 0 && v < 8e12 ? v : undefined);
+    const history = (Array.isArray(was) ? was : []).slice(0, 3).flatMap((w) => {
+      const x = (w ?? {}) as { text?: unknown; until?: unknown; from?: unknown };
+      const until = ms(x.until);
+      const from = ms(x.from);
+      return typeof x.text === "string" && until ? [{ text: x.text.replace(/\s+/g, " ").trim().slice(0, 300), until, ...(from ? { from } : {}) }] : [];
+    });
     if (typeof id === "string" && MEMORY_ID.test(id) && typeof text === "string" && text.trim()) {
       out.push({
         id,
         text: text.replace(/\s+/g, " ").trim().slice(0, 300),
         ...(typeof kind === "string" && (MEMORY_KINDS as readonly string[]).includes(kind) ? { kind: kind as MemoryKind } : {}),
         ...(typeof projectId === "string" && PROJECT_ID.test(projectId) ? { projectId } : {}),
+        ...(source === "user" || source === "auto" ? { source } : {}),
+        ...(ms(r.updatedAt) ? { updatedAt: ms(r.updatedAt) } : {}),
+        ...(ms(r.at) ? { at: ms(r.at) } : {}),
+        ...(ms(r.until) ? { until: ms(r.until) } : {}),
+        ...(history.length ? { was: history } : {}),
       });
     }
   }

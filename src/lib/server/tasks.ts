@@ -7,6 +7,7 @@
 import { createHmac } from "node:crypto";
 import { after } from "next/server";
 import { SCHEDULED_CAP_MICROS, SCHEDULED_UNITS, TASK_CAP_MICROS, TASK_UNITS, AGENT_LIMITS } from "@/lib/agentLimits";
+import { learnFrom } from "@/lib/agent/learn";
 import { runAgent, type LoopCheckpoint } from "@/lib/agent/loop";
 import { systemPromptParts } from "@/lib/agent/prompt";
 import type { AgentEvent, AgentReply, ChatTurn, PendingApproval, ProducedFile, ToolStep } from "@/lib/agent/types";
@@ -47,7 +48,7 @@ interface Claimed {
   gave_up?: boolean;
 }
 
-export type TaskResult = Pick<AgentReply, "text" | "files" | "images" | "sources" | "todos" | "draft" | "usage"> & { approvals?: PendingApproval[] };
+export type TaskResult = Pick<AgentReply, "text" | "files" | "skill" | "learn" | "images" | "sources" | "todos" | "draft" | "usage"> & { approvals?: PendingApproval[] };
 
 /* ------------------------------ Waking up ------------------------------ */
 
@@ -228,7 +229,7 @@ export async function runTask(id?: string): Promise<boolean> {
       later: () => {},
       background: true,
     });
-    const system = systemPromptParts(kit.tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta");
+    const system = systemPromptParts(kit.tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", tz);
     const started = Date.now();
     const known = memories.length ? `\n\n# What you know about the user\n${memories.map((m) => `- ${m.text}`).join("\n")}` : "";
     const emit = (e: AgentEvent) => {
@@ -279,6 +280,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const { reply } = result;
     const text = reply.text.replace(/\n*<<suggest:[^>]*>>\s*$/, "").trim();
     if (!text && !reply.files?.length && !reply.images?.length) return await fail("failed");
+    const learn = t.input.scheduled ? undefined : learnFrom({ tools: steps.filter((s) => s.status === "done").map((s) => s.name).filter((n, i, all) => all.indexOf(n) === i), toolErrors: result.toolErrors, skillUsed: reply.skill, userText: "", paid: true });
     const done: TaskResult = {
       text,
       ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) ? { ...f, base64: "" } : f)) } : {}),
@@ -286,6 +288,8 @@ export async function runTask(id?: string): Promise<boolean> {
       ...(reply.sources ? { sources: reply.sources } : {}),
       ...(reply.todos ? { todos: reply.todos } : {}),
       ...(reply.draft ? { draft: reply.draft } : {}),
+      ...(reply.skill ? { skill: reply.skill } : {}),
+      ...(learn ? { learn } : {}),
       ...(approvals.length ? { approvals } : {}),
       ...(reply.usage ? { usage: { ...reply.usage, ...(isAdminUsername(t.username) ? { cost: meter.bill() } : {}) } } : {}),
     };

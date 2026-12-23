@@ -51,7 +51,7 @@ describe("skills", () => {
     const skills = [{ name: "a", description: "use for a", body: "" }];
     const withTool = buildSystemPrompt(buildTools({ webSearch: true }), skills, new Date("2026-12-19"));
     expect(withTool).toContain("- a: use for a");
-    expect(withTool).toContain("Today's date: 2026-12-19");
+    expect(withTool).toContain("Today's date: Saturday 2026-12-19");
     expect(buildSystemPrompt([], skills)).not.toContain("# Skills");
   });
 });

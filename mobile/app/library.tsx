@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -10,9 +10,11 @@ import { Press } from "~/ui/Press";
 import { Screen } from "~/ui/Screen";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
+import { track } from "~/lib/track";
 
 /** Every image and file Zamil made, across chats. */
 export default function Library() {
+  useEffect(() => track("view_library"), []);
   const c = useColors();
   const t = useT();
   const lang = useLang();

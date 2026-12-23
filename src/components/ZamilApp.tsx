@@ -22,6 +22,7 @@ import type { ToolHint } from "@/components/ToolMenu";
 import { TasksView } from "@/components/TasksView";
 import { AssistantsView } from "@/components/AssistantsView";
 import { piAuthHeader } from "@/lib/client/pi";
+import { track } from "@/lib/client/track";
 import type { AssistantRow } from "@/lib/assistants";
 import { SkillSheet } from "@/components/SkillForm";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
@@ -1022,7 +1023,7 @@ export default function ZamilApp() {
       const late = (chatsRef.current.find((c) => c.id === chatId)?.messages.find((m) => m.id === agentId)?.added ?? []).filter((a) => !a.ok).map((a) => a.text);
       if (late.length) {
         updateAgentMessage(chatId, agentId, (m) => ({ added: m.added?.filter((a) => a.ok) }));
-        window.setTimeout(() => void sendRef.current?.(late.join("\n")), 150);
+        window.setTimeout(() => void sendRef.current?.(late.join("\n"), undefined, undefined, undefined, chatId), 150);
       }
       setSending(false);
       updateAgentMessage(chatId, agentId, (m) => ({
@@ -1040,16 +1041,18 @@ export default function ZamilApp() {
     aiOverride?: { apiKey?: string; model?: string },
     attachments?: Attachment[],
     toolHint?: ToolHint,
+    /** The chat it belongs to, when that may not be the open one. */
+    intoChat?: string,
   ) {
     if (sending) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      queuedRef.current = () => void sendMessage(text, aiOverride, attachments, toolHint);
+      queuedRef.current = () => void sendMessage(text, aiOverride, attachments, toolHint, intoChat);
       setQueued(true);
       return;
     }
     setQueued(false);
     // Ensure there is a conversation to send in.
-    let chatId = activeChatId;
+    let chatId = intoChat ?? activeChatId;
     if (!chatId) {
       const chat = newConversation();
       chatId = chat.id;
@@ -1085,7 +1088,7 @@ export default function ZamilApp() {
     else await executeTurn(targetId, historyForApi, aiOverride, { toolHint });
   }
 
-  const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
+  const sendRef = useRef<typeof sendMessage | null>(null);
   useEffect(() => {
     sendRef.current = sendMessage;
   });
@@ -1378,8 +1381,14 @@ export default function ZamilApp() {
     setChats((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned, updatedAt: Date.now() } : c)));
   }
 
+  // Counted once per visit, when signed in (see lib/events).
+  useEffect(() => {
+    if (account) track("open");
+  }, [account]);
+
   function go(next: View) {
     setView(next);
+    if (next === "assistants" || next === "library" || next === "projects" || next === "tasks") track(`view_${next}`);
     if (next === "tasks") setTasksDot(false);
     setDrawerOpen(false);
   }
@@ -1388,6 +1397,7 @@ export default function ZamilApp() {
    * keeps the partial text already shown. */
   function stopSending() {
     if (demoStopRef.current) demoStopRef.current();
+    if (abortRef.current) track("stopped");
     abortRef.current?.abort();
   }
 

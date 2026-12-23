@@ -16,11 +16,13 @@ import { IconButton } from "~/ui/Button";
 import { Icon } from "~/ui/Icon";
 import { Press } from "~/ui/Press";
 import { Txt } from "~/ui/Txt";
+import { track } from "~/lib/track";
 
 type Phase = "idle" | "listening" | "thinking" | "speaking";
 
 /** Talk with Zamil: listen → send → read the answer aloud → listen again (Android's own speech engines). */
 export default function VoiceScreen() {
+  useEffect(() => track("voice"), []);
   const t = useT();
   const lang = useLang();
   const insets = useSafeAreaInsets();

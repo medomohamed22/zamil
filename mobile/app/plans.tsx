@@ -6,9 +6,11 @@ import { Button } from "~/ui/Button";
 import { Row, Screen, Section } from "~/ui/Screen";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
+import { track } from "~/lib/track";
 
 /** Your plan and today's usage. Passes are bought with Pi in the Pi Browser. */
 export default function Plans() {
+  useEffect(() => track("view_plans"), []);
   const c = useColors();
   const t = useT();
   const lang = useLang();

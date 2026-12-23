@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Project } from "@/lib/client/projects";
@@ -10,9 +10,11 @@ import { Row, Screen, Section } from "~/ui/Screen";
 import { Sheet, type SheetRef } from "~/ui/Sheet";
 import { Txt } from "~/ui/Txt";
 import { fonts, radius, useColors } from "~/ui/theme";
+import { track } from "~/lib/track";
 
 /** Projects: a name and standing instructions; chats in a project share them (and its memories). */
 export default function Projects() {
+  useEffect(() => track("view_projects"), []);
   const c = useColors();
   const t = useT();
   const lang = useLang();

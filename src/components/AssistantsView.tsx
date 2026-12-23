@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ASSISTANT_ICONS, templates, type AssistantRow } from "@/lib/assistants";
 import { piAuthHeader } from "@/lib/client/pi";
+import { STUDIO_TEXT } from "@/lib/studioText";
 import { ReadError, readFileText } from "@/lib/client/readFile";
 import type { UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
@@ -22,89 +23,6 @@ interface Studio {
 }
 type Draft = Omit<AssistantRow, "id"> & { id?: string };
 
-const L = {
-  en: {
-    tabs: ["Assistants", "File library"],
-    mine: "Your assistants",
-    ready: "Ready to use",
-    make: "Make your own",
-    idea: "Describe it: “a nutrition coach for athletes”…",
-    build: "Create",
-    building: "Creating…",
-    blank: "Start from blank",
-    chat: "Chat",
-    edit: "Edit",
-    del: "Delete",
-    add: "Add",
-    save: "Save",
-    cancel: "Cancel",
-    name: "Name",
-    desc: "What it does",
-    instr: "How it works",
-    starters: "Suggested questions (one per line)",
-    skills: "Its skills",
-    files: "Its files",
-    filesHint: "Nothing chosen = it can look in all your files.",
-    noSkills: "You have no saved skills yet.",
-    noFiles: "Your library is empty.",
-    upload: "Add files",
-    libHint: "Upload once, ask from any chat: “what does my lease say about renewal?”. Only the text is kept.",
-    empty: "No files yet",
-    reading: "Reading",
-    pages: "{n} characters",
-    used: "{a} of {b} files · {p}% of the space",
-    paid: "Assistants and the file library are part of the paid passes.",
-    plans: "See plans",
-    limit: "Your plan is full. Delete something or get a bigger plan.",
-    space: "Not enough space left for this file.",
-    full: "The library is full right now. Please try later.",
-    big: "This file is too large.",
-    bad: "Couldn't read this file.",
-    err: "Couldn't connect. Please try again.",
-    icon: "Icon",
-  },
-  ar: {
-    tabs: ["المساعدون", "مكتبة الملفات"],
-    mine: "مساعدوك",
-    ready: "جاهزون للاستخدام",
-    make: "اعمل مساعدك",
-    idea: "اوصفه: «مدرب تغذية للرياضيين»…",
-    build: "إنشاء",
-    building: "جارٍ الإنشاء…",
-    blank: "ابدأ من الصفر",
-    chat: "محادثة",
-    edit: "تعديل",
-    del: "حذف",
-    add: "إضافة",
-    save: "حفظ",
-    cancel: "إلغاء",
-    name: "الاسم",
-    desc: "ماذا يفعل",
-    instr: "كيف يعمل",
-    starters: "أسئلة مقترحة (سؤال في كل سطر)",
-    skills: "مهاراته",
-    files: "ملفاته",
-    filesHint: "إذا لم تختر شيئًا فسيبحث في كل ملفاتك.",
-    noSkills: "لا توجد مهارات محفوظة بعد.",
-    noFiles: "مكتبتك فارغة.",
-    upload: "إضافة ملفات",
-    libHint: "ارفع الملف مرة واسأل عنه من أي محادثة: «عقد الشقة بيقول ايه عن التجديد؟». نحفظ النص فقط.",
-    empty: "لا توجد ملفات بعد",
-    reading: "جارٍ قراءة",
-    pages: "{n} حرف",
-    used: "{a} من {b} ملفات · {p}% من المساحة",
-    paid: "المساعدون ومكتبة الملفات متاحان في الباقات المدفوعة.",
-    plans: "عرض الباقات",
-    limit: "امتلأت حدود باقتك. احذف شيئًا أو اختر باقة أكبر.",
-    space: "المساحة المتبقية لا تكفي هذا الملف.",
-    full: "المكتبة ممتلئة الآن. حاول لاحقًا.",
-    big: "هذا الملف كبير جدًا.",
-    bad: "تعذّرت قراءة هذا الملف.",
-    err: "تعذّر الاتصال. حاول مرة أخرى.",
-    icon: "الأيقونة",
-  },
-} as const;
-
 const card = "rounded-2xl border border-black/10 p-3.5 dark:border-white/15";
 const small = "min-h-9 rounded-full border border-black/15 px-3.5 text-xs font-semibold disabled:opacity-40 dark:border-white/20";
 const dark = "border-transparent bg-black text-white dark:bg-white dark:text-black";
@@ -119,7 +37,7 @@ async function api<T>(body: Record<string, unknown>): Promise<T> {
 
 /** Specialised assistants, and the files the user keeps with Zamil. */
 export function AssistantsView({ lang, onChat, onPlans, onDeleted }: { lang: UILang; onChat: (a: AssistantRow, starter?: string) => void; onPlans: () => void; onDeleted?: (id: string) => void }) {
-  const s = L[lang];
+  const s = STUDIO_TEXT[lang];
   const [tab, setTab] = useState(0);
   const [data, setData] = useState<Studio | null>(null);
   const [error, setError] = useState("");

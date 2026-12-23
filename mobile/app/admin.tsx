@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { eventName, FUNNEL, groupOf, type EventGroup, type Insights } from "@/lib/events";
 import { api } from "~/lib/api";
 import { useLang } from "~/lib/i18n";
-import { Screen, Section } from "~/ui/Screen";
+import { Row, Screen, Section } from "~/ui/Screen";
 import { Txt } from "~/ui/Txt";
 import { useColors } from "~/ui/theme";
 
@@ -20,8 +21,10 @@ export default function Admin() {
   const lang = useLang();
   const [s, setS] = useState<Stats | null>(null);
   const [err, setErr] = useState(false);
+  const [use, setUse] = useState<Insights | null>(null);
   useEffect(() => {
     api<Stats>("/api/admin/stats", {}).then(setS, () => setErr(true));
+    api<Insights>("/api/admin/insights", { days: 30 }).then(setUse, () => {});
   }, []);
   const cell = (label: string, value: number | string | undefined) => (
     <View key={label} style={{ width: "50%", padding: 14, gap: 4 }}>
@@ -33,6 +36,16 @@ export default function Admin() {
       </Txt>
     </View>
   );
+  const events = (title: string, groups: EventGroup[]) => {
+    const list = use?.events.filter((e) => groups.includes(groupOf(e.event))).slice(0, 12) ?? [];
+    return list.length ? (
+      <Section title={title}>
+        {list.map((e, i) => (
+          <Row key={e.event} label={eventName(e.event, lang)} value={`${e.users} · ×${e.n}`} last={i === list.length - 1} />
+        ))}
+      </Section>
+    ) : null;
+  };
   return (
     <Screen title={lang === "ar" ? "لوحة الأدمن" : "Admin"}>
       {!s && !err && <ActivityIndicator color={c.text} />}
@@ -60,6 +73,17 @@ export default function Admin() {
               {cell("PI/USD", s.piUsd?.toFixed(4))}
             </View>
           </Section>
+          {use && (
+            <>
+              <Section title={lang === "ar" ? "من الدخول للدفع (30 يوم)" : "Sign-in to paying (30 days)"}>
+                {FUNNEL.map((f, i) => (
+                  <Row key={f.key} label={f[lang]} value={String(use.funnel[f.key])} last={i === FUNNEL.length - 1} />
+                ))}
+              </Section>
+              {events(lang === "ar" ? "الميزات (ناس · مرات)" : "Features (people · times)", ["feature"])}
+              {events(lang === "ar" ? "الناس بتقف فين" : "Where people stop", ["stop", "error"])}
+            </>
+          )}
         </>
       )}
     </Screen>

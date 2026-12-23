@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { track } from "@/lib/server/track";
 import { AGENT_LIMITS, TASK_UNITS } from "@/lib/agentLimits";
 import { parseMemories } from "@/lib/agent/request";
 import { createTask, validTz } from "@/lib/tools/automation";
@@ -86,6 +87,7 @@ export async function POST(req: NextRequest) {
         if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
         const q = await piQuota(uid, "message", 1);
         if (!q.ok) return no("quota_exceeded", 429, { tier: q.tier, limit: q.limit });
+        after(() => track(uid, ["agent_mode"]));
         return ok(await makePlan(uid, session.username, prompt, plainTurns(b.messages, 12_000)));
       }
       case "start": {
@@ -112,6 +114,7 @@ export async function POST(req: NextRequest) {
         }).catch(() => null);
         if (!taskId) return no("too_many", 409);
         kickTask(taskId);
+        after(() => track(uid, ["task"]));
         return ok({ id: taskId, title });
       }
       default:

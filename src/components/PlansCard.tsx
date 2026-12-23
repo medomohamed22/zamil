@@ -1,7 +1,8 @@
 "use client";
 
 import { fetchMe } from "@/lib/client/me";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { track } from "@/lib/client/track";
 import { buyWithPi, getQuote, inPiBrowser } from "@/lib/client/pi";
 import { AGENT_LIMITS } from "@/lib/agentLimits";
 import { t, type UILang } from "@/lib/i18n";
@@ -50,6 +51,21 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
     void load();
   }, [load]);
 
+  // "Saw the plans" means the card was really on screen, not just further down in Settings.
+  const card = useRef<HTMLDivElement>(null);
+  const loaded = plans !== null;
+  useEffect(() => {
+    if (!loaded || !card.current) return;
+    const seen = new IntersectionObserver((e) => {
+      if (e.some((x) => x.isIntersecting)) {
+        track("view_plans");
+        seen.disconnect();
+      }
+    });
+    seen.observe(card.current);
+    return () => seen.disconnect();
+  }, [loaded]);
+
   async function buy(item: Item) {
     setState({ item, phase: "quote" });
     try {
@@ -83,7 +99,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
   ];
 
   return (
-    <section className="mt-5 rounded-2xl border border-black/10 p-4 dark:border-white/10 sm:p-5">
+    <section ref={card} className="mt-5 rounded-2xl border border-black/10 p-4 dark:border-white/10 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-bold">{t(lang, "plansTitle")}</h3>

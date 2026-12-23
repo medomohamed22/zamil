@@ -14,7 +14,7 @@ import { textDir, useLang, useT } from "~/lib/i18n";
 import { authHeader } from "~/lib/session";
 import { haptic } from "~/native/haptics";
 import { speechAvailable, useDictation } from "~/native/speech";
-import { sendMessage, stopReply, type ToolHint } from "~/store/send";
+import { sendMessage, steerReply, stopReply, type ToolHint } from "~/store/send";
 import { useChats } from "~/store/chats";
 import { useMe } from "~/store/me";
 import { Icon } from "~/ui/Icon";
@@ -62,6 +62,9 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
 
   const reading = atts.some((a) => a.extract === "reading");
   const empty = text.trim() === "" && atts.length === 0;
+  // While a reply runs, text can be added to it (paid passes, like the website).
+  const steerable = sending && me !== null && me.user.tier !== "free";
+  const canSteer = steerable && text.trim() !== "" && atts.length === 0;
 
   useImperativeHandle(ref, () => ({
     prefill(next, h) {
@@ -138,6 +141,12 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
   function submit() {
     if (dictation.listening) dictation.stop();
     const msg = text.trim();
+    if (sending) {
+      if (!canSteer) return;
+      setText("");
+      steerReply(msg);
+      return;
+    }
     if ((!msg && !atts.length) || sending || reading) return;
     if (maxChars && msg.length > maxChars) return toast(t("trialTooLong").replace("{n}", String(maxChars)));
     const files = atts;
@@ -180,7 +189,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
           ref={inputRef}
           value={text}
           onChangeText={setText}
-          placeholder={hint ? t(HINTS.find((h) => h.id === hint)!.key) : t("message")}
+          placeholder={steerable ? t("steerPlaceholder") : hint ? t(HINTS.find((h) => h.id === hint)!.key) : t("message")}
           placeholderTextColor={c.muted}
           multiline
           maxLength={maxChars}
@@ -229,7 +238,10 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
             </Animated.View>
           )}
           {sending ? (
-            <IconButton name="stop" label={t("stop")} filled onPress={stopReply} />
+            <>
+              {canSteer && <IconButton name="send" label={t("steerSend")} onPress={submit} />}
+              <IconButton name="stop" label={t("stop")} filled onPress={stopReply} />
+            </>
           ) : dictation.listening || empty ? (
             <Press
               onPress={() => {

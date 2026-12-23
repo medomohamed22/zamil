@@ -22,6 +22,7 @@ import { fileToDataUrl } from "~/lib/media";
 import { authHeader } from "~/lib/session";
 import { haptic } from "~/native/haptics";
 import { replyFinished } from "~/native/notify";
+import { track } from "~/lib/track";
 import { useChats } from "./chats";
 
 export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code" | "deep";
@@ -29,14 +30,15 @@ type Rewrite = "shorter" | "longer" | "simpler" | "smarter";
 
 let controller: AbortController | null = null;
 let currentRun: string | null = null;
+let running: { chatId: string; agentId: string } | null = null;
 
 const s = () => useChats.getState();
 const lang = () => useLangStore.getState().lang;
 
 /** Send a message in the open chat (a new chat if none is open). */
-export async function sendMessage(text: string, attachments?: Attachment[], toolHint?: ToolHint) {
+export async function sendMessage(text: string, attachments?: Attachment[], toolHint?: ToolHint, intoChat?: string) {
   if (s().sendingId) return;
-  let chatId = s().activeId;
+  let chatId = intoChat ?? s().activeId;
   if (!chatId) chatId = s().newChat();
   const chat = s().chats.find((c) => c.id === chatId)!;
   const userMsg: ChatMessage = {
@@ -80,10 +82,27 @@ export async function editAndResend(userMsgId: string, text: string) {
   await executeTurn(chatId, messagesForApi(withInlinePhotos(msgs)), {});
 }
 
+/** Add to, or correct, the reply that is running now. If it arrives too late it goes out as the next message. */
+export function steerReply(text: string) {
+  if (!currentRun || !running) return;
+  s().updateMessage(running.chatId, running.agentId, (m) => ({ added: [...(m.added ?? []), { text, ok: false }] }));
+  haptic.send();
+  void api("/api/ai/steer", { runId: currentRun, text }).catch(() => {});
+}
+
 /** Stop: tell the server first (it keeps app replies going if the phone disconnects), then hang up. */
 export function stopReply() {
+  if (currentRun) track("stopped");
   if (currentRun) void api("/api/ai/stop", { runId: currentRun }).catch(() => {});
   controller?.abort();
+}
+
+function deviceTz(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Photos kept as files on the phone go to the server as data URLs again. */
@@ -120,6 +139,7 @@ async function executeTurn(
   controller = ctrl;
   const runId = uid().replace(/[^\w-]/g, "").padEnd(12, "0").slice(0, 40);
   currentRun = runId;
+  running = { chatId, agentId };
   s().setSending(chatId);
   const st = s();
   const chat = st.chats.find((c) => c.id === chatId)!;
@@ -155,6 +175,9 @@ async function executeTurn(
         stream: true,
         client: "android",
         runId,
+        steer: true,
+        ...(chat.assistant ? { assistantId: chat.assistant.id } : {}),
+        tz: deviceTz(),
       }),
       signal: ctrl.signal,
     });
@@ -180,9 +203,14 @@ async function executeTurn(
     if (!ctrl.signal.aborted) fail((err as { code?: AgentErrorCode }).code);
   } finally {
     if (controller === ctrl) controller = null;
-    if (currentRun === runId) currentRun = null;
+    if (currentRun === runId) {
+      currentRun = null;
+      running = null;
+    }
     s().setSending(null);
+    const late = (s().chats.find((c) => c.id === chatId)?.messages.find((m) => m.id === agentId)?.added ?? []).filter((a) => !a.ok).map((a) => a.text);
     update((m) => ({
+      ...(late.length ? { added: m.added?.filter((a) => a.ok) } : {}),
       streaming: false,
       activeTool: undefined,
       pendingImages: undefined,
@@ -193,6 +221,8 @@ async function executeTurn(
       const m = s().chats.find((c) => c.id === chatId)?.messages.find((x) => x.id === agentId);
       replyFinished(chatId, chat.title || titleFrom(question), visibleText(m?.text ?? ""));
     } else if (!ctrl.signal.aborted) haptic.warn();
+    // Into its own chat, even if another one is open by now.
+    if (late.length) setTimeout(() => s().chats.some((c) => c.id === chatId) && void sendMessage(late.join("\n"), undefined, undefined, chatId), 200);
   }
 }
 
@@ -253,6 +283,18 @@ async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId
           ],
         }));
         s().setMemories((prev) => (change.action === "saved" ? [...prev.filter((x) => x.id !== change.item.id), change.item] : prev.filter((x) => x.id !== change.id)));
+        break;
+      }
+      case "steered": {
+        const left = [...event.texts];
+        update((m) => ({
+          added: m.added?.map((a) => {
+            const i = a.ok ? -1 : left.indexOf(a.text);
+            if (i < 0) return a;
+            left.splice(i, 1);
+            return { ...a, ok: true };
+          }),
+        }));
         break;
       }
       case "todos":

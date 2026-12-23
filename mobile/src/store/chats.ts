@@ -19,7 +19,7 @@ interface ChatsState {
   projects: Project[];
   setChats: (fn: (prev: ChatConversation[]) => ChatConversation[]) => void;
   setActive: (id: string | null) => void;
-  newChat: (opts?: { projectId?: string; temporary?: boolean }) => string;
+  newChat: (opts?: { projectId?: string; temporary?: boolean; assistant?: ChatConversation["assistant"] }) => string;
   updateChat: (id: string, fn: (c: ChatConversation) => ChatConversation) => void;
   updateMessage: (chatId: string, msgId: string, patch: Patch) => void;
   removeChat: (id: string) => void;
@@ -98,7 +98,7 @@ export const useChats = create<ChatsState>((set, get) => {
     },
     setActive: (id) => set({ activeId: id }),
     newChat: (opts) => {
-      const chat = { ...newConversation(), ...(opts?.projectId ? { projectId: opts.projectId } : {}), ...(opts?.temporary ? { temporary: true } : {}) };
+      const chat = { ...newConversation(), ...(opts?.projectId ? { projectId: opts.projectId } : {}), ...(opts?.temporary ? { temporary: true } : {}), ...(opts?.assistant ? { assistant: opts.assistant } : {}) };
       set((s) => ({ chats: [chat, ...s.chats], activeId: chat.id }));
       return chat.id;
     },

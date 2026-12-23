@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { piAuthHeader } from "@/lib/client/pi";
 import { AdminAi } from "./AdminAi";
+import { AdminInsights } from "./AdminInsights";
 import type { DayStats } from "@/lib/admin";
 
 interface Stats {
@@ -336,6 +337,8 @@ export function AdminView() {
                 </ul>
               </section>
             </div>
+
+            <AdminInsights lang={lang} />
 
             <AdminAi lang={lang} />
 

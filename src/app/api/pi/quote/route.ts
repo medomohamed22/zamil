@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { track } from "@/lib/server/track";
 import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
 
 const QUOTE_TTL_SECONDS = 600;
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
       req.signal,
     );
     if (q.error) return NextResponse.json({ error: q.error }, { status: 409 });
+    after(() => track(session.uid, ["pay_start"]));
     return NextResponse.json({
       quoteId: id,
       item: item.id,

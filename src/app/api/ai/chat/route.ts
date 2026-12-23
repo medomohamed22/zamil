@@ -38,6 +38,8 @@ import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
 import { agentDb, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate, piQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
+import { track } from "@/lib/server/track";
+import { featuresOf } from "@/lib/events";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
 import { isArabicText } from "@/lib/i18n";
@@ -162,6 +164,7 @@ export async function POST(req: NextRequest) {
   if (lastText.length > FREE_TRIAL.inputChars) {
     const u = await piDb<{ tier?: string } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
     if (!u || u.tier === "free") {
+      after(() => track(session.uid, ["stop_long"]));
       return NextResponse.json({ error: "trial_too_long", limit: FREE_TRIAL.inputChars }, { status: 413 });
     }
   }
@@ -184,12 +187,14 @@ export async function POST(req: NextRequest) {
   }
   if (msgQuota.error === "no_user") return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (msgQuota.error === "rate_limited") {
+    after(() => track(session.uid, ["stop_rate"]));
     return NextResponse.json(
       { error: "rate_limited", message: "Too many requests." },
       { status: 429, headers: { "Retry-After": String(msgQuota.retryAfter ?? 60) } },
     );
   }
   if (!msgQuota.ok) {
+    after(() => track(session.uid, [msgQuota.tier === "free" ? "stop_trial" : "stop_message"]));
     return NextResponse.json(
       { error: msgQuota.tier === "free" ? "trial_over" : "quota_exceeded", kind: "message", tier: msgQuota.tier, limit: msgQuota.limit },
       { status: 429 },
@@ -197,6 +202,7 @@ export async function POST(req: NextRequest) {
   }
   const budget = budgetState(msgQuota.tier, spent);
   if (budget === "stop") {
+    after(() => track(session.uid, ["stop_budget"]));
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
   const onClaude = claudeUser && budget === "ok";
@@ -251,6 +257,7 @@ export async function POST(req: NextRequest) {
   });
   const { tools, groups: toolGroups, appsReady, appsAllowed, expert } = kit;
 
+  let steered = false;
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
     const auth = { apiKey, baseURL: baseUrlFromEnv() };
     // Compaction: summarise messages that no longer fit, once; the client
@@ -286,6 +293,7 @@ export async function POST(req: NextRequest) {
               if (!texts?.length) return [];
               // After the answer it is a new request: it counts as a message.
               if (last && !(await piQuota(session.uid, "message", 1, runSignal)).ok) return [];
+              steered = true;
               return texts;
             },
           }
@@ -350,6 +358,12 @@ export async function POST(req: NextRequest) {
         files: result.reply.files?.length ?? 0,
       }),
     );
+    after(() =>
+      track(
+        session.uid,
+        featuresOf({ tools: result.toolsUsed, photos: imageCount > 0, documents: docChars > 0, assistant: kit.roleNote.includes("# Your role"), steered, deep: askedDeep && !trial }),
+      ),
+    );
     // A finished video can take a minute or two: tell the user in the Pi app too.
     if (result.reply.videos?.length) {
       after(() =>
@@ -405,7 +419,14 @@ export async function POST(req: NextRequest) {
   };
 
   // Written after the reply, whether it finished, failed or was stopped.
-  const settle = <T>(work: Promise<T>) => work.finally(() => meter.flush(session.uid));
+  const settle = <T>(work: Promise<T>) =>
+    work
+      .catch(async (err: unknown) => {
+        const { code } = errorInfo(err);
+        if (code !== "aborted" && !runSignal.aborted) await track(session.uid, [`err_${code}`]);
+        throw err;
+      })
+      .finally(() => meter.flush(session.uid));
 
   if (wantsStream) {
     return sse(async (send) => {

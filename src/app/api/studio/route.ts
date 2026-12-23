@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { track } from "@/lib/server/track";
 import { randomBytes } from "node:crypto";
 import { AGENT_LIMITS } from "@/lib/agentLimits";
 import { ASSISTANT_ICONS } from "@/lib/assistants";
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
         starters: list(b.starters, 4, 120),
         max: lim.assistants,
       });
+      if (r.ok && !b.id) after(() => track(uid, ["assistant_new"]));
       return ok({ ...r, id });
     }
     if (b.action === "draft_assistant") {
@@ -86,6 +88,7 @@ export async function POST(req: NextRequest) {
       const r = await agentDb<{ ok: boolean; error?: string }>("file_put", {
         uid, id, name, info: str(b.info, 160), chars: text.length, parts: indexParts(text), max_files: lim.files, max_chars: lim.fileChars,
       });
+      if (r.ok) after(() => track(uid, ["library_add"]));
       return ok({ ...r, id });
     }
     return no("unknown_action");

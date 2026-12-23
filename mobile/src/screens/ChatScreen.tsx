@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Drawer } from "react-native-drawer-layout";
+import { router } from "expo-router";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -14,6 +15,7 @@ import { Composer, type ComposerHandle } from "~/chat/Composer";
 import { MessageRow } from "~/chat/MessageRow";
 import { StartScreen } from "~/chat/StartScreen";
 import { UsageRing } from "~/chat/UsageRing";
+import { track } from "~/lib/track";
 import { askNotificationsOnce } from "~/native/notify";
 import { sendMessage } from "~/store/send";
 import { useActiveChat, useChats } from "~/store/chats";
@@ -69,6 +71,7 @@ export function ChatScreen() {
   }, [sending, messages]);
   useEffect(() => {
     void useMe.getState().refresh();
+    track("open");
   }, []);
   // Requests from other screens: "edit this image" from the viewer, files shared from other apps.
   const prefill = useUi((s) => s.prefill);
@@ -101,6 +104,13 @@ export function ChatScreen() {
           </Txt>
         )}
       </View>
+      {chat?.assistant && messages.length > 0 && (
+        <Press onPress={() => router.push("/assistants")} style={{ height: 32, maxWidth: 120, justifyContent: "center", backgroundColor: c.surface2, borderRadius: 999, paddingHorizontal: 12 }}>
+          <Txt size={12.5} weight={600} numberOfLines={1}>
+            {chat.assistant.name}
+          </Txt>
+        </Press>
+      )}
       <UsageRing />
       <IconButton name="compose" label={t("newChat")} onPress={() => useChats.getState().setActive(null)} disabled={!chat} />
     </View>
@@ -112,7 +122,7 @@ export function ChatScreen() {
       <NetInfoOffline />
       <View style={{ flex: 1 }}>
         {messages.length === 0 ? (
-          <StartScreen name={nameFromMemories(memories)} onPick={(text, hint) => composer.current?.prefill(text, hint)} />
+          <StartScreen name={nameFromMemories(memories)} assistant={chat?.assistant} onPick={(text, hint) => composer.current?.prefill(text, hint)} />
         ) : (
           <FlashList
             ref={list}

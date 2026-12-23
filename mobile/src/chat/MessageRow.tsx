@@ -7,6 +7,7 @@ import type { ChatMessage } from "@/lib/agents";
 import { engineLabel } from "@/lib/ai/models";
 import { displayed } from "@/lib/client/chatState";
 import { textDir, useLang, useT } from "~/lib/i18n";
+import { track } from "~/lib/track";
 import { haptic } from "~/native/haptics";
 import { regenerate } from "~/store/send";
 import { useChats } from "~/store/chats";
@@ -104,6 +105,14 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
   const empty = live && !m.text && !m.pendingImages?.length && !m.images?.length;
   return (
     <Animated.View entering={FadeIn.duration(200)} style={{ marginVertical: 10 }}>
+      {m.added?.map((a, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.surface2, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 6 }}>
+          <Icon name={a.ok ? "check" : "clock"} size={14} color={c.text} />
+          <Txt size={13.5} style={{ flexShrink: 1 }}>
+            {`${t(a.ok ? "steerAdded" : "steerWaiting")}: ${a.text}`}
+          </Txt>
+        </View>
+      ))}
       {m.task ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 10, marginBottom: 6 }}>
           <Icon name={m.task.status === "done" ? "check" : m.task.status === "failed" ? "alert" : "clock"} size={16} color={c.text} />
@@ -181,8 +190,16 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       })}
-      {act("thumb-up", t("like"), () => chatId && updateMessage(chatId, m.id, { feedback: m.feedback === "like" ? undefined : "like" }), m.feedback === "like")}
-      {act("thumb-down", t("dislike"), () => chatId && updateMessage(chatId, m.id, { feedback: m.feedback === "dislike" ? undefined : "dislike" }), m.feedback === "dislike")}
+      {act("thumb-up", t("like"), () => {
+        if (!chatId) return;
+        if (m.feedback !== "like") track("liked");
+        updateMessage(chatId, m.id, { feedback: m.feedback === "like" ? undefined : "like" });
+      }, m.feedback === "like")}
+      {act("thumb-down", t("dislike"), () => {
+        if (!chatId) return;
+        if (m.feedback !== "dislike") track("disliked");
+        updateMessage(chatId, m.id, { feedback: m.feedback === "dislike" ? undefined : "dislike" });
+      }, m.feedback === "dislike")}
       {act("share", t("share"), () => void Share.share({ message: m.text ?? "" }))}
       {canRegenerate && act("refresh", t("regenerate"), () => void regenerate(m.id))}
       {engineLabel(m.usage?.expert ?? m.usage?.model) ? (

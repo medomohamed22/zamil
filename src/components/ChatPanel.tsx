@@ -28,6 +28,7 @@ import dynamic from "next/dynamic";
 const VoiceMode = dynamic(() => import("./VoiceMode").then((m) => m.VoiceMode), { ssr: false });
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
+import { track } from "@/lib/client/track";
 import type { ChatAssistant } from "@/lib/assistants";
 import { TaskCard } from "./TaskCard";
 import type { ToolHint } from "./ToolMenu";
@@ -526,7 +527,7 @@ export function ChatPanel({
         onSubmit={(text, atts, h) => onSend(text, { apiKey: aiKey || undefined, model: aiModel || undefined }, atts, h)}
         onStop={onStop}
         onSteer={onSteer}
-        onOpenVoice={() => setVoiceOpen(true)}
+        onOpenVoice={() => (track("voice"), setVoiceOpen(true))}
       />
     </section>
   );

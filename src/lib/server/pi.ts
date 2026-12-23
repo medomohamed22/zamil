@@ -407,6 +407,10 @@ export async function piQuota(
 ): Promise<PiQuota> {
   const r = await piDb<Partial<PiQuota> & { from_pack?: boolean }>("quota_use", { uid, kind, amount, limits }, signal);
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
+  // A limit reached is worth counting (see lib/events); it must never get in the way.
+  if (r.ok !== true && !r.error && kind !== ("stash" as LimitKind)) {
+    await agentDb("track", { uid, events: [`stop_${kind}`] }, AbortSignal.timeout(2_000)).catch(() => undefined);
+  }
   return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, fromPack: r.from_pack === true };
 }
 

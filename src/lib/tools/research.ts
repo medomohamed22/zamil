@@ -6,7 +6,7 @@
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
 import type { Source, Tool, ToolContext } from "@/lib/agent/types";
-import { webSearchTool } from "./webSearch";
+import { citeLinks, webSearchTool } from "./webSearch";
 
 interface Brief {
   topic: string;
@@ -18,6 +18,7 @@ const WRITER = `You are a careful research writer. Write a report from the findi
 - Start with the answer in 2-4 sentences. Then sections with headings, tables where they compare things, and a short "what is uncertain" part.
 - Use only the findings. Cite with [n] right after each fact, using the source numbers given. Never invent a source, number or date.
 - Where findings disagree, say so and say which is more reliable and why. Prefer recent and primary sources.
+- Don't list the sources or write any URL: the app shows the numbered list under the report.
 - 350-600 words in total, tables included; always finish the last section. No preamble, no comments about how the findings were given to you.`;
 
 export function researchTool(pay: () => Promise<void>): Tool {
@@ -91,12 +92,8 @@ export function researchTool(pay: () => Promise<void>): Tool {
       const sources = briefs.flatMap((b) => b.sources);
       const numbered = briefs.map((b) => {
         const list = ctx.cite?.(b.sources) ?? [];
-        // Links in the findings become the report's numbers, so each fact keeps its source.
-        const text = b.text.replace(/\s*\[\d+\]/g, "").replace(/\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g, (_, url: string) => {
-          const s = list.find((x) => x.url === url);
-          return s ? `[${s.n}]` : "";
-        });
-        return `## ${b.topic}\n${text}\nSources:\n${list.map((s) => `[${s.n}] ${s.title} — ${s.url}`).join("\n")}`;
+        const text = citeLinks(b.text, list);
+        return `## ${b.topic}\n${text}\nSources:\n${list.map((s) => `[${s.n}] ${s.title.slice(0, 80)} (${new URL(s.url).hostname.replace(/^www\./, "")})`).join("\n")}`;
       });
       const r = await aiChat(
         { apiKey: "" },

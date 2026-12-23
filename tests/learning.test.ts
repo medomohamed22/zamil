@@ -11,6 +11,7 @@ import type { ChatStreamRequest, ChatStreamResult } from "@/lib/meta/client";
 import { applyMemoryOps, applyTidy, tidyDue, undoTidy } from "@/lib/client/memory";
 import { buildToolGroups, routeGroups } from "@/lib/tools";
 import { confirmation } from "@/lib/tools/automation";
+import { citeLinks } from "@/lib/tools/webSearch";
 import { memorySaveTool } from "@/lib/tools/memory";
 
 const DAY = 86_400_000;
@@ -117,6 +118,13 @@ describe("learning from work", () => {
     const body = "1. ابحث عن الأسعار\n2. اعمل ملف Excel\n3. اكتب ملخص قصير";
     expect(parseDraft(JSON.stringify({ name: "اسم تاني", description: "d", body, change: "أقصر" }), "تقرير")).toMatchObject({ name: "تقرير", change: "أقصر" });
     expect(parseDraft('{"name":"x","body":"short"}')).toBeNull();
+  });
+});
+
+describe("sources", () => {
+  it("turns links into numbers and drops the provider's own ones", () => {
+    const list = [{ n: 4, url: "https://a.com/x" }];
+    expect(citeLinks("السعر 10 [1] [موقع](https://a.com/x). و20 [آخر](https://b.com).", list)).toBe("السعر 10 [4]. و20 (آخر).");
   });
 });
 

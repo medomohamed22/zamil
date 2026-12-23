@@ -73,6 +73,14 @@ export function clearSearchCache() {
   cache.clear();
 }
 
+/** "[site](url)" → "[3]" when the source has a number, otherwise just the site's name. */
+export function citeLinks(text: string, list: { n: number; url: string }[]): string {
+  return text.replace(/\s*\[(\d+)\](?!\()/g, "").replace(/\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, name: string, url: string) => {
+    const s = list.find((x) => x.url === url);
+    return s ? `[${s.n}]` : name ? `(${name})` : "";
+  });
+}
+
 export const webSearchTool: Tool = {
   name: "web_search",
   description:
@@ -111,14 +119,16 @@ export const webSearchTool: Tool = {
     if (queries.length === 0) throw new Error("web_search needs at least one query.");
     // Research needs to know which page each fact came from.
     const linked = args.linked === true;
-    const key = cacheKey(linked ? [...queries, "#linked"] : queries);
+    const key = cacheKey(linked ? [...queries, "#linked"] : [...queries, "#v2"]);
+    /** Links become the reply's [n] numbers: shorter to read, and each fact keeps its source. */
+    const give = (e: { text: string; sources: Source[] }) => ({ text: linked ? e.text : citeLinks(e.text, ctx.cite?.(e.sources) ?? []), sources: e.sources });
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { text: hit.text, sources: hit.sources };
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return give(hit);
     // Shared by every server instance and user: the same question within the hour is free for all.
     const shared = await sharedGet(key);
     if (shared) {
       cache.set(key, shared);
-      return { text: shared.text, sources: shared.sources };
+      return give(shared);
     }
     await ctx.consumeQuota?.("search");
 
@@ -128,7 +138,8 @@ export const webSearchTool: Tool = {
           "the key facts, numbers and dates, grouped by topic, noting when sources disagree and the date of each time-sensitive fact. " +
           (recent ? "Prefer results from the last few weeks. " : "") +
           "Answer in the language of the first query. Be concise (max ~250 words). State nothing you did not find." +
-          (linked ? " Right after every fact or number put its source as a markdown link: [site name](full URL). Leave out facts whose page you can't link." : "");
+" Right after every fact or number put its source as a markdown link: [site name](full URL)." +
+          (linked ? " Leave out facts whose page you can't link." : "");
     const input = queries.map((q, i) => `${i + 1}. ${q}`).join("\n");
     const viaMeta = async () => {
       const data = (await createResponse(
@@ -173,6 +184,6 @@ export const webSearchTool: Tool = {
     const entry = { at: Date.now(), text, sources };
     cache.set(key, entry);
     void sharedPut(key, entry);
-    return { text, sources };
+    return give(entry);
   },
 };

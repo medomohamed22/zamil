@@ -15,7 +15,7 @@ export const AGENT_LIMITS: Record<PlanTier, { tasks: boolean; schedules: number;
 /** Messages used by one run. */
 export const TASK_UNITS = 6;
 export const SCHEDULED_UNITS = 4;
-export const RESEARCH_UNITS = 8;
+export const RESEARCH_UNITS = 12;
 /** Most a run may cost us (micro-dollars). */
 export const TASK_CAP_MICROS = 12_000;
 export const SCHEDULED_CAP_MICROS = 8_000;

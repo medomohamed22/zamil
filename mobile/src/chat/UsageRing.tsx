@@ -13,7 +13,9 @@ import { useColors } from "~/ui/theme";
 const KINDS: { key: string; en: string; ar: string }[] = [
   { key: "message", en: "Messages", ar: "الرسائل" },
   { key: "image", en: "Images", ar: "الصور" },
-  { key: "smart", en: "Advanced answers", ar: "إجابات متقدمة" },
+  { key: "search", en: "Web searches", ar: "بحث في الويب" },
+  { key: "smart", en: "Expert answers", ar: "ردود الخبير" },
+  { key: "deep", en: "Deep answers", ar: "ردود عميقة" },
   { key: "app", en: "App actions", ar: "إجراءات التطبيقات" },
 ];
 
@@ -59,8 +61,8 @@ export function UsageRing() {
           />
         </Svg>
         <View style={{ position: "absolute", alignItems: "center", justifyContent: "center" }}>
-          <Txt size={9.5} weight={700}>
-            {left > 99 ? "99+" : String(left)}
+          <Txt size={left > 99 ? 8 : 9.5} weight={700}>
+            {String(left)}
           </Txt>
         </View>
       </Press>

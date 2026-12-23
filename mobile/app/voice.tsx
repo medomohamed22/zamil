@@ -9,7 +9,7 @@ import { visibleText } from "@/lib/client/chatState";
 import { detectSpeechLangCode } from "~/native/speechLang";
 import { useLang, useT } from "~/lib/i18n";
 import { haptic } from "~/native/haptics";
-import { micAllowed, recognizerOptions, speechErrorText } from "~/native/speech";
+import { keepSetup, micAllowed, nextSetup, recognizerOptions, resetSetups, speechErrorText } from "~/native/speech";
 import { sendMessage } from "~/store/send";
 import { useChats } from "~/store/chats";
 import { IconButton } from "~/ui/Button";
@@ -29,6 +29,7 @@ export default function VoiceScreen() {
   const text = useRef("");
   const alive = useRef(true);
   const waitingFor = useRef<string | null>(null);
+  const retrying = useRef(false);
   const level = useSharedValue(0);
   const breathe = useSharedValue(1);
   const sending = useChats((s) => s.sendingId !== null);
@@ -41,12 +42,13 @@ export default function VoiceScreen() {
   useSpeechRecognitionEvent("result", (e) => {
     text.current = e.results[0]?.transcript ?? "";
     setHeard(text.current);
+    if (text.current) keepSetup();
   });
   useSpeechRecognitionEvent("volumechange", (e) => {
     level.value = withSpring(Math.max(0, Math.min(1, (e.value + 2) / 12)), { damping: 14 });
   });
   useSpeechRecognitionEvent("end", () => {
-    if (!alive.current) return;
+    if (!alive.current || retrying.current) return;
     level.value = withTiming(0);
     const said = text.current.trim();
     if (said) {
@@ -57,7 +59,12 @@ export default function VoiceScreen() {
     } else setPhase("idle");
   });
   useSpeechRecognitionEvent("error", (e) => {
-    if (!alive.current) return;
+    if (!alive.current || retrying.current) return;
+    if (!text.current && nextSetup(e.error)) {
+      retrying.current = true;
+      setTimeout(() => alive.current && begin(), 350);
+      return;
+    }
     setPhase("idle");
     const msg = speechErrorText(e.error, lang);
     if (msg) setHeard(msg);
@@ -72,6 +79,12 @@ export default function VoiceScreen() {
     text.current = "";
     setHeard("");
     setPhase("listening");
+    resetSetups();
+    begin();
+  }
+
+  function begin() {
+    retrying.current = false;
     try {
       ExpoSpeechRecognitionModule.start({ ...recognizerOptions(false), volumeChangeEventOptions: { enabled: true, intervalMillis: 80 } });
     } catch {

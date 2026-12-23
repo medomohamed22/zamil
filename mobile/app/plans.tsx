@@ -21,7 +21,9 @@ export default function Plans() {
   const kinds: { key: string; en: string; ar: string }[] = [
     { key: "message", en: "Messages", ar: "الرسائل" },
     { key: "image", en: "Images", ar: "الصور" },
-    { key: "smart", en: "Advanced answers", ar: "إجابات متقدمة" },
+    { key: "search", en: "Web searches", ar: "بحث في الويب" },
+    { key: "smart", en: "Expert answers", ar: "ردود الخبير" },
+    { key: "deep", en: "Deep answers", ar: "ردود عميقة" },
     { key: "code", en: "Code runs", ar: "تشغيل الكود" },
     { key: "app", en: "App actions", ar: "إجراءات التطبيقات" },
   ];

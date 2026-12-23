@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import type { ChatMessage } from "@/lib/agents";
+import { engineLabel } from "@/lib/ai/models";
 import { displayed } from "@/lib/client/chatState";
 import { textDir, useLang, useT } from "~/lib/i18n";
 import { haptic } from "~/native/haptics";
@@ -170,6 +171,11 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
       {act("thumb-down", t("dislike"), () => chatId && updateMessage(chatId, m.id, { feedback: m.feedback === "dislike" ? undefined : "dislike" }), m.feedback === "dislike")}
       {act("share", t("share"), () => void Share.share({ message: m.text ?? "" }))}
       {canRegenerate && act("refresh", t("regenerate"), () => void regenerate(m.id))}
+      {engineLabel(m.usage?.expert ?? m.usage?.model) ? (
+        <Txt size={11.5} muted style={{ marginStart: 6 }}>
+          {engineLabel(m.usage?.expert ?? m.usage?.model)}
+        </Txt>
+      ) : null}
     </View>
   );
 }

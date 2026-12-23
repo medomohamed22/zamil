@@ -28,10 +28,11 @@ import { fonts, radius, useColors } from "~/ui/theme";
 const MAX_ATTACHMENTS = 5;
 const MAX_DOC_BYTES = 4 * 1024 * 1024;
 
-export const HINTS: { id: ToolHint; icon: "sparkle" | "globe" | "file" | "graduation" | "code"; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintCode" }[] = [
+export const HINTS: { id: ToolHint; icon: "sparkle" | "globe" | "file" | "graduation" | "code" | "brain"; key: "hintImage" | "hintSearch" | "hintFile" | "hintStudy" | "hintCode" | "hintDeep" }[] = [
   { id: "image", icon: "sparkle", key: "hintImage" },
   { id: "search", icon: "globe", key: "hintSearch" },
   { id: "file", icon: "file", key: "hintFile" },
+  { id: "deep", icon: "brain", key: "hintDeep" },
   { id: "study", icon: "graduation", key: "hintStudy" },
   { id: "code", icon: "code", key: "hintCode" },
 ];

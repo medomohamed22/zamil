@@ -24,7 +24,7 @@ import { haptic } from "~/native/haptics";
 import { replyFinished } from "~/native/notify";
 import { useChats } from "./chats";
 
-export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code";
+export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code" | "deep";
 type Rewrite = "shorter" | "longer" | "simpler" | "smarter";
 
 let controller: AbortController | null = null;
@@ -168,6 +168,8 @@ async function executeTurn(
         update({ text: tr(lang(), "authExpired"), error: true, quota: "guest" });
       } else if (data.error === "trial_over" || data.error === "trial_too_long") {
         update({ text: tr(lang(), data.error === "trial_over" ? "trialOver" : "trialTooLong").replace("{n}", String(data.limit ?? "")), error: true, quota: "user" });
+      } else if (data.error === "budget_reached") {
+        update({ text: tr(lang(), "budgetReached"), error: true, quota: data.tier === "pro" ? "pro" : "user" });
       } else if (data.error === "quota_exceeded") {
         update({ text: tr(lang(), data.tier === "pro" ? "quotaPro" : "quotaUser").replace("{n}", String(data.limit ?? "")), error: true, quota: data.tier === "pro" ? "pro" : "user" });
       } else {

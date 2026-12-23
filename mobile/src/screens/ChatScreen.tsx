@@ -9,16 +9,20 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import NetInfoOffline from "./OfflineBanner";
 import type { ChatMessage } from "@/lib/agents";
 import { nameFromMemories } from "@/lib/client/chatState";
+import { welcomeKey } from "@/lib/welcome";
 import { useLang, useT } from "~/lib/i18n";
 import { ApprovalSheet } from "~/chat/ApprovalSheet";
 import { Composer, type ComposerHandle } from "~/chat/Composer";
 import { MessageRow } from "~/chat/MessageRow";
 import { StartScreen } from "~/chat/StartScreen";
+import { Welcome } from "~/chat/Welcome";
 import { UsageRing } from "~/chat/UsageRing";
+import { kv } from "~/lib/kv";
 import { track } from "~/lib/track";
 import { askNotificationsOnce } from "~/native/notify";
 import { sendMessage } from "~/store/send";
 import { useActiveChat, useChats } from "~/store/chats";
+import { useAuth } from "~/store/auth";
 import { useMe } from "~/store/me";
 import { useUi } from "~/store/ui";
 import { IconButton } from "~/ui/Button";
@@ -87,6 +91,20 @@ export function ChatScreen() {
     useUi.getState().setShared(null);
   }, [shared]);
 
+  // First visit: ask what Zamil is for (once per account, and never to someone who has chats).
+  const uid = useAuth((s) => s.account?.uid);
+  const cloud = useAuth((s) => s.cloud);
+  const isEmpty = useChats((s) => s.memories.length === 0 && !s.chats.some((x) => x.messages.length > 0));
+  const [welcomed, setWelcomed] = useState(() => !uid || kv.get(welcomeKey(uid)) !== null);
+  const endWelcome = useCallback(() => {
+    if (uid) kv.set(welcomeKey(uid), "1");
+    setWelcomed(true);
+  }, [uid]);
+  useEffect(() => {
+    if (!welcomed && !isEmpty) endWelcome();
+  }, [welcomed, isEmpty, endWelcome]);
+  const showWelcome = !welcomed && isEmpty && cloud !== "failed" && !chat?.assistant;
+
   const onEdit = useCallback((m: ChatMessage) => composer.current?.prefill(m.text ?? ""), []);
   const onSuggestion = useCallback((text: string) => void sendMessage(text), []);
 
@@ -121,7 +139,9 @@ export function ChatScreen() {
       <View style={{ paddingTop: insets.top, borderBottomWidth: messages.length ? 1 : 0, borderColor: c.border }}>{header}</View>
       <NetInfoOffline />
       <View style={{ flex: 1 }}>
-        {messages.length === 0 ? (
+        {messages.length === 0 && showWelcome ? (
+          cloud === "ready" && <Welcome name={nameFromMemories(memories)} onDone={endWelcome} />
+        ) : messages.length === 0 ? (
           <StartScreen name={nameFromMemories(memories)} assistant={chat?.assistant} onPick={(text, hint) => composer.current?.prefill(text, hint)} />
         ) : (
           <FlashList

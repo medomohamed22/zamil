@@ -81,6 +81,7 @@ export default function Admin() {
                 ))}
               </Section>
               {events(lang === "ar" ? "الميزات (ناس · مرات)" : "Features (people · times)", ["feature"])}
+              {events(lang === "ar" ? "شاشة الترحيب" : "Welcome screen", ["welcome"])}
               {events(lang === "ar" ? "الناس بتقف فين" : "Where people stop", ["stop", "error"])}
             </>
           )}

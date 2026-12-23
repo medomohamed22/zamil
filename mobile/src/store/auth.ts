@@ -10,6 +10,8 @@ import { useChats } from "./chats";
 interface AuthState {
   status: "loading" | "signedOut" | "signedIn";
   account: Account | null;
+  /** The first copy from the cloud after sign-in (until then a new phone looks like a new user). */
+  cloud: "waiting" | "ready" | "failed";
   busy: boolean;
   error: string | null;
   init: () => Promise<void>;
@@ -20,13 +22,14 @@ interface AuthState {
 export const useAuth = create<AuthState>((set, get) => ({
   status: "loading",
   account: null,
+  cloud: "waiting",
   busy: false,
   error: null,
   init: async () => {
     const s = await loadSession();
     if (s) {
       set({ status: "signedIn", account: s.user });
-      void startSync(s.user.uid);
+      void startSync(s.user.uid).then((ok) => set({ cloud: ok ? "ready" : "failed" }));
       void registerPush();
     } else set({ status: "signedOut" });
   },
@@ -40,7 +43,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         return;
       }
       set({ status: "signedIn", account: r, busy: false });
-      void startSync(r.uid);
+      void startSync(r.uid).then((ok) => set({ cloud: ok ? "ready" : "failed" }));
       void registerPush();
     } catch (e) {
       set({ busy: false, error: e instanceof Error ? e.message : "failed" });
@@ -56,7 +59,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     useChats.getState().clearChats();
     useChats.getState().setMemories(() => []);
     useChats.getState().setProjects(() => []);
-    set({ status: "signedOut", account: null });
+    set({ status: "signedOut", account: null, cloud: "waiting" });
   },
 }));
 

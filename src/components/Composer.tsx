@@ -5,6 +5,8 @@ import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
 import { piAuthHeader } from "@/lib/client/pi";
+import { putBlobs } from "@/lib/client/blobStore";
+import { isDataFile, rawKey } from "@/lib/client/python";
 import { toast } from "@/lib/client/toast";
 import { Icon } from "./icons";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
@@ -45,6 +47,8 @@ function downscaleImage(file: File): Promise<string> {
 
 const MAX_ATTACHMENTS = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** PDFs are read on the device when they are too large to upload. */
+const MAX_PDF_BYTES = 40 * 1024 * 1024;
 /** Documents are read on the server; Vercel caps uploads at 4.5 MB. */
 const MAX_DOC_BYTES = 4 * 1024 * 1024;
 
@@ -109,6 +113,19 @@ export function Composer({
   async function readDocument(att: Attachment, file: File) {
     const patch = (p: Partial<Attachment>) =>
       setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
+    // Keep the original data file on this device, so Python can work on all of it.
+    if (isDataFile(file.name)) void putBlobs([{ id: rawKey(att.id), url: file }]);
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const readHere = async () => {
+      const { readPdfLocally } = await import("@/lib/client/localPdf");
+      const r = await readPdfLocally(file, (page, pages) => patch({ textInfo: `${page}/${pages}` }));
+      if (r.text.replace(/--- page \d+ ---/g, "").trim()) patch({ extract: "ready", text: r.text, textInfo: r.info });
+      else patch({ extract: "failed", extractError: t(lang, "fileUnreadable") });
+    };
+    if (isPdf && file.size > MAX_DOC_BYTES) {
+      await readHere().catch(() => patch({ extract: "failed", extractError: t(lang, "fileUnreadable") }));
+      return;
+    }
     if (file.size > MAX_DOC_BYTES) {
       patch({ extract: "failed", extractError: t(lang, "fileTooLarge") });
       return;
@@ -117,8 +134,9 @@ export function Composer({
       const form = new FormData();
       form.append("file", file);
       const res = await fetch("/api/files/extract", { method: "POST", body: form, headers: piAuthHeader() });
-      const data = (await res.json()) as { text?: string; info?: string | null; message?: string };
+      const data = (await res.json()) as { text?: string; info?: string | null; message?: string; error?: string };
       if (res.ok && data.text) patch({ extract: "ready", text: data.text, textInfo: data.info ?? undefined });
+      else if (isPdf && data.error === "empty") await readHere();
       else patch({ extract: "failed", extractError: data.message ?? t(lang, "fileUnreadable") });
     } catch {
       patch({ extract: "failed", extractError: t(lang, "fileUnreadable") });
@@ -132,7 +150,7 @@ export function Composer({
     const docs: [Attachment, File][] = [];
     let tooBig = 0;
     for (const f of picked) {
-      if (f.size > MAX_FILE_BYTES) {
+      if (f.size > (/\.pdf$/i.test(f.name) ? MAX_PDF_BYTES : MAX_FILE_BYTES)) {
         tooBig++;
         continue;
       }
@@ -203,7 +221,7 @@ export function Composer({
                       title={a.extractError}
                     >
                       {a.extract === "reading"
-                        ? t(lang, "fileReading")
+                        ? `${t(lang, "fileReading")}${a.textInfo ? ` ${a.textInfo}` : ""}`
                         : a.extract === "ready"
                           ? `${sizeText(a.size)} · ${t(lang, "fileRead")}`
                           : a.extract === "failed"

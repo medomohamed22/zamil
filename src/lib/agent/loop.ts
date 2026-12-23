@@ -16,6 +16,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import Ajv, { type ValidateFunction } from "ajv";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
+import { checkFiles } from "./verify";
 import type {
   AgentEvent,
   AgentReply,
@@ -35,7 +36,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000, deep_research: 230_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -98,6 +99,41 @@ export interface RunAgentInput {
   maxTurnMicros?: number;
   spend?: ToolContext["spend"];
   search?: ToolContext["search"];
+  background?: boolean;
+  /** Continue a run saved earlier by onStep. */
+  resume?: LoopCheckpoint;
+  /** After every step: save the run. Return false to stop here and continue later from the checkpoint. */
+  onStep?: (cp: LoopCheckpoint) => Promise<boolean>;
+  /** Look at the finished work once; a returned text is sent back to the model to fix. */
+  review?: (reply: { text: string; files: ProducedFile[] }) => Promise<string | null>;
+}
+
+/** Everything needed to continue a run in another process. Plain JSON. */
+export interface LoopCheckpoint {
+  messages: WireMessage[];
+  historyAt: number;
+  model: string;
+  text: string;
+  sources: Source[];
+  files: ProducedFile[];
+  images: ProducedImage[];
+  draft?: EmailDraft;
+  todos?: TodoItem[];
+  usage: RunAgentResult["usage"];
+  micros: number;
+  steps: number;
+  lastStepStart: number;
+  groups: string[];
+  calls: [string, number][];
+  madeBy: [string, string][];
+  used: string[];
+  viewed: string[];
+  trusted: string[];
+  privateDataSeen?: boolean;
+  expert?: string;
+  reviewed?: boolean;
+  toolErrors: number;
+  resultChars: number;
 }
 
 /** Tool calls run per model step; extra ones get an error result. */
@@ -152,6 +188,8 @@ export interface RunAgentResult {
   failedOver?: string;
   /** The model declined to answer and wrote nothing. */
   refused?: boolean;
+  /** Stopped by onStep; the last checkpoint continues it. */
+  paused?: boolean;
   reply: AgentReply;
   steps: number;
   usage: { prompt: number; completion: number; reasoning: number; cached: number };
@@ -257,9 +295,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const wanted = new Set(input.preloadGroups ?? []);
   for (const g of groups) if (wanted.has(g.name)) activate(g.name);
   const byName = () => new Map(active.map((t) => [t.name, t]));
-  const callsPerTool = new Map<string, number>();
+  const callsPerTool = new Map<string, number>(input.resume?.calls);
 
-  const messages: WireMessage[] = [
+  const cp = input.resume;
+  const messages: WireMessage[] = cp?.messages ?? [
     { role: "system", content: input.systemPrompt, ...(input.systemVolatile ? { volatile: input.systemVolatile } : {}) },
     ...input.turns.map((t): WireMessage =>
       t.role === "user"
@@ -267,26 +306,31 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         : { role: "assistant", content: typeof t.content === "string" ? t.content : "" },
     ),
   ];
-  const historyAt = messages.length - 1;
+  const historyAt = cp?.historyAt ?? messages.length - 1;
   /** Always the last message of a step, right before the next model call. */
   const announceLoaded = () => {
     if (newlyLoaded.length) messages.push({ role: "tools_loaded", names: newlyLoaded });
     newlyLoaded = [];
   };
-  announceLoaded();
+  // A resumed run was already told about its groups; only the list is rebuilt.
+  if (cp) {
+    for (const g of cp.groups) activate(g);
+    newlyLoaded = [];
+  } else announceLoaded();
 
-  const sources: Source[] = [];
-  const files: ProducedFile[] = [];
-  const images: ProducedImage[] = [];
-  let draft: EmailDraft | undefined;
-  let todos: TodoItem[] | undefined;
+  const sources: Source[] = cp?.sources ?? [];
+  const files: ProducedFile[] = cp?.files ?? [];
+  const images: ProducedImage[] = cp?.images ?? [];
+  let draft: EmailDraft | undefined = cp?.draft;
+  let todos: TodoItem[] | undefined = cp?.todos;
+  let task: AgentReply["task"];
   const videos: ProducedVideo[] = [];
-  let text = "";
-  const usedAsIngredient = new Set<string>();
-  const viewed = new Set<string>();
+  let text = cp?.text ?? "";
+  const usedAsIngredient = new Set<string>(cp?.used);
+  const viewed = new Set<string>(cp?.viewed);
   /** Tool that made each image of this turn, in order. */
-  const madeBy = new Map<string, string>();
-  const usage = { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
+  const madeBy = new Map<string, string>(cp?.madeBy);
+  const usage = cp?.usage ?? { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
   let answering = false;
   const write = (d: string) => {
@@ -307,7 +351,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     projectId: input.projectId,
     emit: input.emit,
     noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
-    trustedUrls: new Set(urlsIn(lastUserText(input.turns))),
+    trustedUrls: new Set(cp?.trusted ?? urlsIn(lastUserText(input.turns))),
+    privateDataSeen: cp?.privateDataSeen,
+    background: input.background,
+    cite: (list) => numberSources(sources, list),
     spend: input.spend,
     search: input.search,
     answer: (d) => {
@@ -318,14 +365,14 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     },
   };
 
-  let steps = 0;
+  let steps = cp?.steps ?? 0;
   /** Stream one model call; separate it from earlier step text with a blank line.
    * If the main model fails twice (not for auth/rate limits), retry once on
    * the fallback model. */
-  let model = input.model;
+  let model = cp?.model ?? input.model;
   let failures = 0;
   let failedOver: string | undefined;
-  let micros = 0;
+  let micros = cp?.micros ?? 0;
   const callModel = async (withTools: boolean) => {
     for (;;) {
       let first = true;
@@ -414,11 +461,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
   };
 
-  let resultChars = 0;
-  let toolErrors = 0;
+  let resultChars = cp?.resultChars ?? 0;
+  let toolErrors = cp?.toolErrors ?? 0;
   let answered = false;
   let stepCalls = 0;
-  let expert: string | undefined;
+  let expert: string | undefined = cp?.expert;
+  let reviewed = cp?.reviewed ?? false;
+  let paused = false;
   /** Mistakes of the model itself (unknown tool, bad JSON or arguments): these justify a stronger model. */
   let modelErrors = 0;
   let escalatedMidTurn = false;
@@ -458,7 +507,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     step.detail = clip(tool.preview?.(args));
     input.emit({ type: "tool", step: { ...step } });
     try {
-      const result: ToolResult = await runWithTimeout(tool.name, (signal) => tool.run(args, { ...ctx, signal }), input.signal);
+      const own: ToolContext = { ...ctx };
+      const result: ToolResult = await runWithTimeout(tool.name, (signal) => tool.run(args, Object.assign(own, { signal })), input.signal).finally(() => {
+        // The tool works on its own copy: carry the flag back, or web_fetch's guard never sees it.
+        if (own.privateDataSeen) ctx.privateDataSeen = true;
+      });
+      // Open what was made and look for problems while the model can still fix them.
+      const problems = result.files?.length ? await checkFiles(result.files) : [];
       if (result.files) {
         // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
@@ -485,6 +540,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       // Ends the turn only when nothing else was asked for in the same step.
       if (result.answered && stepCalls === 1) answered = true;
       if (result.engine) expert = result.engine;
+      if (result.task) task = result.task;
       if (result.viewImages?.length) pendingViews.push(...result.viewImages.slice(0, 2));
       for (const s of result.sources ?? []) ctx.trustedUrls?.add(normalizeUrl(s.url));
       const numbered = numberSources(sources, result.sources);
@@ -495,6 +551,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         // Once a turn has fed back a lot, later results are kept short so the
         // context window does not overflow mid-task.
         result: truncateForModel(result.text, resultChars > TURN_RESULT_BUDGET ? TIGHT_RESULT_CHARS : tool.maxResultChars),
+        ...(problems.length ? { problems_found: problems } : {}),
         ...(numbered.length ? { sources: numbered } : {}),
         ...(result.files?.length ? { files: result.files.map((f) => ({ name: f.name, size: f.size })) } : {}),
         ...(result.images?.length ? { images: result.images.map((i) => ({ image_id: i.id })) } : {}),
@@ -512,7 +569,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let finished = false;
   let refused = false;
   let cutOff = 0;
-  let lastStepStart = 0;
+  let lastStepStart = cp?.lastStepStart ?? 0;
   const tokenCap = input.maxTurnTokens ?? 400_000;
   while (steps < maxSteps) {
     // Cost guardrail: uncached prompt tokens count fully, cached ones at ~1/4.
@@ -523,6 +580,17 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     maskOldResults(lastStepStart);
     const turn = await callModel(active.length > 0);
     if (turn.toolCalls.length === 0) {
+      // Background work: one look at the result before it is handed over.
+      if (input.review && !reviewed && turn.finishReason !== "refusal") {
+        reviewed = true;
+        const fix = await input.review({ text, files }).catch(() => null);
+        if (fix) {
+          messages.push({ role: "assistant", content: turn.content || "—", ...(turn.raw?.length ? { raw: turn.raw } : {}) });
+          messages.push({ role: "user", content: `[Review of your work before delivery — fix this, then give the complete final answer again:\n${fix}]` });
+          text = "";
+          continue;
+        }
+      }
       finished = true;
       refused = turn.finishReason === "refusal" && !text.trim();
       break;
@@ -585,9 +653,26 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       });
     }
     announceLoaded();
+    if (input.onStep) {
+      const saved: LoopCheckpoint = {
+        messages, historyAt, model, text, sources, images, usage, micros, steps, lastStepStart, toolErrors, resultChars, reviewed,
+        // Stored files keep their link; their bytes would bloat the checkpoint.
+        files: files.map((f) => (f.url ? { ...f, base64: "" } : f)),
+        groups: [...activeGroups], calls: [...callsPerTool], madeBy: [...madeBy], used: [...usedAsIngredient], viewed: [...viewed],
+        trusted: [...(ctx.trustedUrls ?? [])],
+        ...(ctx.privateDataSeen ? { privateDataSeen: true } : {}),
+        ...(draft ? { draft } : {}),
+        ...(todos ? { todos } : {}),
+        ...(expert ? { expert } : {}),
+      };
+      if (!(await input.onStep(saved))) {
+        paused = true;
+        break;
+      }
+    }
   }
 
-  if (!finished) {
+  if (!finished && !paused) {
     // Out of steps: one last call without tools so the user gets an answer.
     messages.push({
       role: "user",
@@ -613,6 +698,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(draft ? { draft } : {}),
     ...(todos ? { todos } : {}),
     ...(videos.length ? { videos } : {}),
+    ...(task ? { task } : {}),
     usage: { ...usage, steps, model, ...(expert ? { expert } : {}) },
   };
   return {
@@ -624,6 +710,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     escalated: escalatedMidTurn || model !== input.model,
     ...(failedOver ? { failedOver } : {}),
     ...(refused ? { refused } : {}),
+    ...(paused ? { paused } : {}),
   };
 }
 

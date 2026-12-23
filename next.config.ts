@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // Skills and fonts are read from disk at runtime.
     "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*"],
+    "/api/tasks": ["./skills/**/*", "./assets/fonts/**/*"],
+    "/api/tasks/tick": ["./skills/**/*", "./assets/fonts/**/*"],
     "/api/health/render": ["./assets/fonts/**/*"],
   },
   // Vercel functions run on Linux x64 (glibc): sharp's musl and WebAssembly
@@ -32,6 +34,24 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // The microphone stays allowed (on-device voice typing).
           { key: "Permissions-Policy", value: "geolocation=(), usb=(), serial=(), bluetooth=(), hid=()" },
+        ],
+      },
+      // Python runs in a frame with no origin of its own: it can load these files and nothing else.
+      {
+        source: "/pyodide/:path*",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      { source: "/ocr/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] },
+      {
+        source: "/py/runner.html",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "sandbox allow-scripts; default-src 'none'; script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'",
+          },
         ],
       },
     ];

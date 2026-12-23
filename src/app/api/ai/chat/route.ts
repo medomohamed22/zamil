@@ -25,17 +25,17 @@ import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { budgetState, turnCapMicros } from "@/lib/ai/budget";
 import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
-import { IMAGE_MICROS } from "@/lib/ai/pricing";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
-import { expertTool } from "@/lib/tools/expert";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { assessDifficulty, buildToolGroups, buildTools, effortFor, routeGroups, typedText } from "@/lib/tools";
+import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
-import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToolDefs, userSession } from "@/lib/server/connectors";
+import { buildKit } from "@/lib/server/agentKit";
+import { kickTask } from "@/lib/server/tasks";
+import { validTz } from "@/lib/tools/automation";
 import { isAdminUsername } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
-import { appLimitsFor, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, piQuota, piQuotaToolError, authSession, tierLimits, type PiChatGate } from "@/lib/server/pi";
+import { FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import { loadSkills } from "@/lib/skills/loader";
@@ -204,59 +204,10 @@ export async function POST(req: NextRequest) {
   const meter = new SpendMeter();
   const routed = { model, escalated: smart, reason: smart ? "smarter" : undefined };
   const userKey: string | undefined = undefined;
-  const toolQuota = async (kind: "image" | "video" | "code" | "search", amount = 1) => {
-    if (kind === "video") {
-      const r = await piDb<{ ok?: boolean }>("video_use", { uid: session.uid }, runSignal);
-      if (!r.ok) throw new Error(piQuotaToolError("video", msgQuota.tier));
-      return;
-    }
-    const r = await piQuota(session.uid, kind, amount, runSignal);
-    if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
-    if (kind === "image" && !r.fromPack) meter.add("image", IMAGE_MICROS * amount, amount);
-  };
-
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
   // Free trial: no web search, images, code or apps — files, calculations and quick info only.
   const trial = msgQuota.tier === "free";
-  const tools = buildTools({ webSearch: webSearch && !trial, memory: memoryOn, images: !trial });
-  const toolGroups = trial ? buildToolGroups().filter((g) => g.name === "files" || g.name === "extras" || g.name === "live_info") : buildToolGroups();
-  // Connected apps (Composio, a paid-plan feature): always offered, and the model
-  // switches them on when the request needs them, whatever words the user used.
-  // The definitions are saved, so Composio itself is called only when a tool runs.
-  let appsReady = false;
-  const appLimits = appLimitsFor(session.username, (u) => isAdminUsername(u));
-  const appsAllowed = appLimits[msgQuota.tier].app > 0;
-  if (connectorsEnabled() && appsAllowed) {
-    // Obvious requests, or a follow-up ("send it") in a chat that just used apps: loaded from the start.
-    const appsAsked = APP_WORDS.test(typedText(lastText)) || body.appsContext === true;
-    const callbackUrl = `https://${req.headers.get("host") ?? "zamil-two.vercel.app"}/connected`;
-    try {
-      const saved = await savedAppToolDefs(session.uid);
-      const refresh = () => refreshAppToolDefs(session.uid, callbackUrl);
-      const defs = saved?.defs ?? (appsAsked ? await refresh() : []);
-      if (saved ? saved.stale : !appsAsked) after(() => refresh().catch(() => undefined));
-      if (defs.length) {
-        toolGroups.push({
-          name: "apps",
-          description:
-            "the user's own accounts: email (Gmail, Outlook), calendar and meetings (Google Calendar, Zoom), tasks (Google Tasks, Todoist), files (Drive, Sheets, Docs, Notion), GitHub, Slack, YouTube, LinkedIn — read, search, send, create, and links to connect an app",
-          tools: appTools(
-            defs,
-            () => userSession(session.uid, callbackUrl),
-            async () => {
-              const q = await piQuota(session.uid, "app", 1, runSignal, appLimits);
-              if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
-            },
-            session.uid,
-          ),
-        });
-        appsReady = appsAsked;
-      }
-    } catch (err) {
-      console.error(JSON.stringify({ event: "apps_unavailable", message: err instanceof Error ? err.message : String(err) }));
-    }
-  }
   const imageRefs = parseImageRefs(body.imageRefs);
   // Free trial: only the last few short turns count; no project context or long history.
   const project = trial ? null : parseProject(body.project);
@@ -273,18 +224,30 @@ export async function POST(req: NextRequest) {
   const started = Date.now();
   const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
 
-  // The expert is a paid extra, offered only while Claude answers.
-  const limits = tierLimits()[msgQuota.tier];
-  const expert = onClaude && !trial && limits.smart + limits.deep > 0;
-  if (expert) {
-    tools.push(
-      expertTool({
-        deep: askedDeep && limits.deep > 0,
-        use: async (kind) => (await piQuota(session.uid, kind, 1, runSignal)).ok,
-        message: labeled[labeled.length - 1],
-      }),
-    );
-  }
+  const kit = await buildKit({
+    uid: session.uid,
+    username: session.username,
+    tier: msgQuota.tier,
+    signal: runSignal,
+    meter,
+    callbackUrl: `https://${req.headers.get("host") ?? "zamil-two.vercel.app"}/connected`,
+    onClaude,
+    memoryOn,
+    message: labeled[labeled.length - 1],
+    typed: typedText(lastText),
+    appsContext: body.appsContext === true,
+    askedDeep,
+    chatId: nonEmptyString(body.chatId)?.slice(0, 80),
+    clientPython: wantsStream && Array.isArray(body.caps) && body.caps.includes("python"),
+    tz: validTz(body.tz),
+    lang: isArabicText(lastText) ? "ar" : "en",
+    memories,
+    // What a background task started from this chat needs to know.
+    turns: kept.slice(0, -1).slice(-6).map((t) => ({ role: t.role, content: contentText(t.content).slice(0, 6_000) })).filter((t) => t.content),
+    kick: kickTask,
+    later: (work) => after(work),
+  });
+  const { tools, groups: toolGroups, appsReady, appsAllowed, expert } = kit;
 
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
     const auth = { apiKey, baseURL: baseUrlFromEnv() };
@@ -317,12 +280,13 @@ export async function POST(req: NextRequest) {
       systemPrompt: system.fixed,
       systemVolatile:
         system.volatile +
+        kit.skillsNote +
         // Fixed per user (not per message), so the cached prompt prefix stays the same.
         (!appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
           : "") +
         (trial
-          ? `\n\n# Free trial\nThis user is trying Zamil (a few free messages). Answer well but briefly (under 120 words). Images, web search, code and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
+          ? `\n\n# Free trial\nThis user is trying Zamil (a few free messages). Answer well but briefly (under 120 words). Images, web search, code, scheduled tasks and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
           : ""),
       turns,
       tools,
@@ -330,7 +294,7 @@ export async function POST(req: NextRequest) {
       signal: runSignal,
       imageRefs,
       serverKey: !userKey,
-      consumeQuota: toolQuota,
+      consumeQuota: kit.consumeQuota,
       clientId,
       memories,
       projectId: project?.id,

@@ -18,6 +18,9 @@ import type {
 import { ChatPanel } from "@/components/ChatPanel";
 import { Sidebar } from "@/components/Sidebar";
 import type { ToolHint } from "@/components/ToolMenu";
+import { TasksView } from "@/components/TasksView";
+import { answerClientTool, canRunPython } from "@/lib/client/python";
+import { deviceTz, hasNewResults, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
 import type { ReplyVersion } from "@/lib/agents";
 import { ShareButton } from "@/components/ShareButton";
 import type { Rewrite } from "@/lib/agent/request";
@@ -677,6 +680,9 @@ export default function ZamilApp() {
             pendingVideos: (m.pendingVideos ?? []).filter((p) => p.id !== video.id),
           }));
         });
+      } else if (event.type === "client_tool") {
+        const attached = chatsRef.current.find((c) => c.id === chatId)?.messages.flatMap((m) => m.attachments ?? []) ?? [];
+        void answerClientTool(event.id, event.code, attached);
       } else if (event.type === "approval") {
         const card = { ...event.approval, at: Date.now() };
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
@@ -928,6 +934,8 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
+          tz: deviceTz(),
+          ...(canRunPython() ? { caps: ["python"] } : {}),
         }),
         signal: controller.signal,
       });
@@ -1038,8 +1046,137 @@ export default function ZamilApp() {
           : c,
       ),
     );
-    await executeTurn(targetId, historyForApi, aiOverride, { toolHint });
+    if (toolHint === "agent") await planTask(targetId, text, historyForApi);
+    else await executeTurn(targetId, historyForApi, aiOverride, { toolHint });
   }
+
+  const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
+  useEffect(() => {
+    sendRef.current = sendMessage;
+  });
+
+  /** Agent mode: ask for a plan and show it for approval. */
+  async function planTask(chatId: string, prompt: string, history: ApiOutMessage[]) {
+    const agentId = uid();
+    updateChatMessages(chatId, (msgs) => [...msgs, { id: agentId, role: "agent", text: "", streaming: true, createdAt: Date.now() }]);
+    setSending(true);
+    try {
+      const plan = await taskApi<{ title: string; steps: string[] }>({ action: "plan", prompt, messages: textOnly(history) });
+      updateAgentMessage(chatId, agentId, { task: { id: "", title: plan.title, status: "draft", plan: plan.steps, prompt } });
+    } catch (e) {
+      updateAgentMessage(chatId, agentId, {
+        text: taskErrorText(e, lang === "ar"),
+        error: true,
+        ...(e instanceof TaskError && ["paid_only", "quota_exceeded"].includes(e.code) ? { quota: "user" as const } : {}),
+      });
+    } finally {
+      setSending(false);
+      updateAgentMessage(chatId, agentId, { streaming: false });
+      setUsageTick((v) => v + 1);
+    }
+  }
+
+  async function taskAction(messageId: string, action: "start" | "stop" | "cancel", plan?: string[]) {
+    const chat = activeChat;
+    const i = chat?.messages.findIndex((m) => m.id === messageId) ?? -1;
+    const task = chat?.messages[i]?.task;
+    if (!chat || !task) return;
+    if (action === "cancel") {
+      updateAgentMessage(chat.id, messageId, { task: undefined, text: lang === "ar" ? "أُلغيت الخطة." : "Plan cancelled." });
+      return;
+    }
+    try {
+      if (action === "stop") {
+        await taskApi({ action: "stop", id: task.id });
+        updateAgentMessage(chat.id, messageId, { task: { ...task, status: "stopped" } });
+        return;
+      }
+      const asked = [...chat.messages.slice(0, i)].reverse().find((m) => m.role === "user");
+      const r = await taskApi<{ id: string }>({
+        action: "start",
+        title: task.title,
+        prompt: task.prompt || asked?.text || task.title,
+        plan,
+        messages: textOnly(messagesForApi(chat.messages.slice(0, i))),
+        ...(memoryOn && !chat.temporary ? { memories: memoriesFor(memories, chat.projectId) } : {}),
+        lang,
+        tz: deviceTz(),
+      });
+      updateAgentMessage(chat.id, messageId, { steps: undefined, task: { ...task, id: r.id, plan, status: "queued", error: undefined } });
+      setUsageTick((v) => v + 1);
+    } catch (e) {
+      updateAgentMessage(chat.id, messageId, { task: { ...task, error: taskErrorText(e, lang === "ar") } });
+    }
+  }
+
+  /** Background result → a chat, so the user can go on from it. */
+  function openTask(task: TaskFull) {
+    const open = chats.find((c) => c.messages.some((m) => m.task?.id === task.id));
+    if (open) return selectChat(open.id);
+    const now = Date.now();
+    const base: ChatMessage = { id: uid(), role: "agent", createdAt: now };
+    const chat: ChatConversation = {
+      ...newConversation(),
+      title: task.title.slice(0, 60),
+      messages: [{ id: uid(), role: "user", text: task.title, createdAt: now - 1 }, { ...base, ...taskPatch(base, task) }],
+    };
+    setChats((prev) => [chat, ...prev]);
+    selectChat(chat.id);
+  }
+
+  // Background tasks shown in the open chat: follow them until they finish.
+  const liveTasks = (activeChat?.messages ?? []).filter((m) => m.task?.id && (m.task.status === "queued" || m.task.status === "running")).map((m) => `${m.id}|${m.task!.id}`).join(",");
+  const liveChatId = activeChat?.id;
+  useEffect(() => {
+    if (!liveTasks || !liveChatId) return;
+    let alive = true;
+    const poll = async () => {
+      if (document.visibilityState !== "visible") return;
+      for (const pair of liveTasks.split(",")) {
+        const [messageId, taskId] = pair.split("|");
+        const state = await taskApi<TaskFull | null>({ action: "get", id: taskId }).catch(() => undefined);
+        if (!alive || state === undefined) return;
+        updateAgentMessage(liveChatId, messageId, (m) =>
+          state ? taskPatch(m, state) : { task: { ...m.task!, status: "failed", error: lang === "ar" ? "انتهت صلاحية هذه المهمة." : "This task has expired." } },
+        );
+        if (state && ["done", "failed"].includes(state.status)) {
+          markTasksSeen();
+          setUsageTick((v) => v + 1);
+        }
+      }
+    };
+    void poll();
+    const id = window.setInterval(() => void poll(), 3_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restarted when the set of running tasks changes
+  }, [liveTasks, liveChatId]);
+
+  // A dot on "Tasks" when a schedule or background job finished since the last look.
+  const [tasksDot, setTasksDot] = useState(false);
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void taskApi<TaskOverview>({ action: "overview" }).then((o) => alive && setTasksDot(hasNewResults(o)), () => undefined);
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [account]);
+  // Opened from a notification: go straight to the results.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") !== "tasks") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setView("tasks");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   /** Toggle "temporary" on the current empty chat (not saved, no memory). */
   function toggleTemporary() {
@@ -1108,6 +1245,7 @@ export default function ZamilApp() {
 
   function go(next: View) {
     setView(next);
+    if (next === "tasks") setTasksDot(false);
     setDrawerOpen(false);
   }
 
@@ -1230,7 +1368,7 @@ export default function ZamilApp() {
   const needsKey = !ai.key && serverKey === false;
   const userName = memoryOn ? nameFromMemories(memories) : undefined;
   const headerTitle =
-    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
+    view === "settings" ? t(lang, "settings") : view === "library" ? t(lang, "library") : view === "projects" ? t(lang, "projects") : view === "tasks" ? t(lang, "tasksNav") : activeChat && activeChat.messages.length > 0 ? activeChat.title : "";
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
@@ -1249,7 +1387,8 @@ export default function ZamilApp() {
         onRenameChat={renameChat}
         onTogglePin={togglePin}
         onGo={go}
-        sections={{ library: true, projects: true }}
+        sections={{ library: true, projects: true, tasks: Boolean(account) }}
+        tasksDot={tasksDot}
         account={account}
         authAvailable={authAvailable}
         syncError={syncError}
@@ -1342,6 +1481,7 @@ export default function ZamilApp() {
               aiModel={ai.model}
               onSend={sendMessage}
               onStop={stopSending}
+              onTask={taskAction}
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
               onRegenerate={(id) => void regenerateMessage(id)}
@@ -1365,6 +1505,20 @@ export default function ZamilApp() {
                 onOpenChat={selectChat}
                 memories={memories}
                 onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+              />
+            </div>
+          ) : view === "tasks" ? (
+            <div className="h-full overflow-y-auto bg-white pt-4 dark:bg-black">
+              <TasksView
+                lang={lang}
+                onOpenTask={openTask}
+                onUseSkill={(name) => {
+                  newChat();
+                  // Sent once the new chat is the open one.
+                  const text = lang === "ar" ? `استخدم مهارة «${name}»` : `Use my "${name}" skill`;
+                  window.setTimeout(() => void sendRef.current?.(text), 60);
+                }}
+                onPlans={() => go("settings")}
               />
             </div>
           ) : view === "library" ? (
@@ -1416,6 +1570,14 @@ export default function ZamilApp() {
       )}
     </div>
   );
+}
+
+/** History without pictures: enough for a plan or a background job, and small to send. */
+function textOnly(history: ApiOutMessage[]): { role: string; content: string }[] {
+  return history.map((m) => ({
+    role: m.role,
+    content: typeof m.content === "string" ? m.content : m.content.map((p) => (p.type === "text" ? p.text : "[image]")).join("\n"),
+  }));
 }
 
 let storageWarned = false;

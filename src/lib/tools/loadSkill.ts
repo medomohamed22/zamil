@@ -3,6 +3,18 @@
 import { loadSkills } from "@/lib/skills/loader";
 import type { Tool } from "@/lib/agent/types";
 
+/** The same tool, also knowing the user's own saved skills. */
+export function loadSkillToolFor(own: { name: string; body: string }[]): Tool {
+  return {
+    ...loadSkillTool,
+    async run(args, ctx) {
+      const name = String(args.name ?? "").trim();
+      const mine = own.find((s) => s.name === name) ?? own.find((s) => s.name.toLowerCase() === name.toLowerCase());
+      return mine ? { text: `The user's own saved skill:\n${mine.body}` } : loadSkillTool.run(args, ctx);
+    },
+  };
+}
+
 export const loadSkillTool: Tool = {
   name: "load_skill",
   description:

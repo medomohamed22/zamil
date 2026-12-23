@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./icons";
 import type { Account } from "@/lib/client/sync";
 import { PiSignInButton } from "./PiSignInButton";
 
-export type View = "chat" | "settings" | "library" | "projects";
+export type View = "chat" | "settings" | "library" | "projects" | "tasks";
 
 interface SidebarProps {
   lang: UILang;
@@ -26,7 +26,9 @@ interface SidebarProps {
   onTogglePin: (id: string) => void;
   onGo: (view: View) => void;
   /** Sections that exist yet (shown in the nav). */
-  sections?: { library?: boolean; projects?: boolean };
+  sections?: { library?: boolean; projects?: boolean; tasks?: boolean };
+  /** A background result nobody has looked at yet. */
+  tasksDot?: boolean;
   account?: Account | null;
   authAvailable?: boolean;
   syncError?: boolean;
@@ -120,8 +122,14 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
             className="min-h-10 w-full rounded-xl border border-black/10 bg-neutral-50 ps-9 pe-3 text-sm outline-none transition focus:border-black/30 focus:bg-white dark:border-white/10 dark:bg-neutral-900 dark:focus:bg-black"
           />
         </label>
-        {(props.sections?.library || props.sections?.projects) && (
+        {(props.sections?.library || props.sections?.projects || props.sections?.tasks) && (
           <nav className="space-y-0.5 pt-1">
+            {props.sections?.tasks && (
+              <div className="relative">
+                {nav("tasks", "tasks", t(lang, "tasksNav"))}
+                {props.tasksDot && <span className="pointer-events-none absolute end-3 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-red-600" aria-hidden="true" />}
+              </div>
+            )}
             {props.sections?.library && nav("library", "image", t(lang, "library"))}
             {props.sections?.projects && nav("projects", "folder", t(lang, "projects"))}
           </nav>

@@ -47,9 +47,12 @@ export async function POST(req: NextRequest) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { text, info } = await extractFile(bytes, file.name, file.type);
-    if (!text.trim()) {
+    // A scan comes back as page markers with (almost) no text: the browser then reads it itself.
+    const body = text.replace(/--- page \d+ ---/g, "").trim();
+    const pages = Number(/(\d+) pages?/.exec(info ?? "")?.[1] ?? 0);
+    if (!body || (pages > 0 && body.length / pages < 25)) {
       return NextResponse.json(
-        { error: "empty", message: "No text found (a scanned PDF needs OCR — send its pages as images instead)." },
+        { error: "empty", message: "No text found in this file." },
         { status: 422 },
       );
     }

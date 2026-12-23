@@ -69,6 +69,8 @@ export interface ChatMessage {
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** Connected-app actions waiting for (or after) the user's approval. */
   approvals?: PendingApproval[];
+  /** A plan to approve, or a background task whose progress and result this message shows. */
+  task?: TaskRef;
   /** The agent's task plan for this reply (todo_write). */
   todos?: TodoItem[];
   /** Videos made for this reply (url is a browser object URL once downloaded). */
@@ -86,6 +88,18 @@ export interface ChatMessage {
   /** Set when the turn failed, so the UI can offer a retry. */
   error?: boolean;
   createdAt: number;
+}
+
+/** Agent mode: a draft plan first, then a background task on the server. */
+export interface TaskRef {
+  id: string;
+  title: string;
+  status: "draft" | "queued" | "running" | "done" | "failed" | "stopped";
+  /** Draft only: the steps the user can edit before approving. */
+  plan?: string[];
+  /** Draft only: the original request. */
+  prompt?: string;
+  error?: string;
 }
 
 /** A file attached by the user in the composer. Images keep a data URL in

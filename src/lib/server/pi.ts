@@ -171,12 +171,21 @@ export function sameSecret(given: string | null | undefined, expected: string | 
 
 export const dbConfigured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && process.env.ZAMIL_MEDIA_SECRET);
 
-export async function piDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+export function piDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  return rpc<T>("zamil_pi_call", action, args, signal);
+}
+
+/** Tasks, schedules, saved skills and chat search. */
+export function agentDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  return rpc<T>("zamil_agent_call", action, args, signal);
+}
+
+async function rpc<T>(fn: "zamil_pi_call" | "zamil_agent_call", action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const secret = process.env.ZAMIL_MEDIA_SECRET;
   if (!url || !key || !secret) throw new Error("Database is not configured.");
-  const res = await fetch(`${url}/rest/v1/rpc/zamil_pi_call`, {
+  const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ p_secret: secret, p_action: action, p_args: args }),

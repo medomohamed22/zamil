@@ -6,6 +6,16 @@ import { appActionLabel } from "./appActions";
 /** Icon + label per tool. Unknown tools fall back to a generic label. */
 export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string }> = {
   web_search: { icon: "globe", en: "Searched the web", ar: "بحث في الويب" },
+  deep_research: { icon: "search", en: "Deep research", ar: "بحث عميق" },
+  search_chats: { icon: "search", en: "Searched your chats", ar: "بحث في محادثاتك" },
+  start_background_task: { icon: "list", en: "Started a background task", ar: "بدء مهمة في الخلفية" },
+  schedule_create: { icon: "clock", en: "Scheduled", ar: "ضبط موعد" },
+  schedule_list: { icon: "clock", en: "Checked schedules", ar: "مراجعة المواعيد" },
+  schedule_delete: { icon: "trash", en: "Deleted a schedule", ar: "حذف موعد" },
+  save_skill: { icon: "book", en: "Saved a skill", ar: "حفظ مهارة" },
+  create_mini_app: { icon: "code", en: "Built a live page", ar: "بناء صفحة تفاعلية" },
+  edit_mini_app: { icon: "edit", en: "Edited the page", ar: "تعديل الصفحة" },
+  read_mini_app: { icon: "code", en: "Read the page's code", ar: "قراءة كود الصفحة" },
   ask_expert: { icon: "brain", en: "Asked the expert", ar: "استشارة الخبير" },
   web_fetch: { icon: "link", en: "Read a web page", ar: "قراءة صفحة ويب" },
   read_file: { icon: "file", en: "Read a file", ar: "قراءة ملف" },

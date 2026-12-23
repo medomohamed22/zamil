@@ -104,6 +104,14 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
   const empty = live && !m.text && !m.pendingImages?.length && !m.images?.length;
   return (
     <Animated.View entering={FadeIn.duration(200)} style={{ marginVertical: 10 }}>
+      {m.task ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 10, marginBottom: 6 }}>
+          <Icon name={m.task.status === "done" ? "check" : m.task.status === "failed" ? "alert" : "clock"} size={16} color={c.text} />
+          <Txt size={14} weight={600} style={{ flexShrink: 1 }}>
+            {m.task.title}
+          </Txt>
+        </View>
+      ) : null}
       {m.steps?.length ? <ToolSteps steps={m.steps} live={live} /> : null}
       {m.todos?.length ? <TodoList todos={m.todos} /> : null}
       {empty && !m.steps?.length ? <TypingDots /> : null}

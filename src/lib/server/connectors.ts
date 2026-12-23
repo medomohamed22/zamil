@@ -227,6 +227,8 @@ interface StoredApproval {
   requestState?: string;
   requestIds: string[];
   createdAt: number;
+  /** Longer for background work: the user sees the card later. */
+  ttlMs?: number;
   card: PendingApproval;
 }
 
@@ -312,7 +314,7 @@ async function askApproval(
   const message = Object.values(err.inputRequests ?? {})[0]?.message ?? "Approve this action?";
   // The card shows what the model wrote; the stored call is the one that will run.
   const card = approvalCard(id, message, shown);
-  const stored: StoredApproval = { uid, slug, args, requestState: err.requestState, requestIds, createdAt: Date.now(), card };
+  const stored: StoredApproval = { uid, slug, args, requestState: err.requestState, requestIds, createdAt: Date.now(), card, ...(ctx.background ? { ttlMs: 23 * 60 * 60 * 1000 } : {}) };
   await piDb("kv_put", { key: `approval:${id}`, value: stored });
   ctx.emit({ type: "approval", approval: card });
   return {
@@ -341,7 +343,7 @@ export async function decideApproval(
     await piDb("kv_put", { key, value: a }).catch(() => {});
     return { status: "expired" };
   }
-  if (Date.now() - a.createdAt > APPROVAL_TTL_MS) return { status: "expired" };
+  if (Date.now() - a.createdAt > (a.ttlMs ?? APPROVAL_TTL_MS)) return { status: "expired" };
   if (!approve) return { status: "denied" };
   const session = await userSession(uid, callbackUrl);
   const inputResponses = Object.fromEntries(

@@ -3,6 +3,7 @@
 import { fetchMe } from "@/lib/client/me";
 import { useCallback, useEffect, useState } from "react";
 import { buyWithPi, getQuote, inPiBrowser } from "@/lib/client/pi";
+import { AGENT_LIMITS } from "@/lib/agentLimits";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -145,6 +146,8 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
                     <li>{t(lang, "featSearch").replace("{n}", String(lim.search))}</li>
                     <li>{t(lang, "featSmart").replace("{n}", String(lim.smart))}</li>
                     {lim.deep > 0 && <li>{t(lang, "featDeep").replace("{n}", String(lim.deep))}</li>}
+                    <li>{t(lang, "featAgent").replace("{s}", String(AGENT_LIMITS[it.id as Tier].schedules)).replace("{r}", String(AGENT_LIMITS[it.id as Tier].reminders))}</li>
+                    {AGENT_LIMITS[it.id as Tier].research && <li>{t(lang, "featResearch")}</li>}
                     {lim.app > 0 && <li>{t(lang, "featApps").replace("{n}", String(lim.app))}</li>}
                     {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideoSoon")}</li>}
                   </>

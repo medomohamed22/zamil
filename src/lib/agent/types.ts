@@ -116,6 +116,8 @@ export interface ToolResult {
   answered?: boolean;
   /** Stronger model that did the work (shown under the reply). */
   engine?: string;
+  /** A background task the tool started (its card is shown in the chat). */
+  task?: { id: string; title: string };
 }
 
 /** Text or vision parts, in the OpenAI-compatible shape Meta accepts. */
@@ -147,6 +149,8 @@ export interface AgentReply {
   toolGroups?: string[];
   /** Token usage of the turn (shown as a small cost line). */
   usage?: { prompt: number; cached: number; completion: number; reasoning: number; steps: number; model: string; expert?: string; cost?: ReplyCost };
+  /** A background task started in this turn. */
+  task?: { id: string; title: string };
   /** Summary of older turns the client should keep and send next time. */
   summary?: { text: string; upToId: string };
 }
@@ -176,6 +180,8 @@ export type AgentEvent =
   | { type: "video"; video: ProducedVideo }
   | { type: "memory"; change: MemoryChange }
   | { type: "approval"; approval: PendingApproval }
+  /** Code the user's own browser runs; the answer comes back through /api/ai/client-result. */
+  | { type: "client_tool"; id: string; code: string }
   | { type: "done"; reply: AgentReply }
   | { type: "error"; code: AgentErrorCode; message: string };
 
@@ -231,6 +237,10 @@ export interface ToolContext {
   search?: { provider: "meta" | "claude" };
   /** Write straight into the reply (used by the expert, so its answer isn't rewritten). */
   answer?: (delta: string) => void;
+  /** Give sources their numbers in this reply before the text that cites them is written. */
+  cite?: (sources: Source[]) => { n: number; title: string; url: string }[];
+  /** Working in the background: nobody is there to answer, approval cards wait longer. */
+  background?: boolean;
   /** Let a tool tell the UI something before it finishes (e.g. an image placeholder). */
   emit: (event: AgentEvent) => void;
   /** Set once a connected app returned the user's private data in this turn. */

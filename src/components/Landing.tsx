@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
+import { AGENT_LIMITS, type PlanTier } from "@/lib/agentLimits";
+import { t } from "@/lib/i18n";
 import { tierLimits } from "@/lib/server/pi";
 
 type Lang = "en" | "ar";
@@ -313,6 +315,8 @@ export function Landing({ lang }: { lang: Lang }) {
                     {p.lim.search > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.search} {c.perDay.search}</li>}
                     {p.lim.deep > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.deep} {c.perDay.deep}</li>}
                     {p.lim.smart > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.smart} {c.perDay.smart}</li>}
+                    {AGENT_LIMITS[p.key as PlanTier].tasks && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{t(lang, "featAgent").replace("{s}", String(AGENT_LIMITS[p.key as PlanTier].schedules)).replace("{r}", String(AGENT_LIMITS[p.key as PlanTier].reminders))}</li>}
+                    {AGENT_LIMITS[p.key as PlanTier].research && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{t(lang, "featResearch")}</li>}
                     {p.lim.app > 0 && <li className="flex items-center gap-2"><Icon name="check" className="h-4 w-4 shrink-0" />{p.lim.app} {c.perDay.app}</li>}
                     {p.video && <li className="flex items-center gap-2 opacity-70"><Icon name="video" className="h-4 w-4 shrink-0" />{c.video}</li>}
                   </ul>

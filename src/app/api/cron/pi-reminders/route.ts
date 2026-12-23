@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { pushToUsers } from "@/lib/server/push";
-import { notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
+import { agentDb, notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
 
 /**
  * GET /api/cron/pi-reminders — daily (Vercel Cron).
@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
   const cleanup = await piDb<{ usage: number; quotes: number; rate: number; db_bytes: number; chat_bytes: number }>("cleanup", {}).catch(
     () => null,
   );
+  await agentDb("cleanup", {}).catch(() => null);
   const alertMb = Number(process.env.ZAMIL_DB_ALERT_MB) || 400;
   const dbMb = cleanup ? Math.round(cleanup.db_bytes / 1_048_576) : null;
   let alerted = false;

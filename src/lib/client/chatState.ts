@@ -22,7 +22,7 @@ export const MEMORY_ON_STORAGE = "zamil-memory-on";
 export const DEFAULT_AI_MODEL = DEFAULT_CHAT_MODEL;
 export const MODEL = resolveChatModel(process.env.NEXT_PUBLIC_META_MODEL);
 
-export type View = "chat" | "settings" | "library" | "projects";
+export type View = "chat" | "settings" | "library" | "projects" | "tasks";
 export type Theme = "light" | "dark";
 
 export function uid(): string {
@@ -119,6 +119,7 @@ export function replyPatch(reply: ApiReply): Partial<ChatMessage> {
     todos: reply.todos && reply.todos.length > 0 ? reply.todos : undefined,
     suggestions: reply.suggestions && reply.suggestions.length > 0 ? reply.suggestions : undefined,
     usage: reply.usage,
+    ...(reply.task ? { task: { ...reply.task, status: "queued" as const } } : {}),
     streaming: false,
     activeTool: undefined,
   };
@@ -270,7 +271,7 @@ export function imageIdsOf(chats: ChatConversation[]): string[] {
     c.messages.flatMap((m) => [
       ...(m.images ?? []).map((i) => i.id),
       ...(m.videos ?? []).map((v) => `video:${v.id}`),
-      ...(m.attachments ?? []).map((a) => (a.mime.startsWith("image/") ? a.id : `text:${a.id}`)),
+      ...(m.attachments ?? []).flatMap((a) => (a.mime.startsWith("image/") ? [a.id] : [`text:${a.id}`, `raw:${a.id}`])),
     ]),
   );
 }

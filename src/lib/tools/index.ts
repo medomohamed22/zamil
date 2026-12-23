@@ -100,8 +100,17 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   ...(VIDEO_ENABLED ? [{ group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ }] : []),
   {
+    group: "automation",
+    re: /ذك[ّ]?رني|نبهني|كل (يوم|صباح|اسبوع|أسبوع|ليلة|جمعة|سبت|احد|أحد|اثنين|تلات|ثلاثاء|اربع|أربعاء|خميس)|يوميا|يوميًا|جدول(ي|ل|ها|ه)|مواعيد زميل|في الخلفية|تذكير|remind|every (day|morning|evening|week|night|mon|tue|wed|thu|fri|sat|sun)|\bdaily\b|schedule (a|this|it)|in the background|احفظ (الطريقة|الاسلوب|الأسلوب|دي ك|ده ك)|مهارة جديدة|save (this )?as a skill/,
+  },
+  {
+    group: "mini_apps",
+    re: /لعبة|حاسبة|آلة حاسبة|تطبيق صغير|صفحة (ويب|تفاعلية|html)|اعمل(ي|لي)? (موقع|صفحة|تطبيق)|كويز|\bhtml\b|\bgame\b|calculator|web ?page|landing page|interactive|\bquiz\b|mini app/,
+  },
+  { group: "research", re: /بحث (عميق|شامل|معمق)|ابحث بعمق|دراسة سوق|deep research|in-depth research|market research/ },
+  {
     group: "code",
-    re: /شغل الكود|نفذ الكود|نفّذ|بايثون|python|javascript|جافاسكريبت|run (this |the )?code|execute|احسب.{0,30}(إحصاء|انحراف|متوسط|ارتباط|احتمال)|statistic|regression|simulate|محاكاة|حلل البيانات|analy[sz]e (the |this )?(data|csv)|csv/,
+    re: /شغل الكود|نفذ الكود|نفّذ|بايثون|python|javascript|جافاسكريبت|run (this |the )?code|execute|احسب.{0,30}(إحصاء|انحراف|متوسط|ارتباط|احتمال)|statistic|regression|simulate|محاكاة|حلل البيانات|حلل (ال)?(ملف|شيت|جدول|اكسل|إكسل)|analy[sz]e (the |this )?(data|csv)|csv/,
   },
 ];
 

@@ -28,6 +28,7 @@ import dynamic from "next/dynamic";
 const VoiceMode = dynamic(() => import("./VoiceMode").then((m) => m.VoiceMode), { ssr: false });
 import type { ImageAction } from "./ImageGallery";
 import type { ProducedImage } from "@/lib/agent/types";
+import { TaskCard } from "./TaskCard";
 import type { ToolHint } from "./ToolMenu";
 import { Composer, type ComposerHandle } from "./Composer";
 import type React from "react";
@@ -56,6 +57,8 @@ interface ChatPanelProps {
   /** Extra start-screen content (e.g. the Today card). */
   startExtra?: React.ReactNode;
   onStop: () => void;
+  /** Agent-mode card: approve the plan, stop the run, or drop the plan. */
+  onTask: (messageId: string, action: "start" | "stop" | "cancel", plan?: string[]) => Promise<void>;
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
   onRegenerate: (messageId: string) => void;
@@ -72,6 +75,7 @@ export function ChatPanel({
   aiModel,
   onSend,
   onStop,
+  onTask,
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
@@ -282,8 +286,18 @@ export function ChatPanel({
                   <ZAvatar />
                   {/* Replies are full-width text (no bubble): easier to read long answers and tables. */}
                   <div className="min-w-0 flex-1 pt-0.5">
+                    {msg.task && (
+                      <TaskCard
+                        key={`${msg.task.id}${msg.task.status === "draft"}`}
+                        task={msg.task}
+                        lang={lang}
+                        onStart={(plan) => onTask(msg.id, "start", plan)}
+                        onStop={() => onTask(msg.id, "stop")}
+                        onCancel={() => void onTask(msg.id, "cancel")}
+                      />
+                    )}
                     {msg.steps && msg.steps.length > 0 && (
-                      <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming} />
+                      <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming || msg.task?.status === "running"} />
                     )}
                     {msg.todos && msg.todos.length > 0 && <TodoList todos={msg.todos} lang={lang} />}
                     {msg.text && (
@@ -333,7 +347,11 @@ export function ChatPanel({
                       <VideoGallery videos={msg.videos ?? []} pending={msg.pendingVideos ?? []} lang={lang} />
                     )}
                     {msg.files && msg.files.length > 0 && (
-                      <FileAttachments files={msg.files} lang={lang} />
+                      <FileAttachments
+                        files={msg.files}
+                        lang={lang}
+                        onFix={(e) => onSend(lang === "ar" ? `في الصفحة خطأ، أصلحه: ${e}` : `The page has an error, please fix it: ${e}`)}
+                      />
                     )}
                     {!msg.streaming && msg.sources && msg.sources.length > 0 && (
                       <SourcesBar sources={msg.sources} lang={lang} />

@@ -19,6 +19,7 @@ import { editFileTools } from "@/lib/tools/editFiles";
 import { flashcardTools } from "@/lib/tools/flashcards";
 import { placesTool } from "@/lib/tools/places";
 import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
+import { COMPUTER_GUIDE, computerText, computerTools } from "@/lib/tools/computer";
 import { codeProjectTools } from "@/lib/tools/codeProject";
 import { removeBackgroundTool } from "@/lib/tools/cutout";
 import { studioTools } from "@/lib/tools/studio";
@@ -53,6 +54,8 @@ export interface KitOptions {
   clientPython?: boolean;
   /** The browser can run Zamil Studio. */
   clientStudio?: boolean;
+  /** Zamil for Windows: names of the folders the user opened. */
+  computer?: string[];
   tz: string;
   lang: "ar" | "en";
   memories: MemoryItem[];
@@ -163,6 +166,14 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       tools: codeProjectTools(o.uid),
     });
     if (o.clientStudio) groups = groups.map((g) => (g.name === "image_editing" ? { ...g, tools: [...g.tools, removeBackgroundTool(o.uid)] } : g));
+    if (o.computer) {
+      groups.push({
+        name: "computer",
+        description: "the user's own computer (Zamil for Windows): read, search, sort, rename, write and edit files in the folder they opened; Python on their spreadsheets; many pictures at once",
+        tools: computerTools(o.uid),
+        guide: COMPUTER_GUIDE,
+      });
+    }
     if (o.clientStudio || o.background) {
       groups.push({
         name: "studio",
@@ -222,7 +233,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsAllowed,
     expert,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

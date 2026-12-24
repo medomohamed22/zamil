@@ -264,6 +264,7 @@ export async function POST(req: NextRequest) {
     assistantId: nonEmptyString(body.assistantId)?.slice(0, 40),
     clientPython: wantsStream && Array.isArray(body.caps) && body.caps.includes("python"),
     clientStudio: wantsStream && Array.isArray(body.caps) && body.caps.includes("studio"),
+    ...(wantsStream && Array.isArray(body.computer) ? { computer: body.computer.filter((x): x is string => typeof x === "string").slice(0, 5).map((x) => x.replace(/["\n\r]/g, " ").slice(0, 80)) } : {}),
     tz: validTz(body.tz),
     lang: isArabicText(lastText) ? "ar" : "en",
     memories,

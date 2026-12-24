@@ -30,6 +30,7 @@ import { spaceTarget } from "@/components/SpaceCards";
 import { Welcome } from "@/components/Welcome";
 import { welcomeKey } from "@/lib/welcome";
 import { SkillSheet } from "@/components/SkillForm";
+import { desktop, openFolders } from "@/lib/client/desktop";
 import { canUseStudio, setMediaIds } from "@/lib/client/studio";
 import { isMedia } from "@/lib/studioFile";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
@@ -1000,6 +1001,7 @@ export default function ZamilApp() {
           tz: deviceTz(),
           // The skill the last few replies followed: a correction now may be worth keeping in it.
           ...(recentSkill ? { activeSkill: recentSkill } : {}),
+          ...(desktop() ? { computer: openFolders() } : {}),
           caps: [...(canRunPython() ? ["python"] : []), ...(canUseStudio() ? ["studio"] : [])],
         }),
         signal: controller.signal,

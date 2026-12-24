@@ -53,3 +53,7 @@ next-env.d.ts
 /public/studio/three.core.js
 /public/studio/ort*
 /public/studio/modnet.onnx
+
+# Windows app
+/desktop/node_modules/
+/desktop/dist/

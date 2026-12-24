@@ -205,7 +205,10 @@ export interface ClientToolEvent {
   id: string;
   code: string;
   /** Missing = Python. */
-  kind?: "python" | "js" | "studio" | "cutout";
+  kind?: "python" | "js" | "studio" | "cutout" | "desktop";
+  /** desktop: what Zamil for Windows should do. */
+  tool?: string;
+  args?: Record<string, unknown>;
   /** cutout: the photo. */
   image?: string;
   job?: import("@/lib/studioFile").StudioJob;

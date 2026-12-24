@@ -1,0 +1,28 @@
+{
+  "name": "zamil-desktop",
+  "productName": "Zamil",
+  "version": "1.0.0",
+  "description": "Zamil for Windows: the assistant works in the folders you choose",
+  "author": "Zamil",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.zamil.desktop",
+    "productName": "Zamil",
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "electronLanguages": ["en-US", "ar"],
+    "win": { "target": ["nsis", "zip"], "icon": "assets/icon.png" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Zamil-Setup-${version}.${ext}" },
+    "npmRebuild": false
+  }
+}

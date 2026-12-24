@@ -4,6 +4,7 @@
 import type { ChatFile } from "@/lib/agents";
 import { filesOf, studioId, type StudioJob } from "@/lib/studioFile";
 import { getBlobs, putBlobs } from "./blobStore";
+import { folderFile } from "./desktop";
 import { piAuthHeader } from "./pi";
 import { rawKey, toBase64 } from "./python";
 
@@ -108,6 +109,12 @@ export async function packed(job: StudioJob): Promise<Record<string, unknown>> {
   const names = filesOf(job);
   const blobs = await getBlobs(names.map((n) => rawKey(ids.get(n) ?? "")));
   const files = Object.fromEntries(names.map((n) => [n, blobs.get(rawKey(ids.get(n) ?? ""))]).filter(([, b]) => b instanceof Blob));
+  // In Zamil for Windows a name can also be a file of the open folder.
+  for (const n of names) {
+    if (files[n]) continue;
+    const f = await folderFile(n);
+    if (f) files[n] = f;
+  }
   const images: Record<string, ImageBitmap> = {};
   await Promise.all(
     Object.entries(job.images ?? {}).map(async ([id, url]) => {

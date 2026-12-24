@@ -47,7 +47,7 @@ function runner(): Promise<HTMLIFrameElement> {
 
 export const canRunPython = () => typeof WebAssembly === "object" && typeof Worker === "function";
 
-async function run(code: string, files: { name: string; data: ArrayBuffer }[]): Promise<RunResult> {
+export async function runPython(code: string, files: { name: string; data: ArrayBuffer }[]): Promise<RunResult> {
   const f = await runner();
   const id = Math.random().toString(36).slice(2);
   return new Promise((resolve) => {
@@ -76,9 +76,13 @@ export const rawKey = (attachmentId: string) => `raw:${attachmentId}`;
 export const isDataFile = (name: string) => /\.(xlsx|csv|tsv|json|txt)$/i.test(name);
 
 /** Run code the server asked for and send the outcome back. */
-export async function answerClientTool({ id, code, kind, job, image }: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<void> {
+export async function answerClientTool({ id, code, kind, job, image, tool, args }: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<void> {
   let result: Omit<RunResult, "files"> & { files?: { name: string; base64: string }[] };
   try {
+    if (kind === "desktop" && tool) {
+      const { runDesktop } = await import("./desktop");
+      return await send(id, await runDesktop(tool, args ?? {}));
+    }
     if (kind === "cutout" && image) {
       const { cutOut } = await import("./studio");
       return await send(id, await cutOut(image));
@@ -98,7 +102,7 @@ export async function answerClientTool({ id, code, kind, job, image }: Omit<Clie
       const { runJs } = await import("./studio");
       return await send(id, await runJs(code, files));
     }
-    const r = await run(code, files);
+    const r = await runPython(code, files);
     result = { ...r, files: await Promise.all((r.files ?? []).map(async (f) => ({ name: f.name, base64: await toBase64(f.data) }))) };
   } catch (e) {
     result = { unavailable: true, stderr: e instanceof Error ? e.message : "failed" };

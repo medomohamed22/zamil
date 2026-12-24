@@ -10,6 +10,7 @@ import { canUseStudio, keepMedia, lookAtMedia } from "@/lib/client/studio";
 import { putBlobs } from "@/lib/client/blobStore";
 import { isDataFile, rawKey } from "@/lib/client/python";
 import { toast } from "@/lib/client/toast";
+import { FolderBar } from "./FolderBar";
 import { Icon } from "./icons";
 import { hintLabel, ToolMenu, type ToolHint } from "./ToolMenu";
 import { useSpeech } from "./useSpeech";
@@ -295,6 +296,7 @@ export function Composer({
               ))}
             </div>
           )}
+          <FolderBar lang={lang} />
           {sendWhenReady && (
             <p role="status" className="mb-2 text-xs font-medium text-neutral-500 dark:text-neutral-400">{t(lang, "sendsAfterUpload")}</p>
           )}

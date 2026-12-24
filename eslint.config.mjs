@@ -17,6 +17,9 @@ const eslintConfig = defineConfig([
     "public/pyodide/**",
     "public/ocr/**",
     "public/py/**",
+    "public/studio/**",
+    // The Windows app (Electron, CommonJS) has its own setup.
+    "desktop/**",
     // The Android app (Expo) has its own setup.
     "mobile/**",
     // Supabase Edge Functions run on Deno, not Node.

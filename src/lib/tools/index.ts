@@ -114,6 +114,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
     group: "mini_apps",
     re: /لعبة|حاسبة|آلة حاسبة|تطبيق صغير|صفحة (ويب|تفاعلية|html)|اعمل(ي|لي)? (موقع|صفحة|تطبيق)|كويز|\bhtml\b|\bgame\b|calculator|web ?page|landing page|interactive|\bquiz\b|mini app/,
   },
+  { group: "computer", re: /فولدر|المجلد|مجلد|ملفاتي|الكمبيوتر|كمبيوتري|الجهاز|التنزيلات|رتب|مكرر|\bfolder\b|\bmy (files|computer|pc)\b|downloads|duplicates?|rename|organi[sz]e/iu },
   { group: "code_projects", re: /مشروع (كود|برمج|موقع|ويب)|(اعمل|ابني|اكتب|برمج)(ي|لي|يلي)? .{0,20}(موقع|بوت|سكربت|سكريبت|تطبيق|برنامج|كود)|\b(website|web ?site|landing page|codebase|react|node\.?js|telegram bot|discord bot|script)\b/iu },
   { group: "records", re: /(?<!\p{L})(سج[ّ]?ل|دو[ّ]?ن)(ي|لي|ها|ه|هم|يلي)?(?!\p{L})|صرفت|مصروف|مصاريف|وزني|في (ال)?سجل|\blog (my|this|today)|\btrack my|\bi spent\b|\bexpenses?\b/iu },
   {

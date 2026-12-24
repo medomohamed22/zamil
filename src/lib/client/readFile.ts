@@ -53,3 +53,10 @@ export async function shareLink(blob: Blob, name: string): Promise<string> {
   if (!put.ok) throw new ReadError("unreadable");
   return (await call<{ url: string }>({ link: id })).url;
 }
+
+/** Upload a document and hand back its text with its file id (Zamil for Windows). */
+export async function attachUploadLink(file: File): Promise<string> {
+  const id = await uploadFile(file);
+  const r = await openFile(id);
+  return `file id: ${id}${r.info ? ` (${r.info})` : ""}\n${r.text || "(no readable text)"}`;
+}

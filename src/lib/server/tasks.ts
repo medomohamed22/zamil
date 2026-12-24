@@ -19,7 +19,8 @@ import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isAdminUsername } from "@/lib/admin";
-import { studioId } from "@/lib/studioFile";
+import { codeProjectId, PROJECT_MIME } from "@/lib/projectFile";
+import { studioId, STUDIO_MIME } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
 import { extractFile } from "@/lib/extract";
 import { baseUrlFromEnv } from "@/lib/meta/client";
@@ -136,6 +137,7 @@ export async function reviewWork(
       const bytes = f.base64 ? Buffer.from(f.base64, "base64") : f.url ? Buffer.from(await (await fetch(f.url, { signal })).arrayBuffer()) : null;
       // A page is judged by its code; its visible text alone looks unfinished.
       if (bytes && f.mime === "text/html") return `<file name="${f.name}" kind="interactive page, source code">\n${bytes.toString("utf8").slice(0, 14_000)}\n</file>`;
+      if (bytes && (f.mime === STUDIO_MIME || f.mime === PROJECT_MIME)) return `<file name="${f.name}" kind="${f.mime === STUDIO_MIME ? "animation or design as code; the user's device draws it when the chat is opened, which is normal" : "code project, files as JSON"}">\n${bytes.toString("utf8").slice(0, 14_000)}\n</file>`;
       const text = bytes ? await extractFile(new Uint8Array(bytes), f.name, f.mime).then((x) => x.text, () => "(could not be opened)") : "";
       return `<file name="${f.name}">\n${text.slice(0, 6_000)}\n</file>`;
     }),
@@ -298,7 +300,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const learn = t.input.scheduled ? undefined : learnFrom({ tools: steps.filter((s) => s.status === "done").map((s) => s.name).filter((n, i, all) => all.indexOf(n) === i), toolErrors: result.toolErrors, skillUsed: reply.skill, userText: "", paid: true });
     const done: TaskResult = {
       text,
-      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) || studioId(f) ? { ...f, base64: "" } : f)) } : {}),
+      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) || studioId(f) || codeProjectId(f) ? { ...f, base64: "" } : f)) } : {}),
       ...(reply.images?.length ? { images: reply.images } : {}),
       ...(reply.sources ? { sources: reply.sources } : {}),
       ...(reply.todos ? { todos: reply.todos } : {}),

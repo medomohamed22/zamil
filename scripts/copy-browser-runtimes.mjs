@@ -54,6 +54,10 @@ for (const [from, to] of [
   ["@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.min.js", "aac.js"],
   ["@mediabunny/mp3-encoder/dist/bundles/mediabunny-mp3-encoder.min.js", "mp3.js"],
   ["gifenc/dist/gifenc.js", "gifenc.js"],
+  ["onnxruntime-web/dist/ort.wasm.min.js", "ort.js"],
+  ["onnxruntime-web/dist/ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.mjs"],
+  ["onnxruntime-web/dist/ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.wasm"],
+  ["sts-rmbg-modnet/models/Xenova/modnet/onnx/model_quantized.onnx", "modnet.onnx"],
   ["three/build/three.module.js", "three.module.js"],
   ["three/build/three.core.js", "three.core.js"],
 ])

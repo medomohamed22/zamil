@@ -76,9 +76,13 @@ export const rawKey = (attachmentId: string) => `raw:${attachmentId}`;
 export const isDataFile = (name: string) => /\.(xlsx|csv|tsv|json|txt)$/i.test(name);
 
 /** Run code the server asked for and send the outcome back. */
-export async function answerClientTool({ id, code, kind, job }: Pick<ClientToolEvent, "id" | "code" | "kind" | "job">, attachments: { id: string; name: string }[]): Promise<void> {
+export async function answerClientTool({ id, code, kind, job, image }: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<void> {
   let result: Omit<RunResult, "files"> & { files?: { name: string; base64: string }[] };
   try {
+    if (kind === "cutout" && image) {
+      const { cutOut } = await import("./studio");
+      return await send(id, await cutOut(image));
+    }
     if (kind === "studio" && job) {
       const { checkJob } = await import("./studio");
       return await send(id, await checkJob(job));

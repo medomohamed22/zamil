@@ -7,6 +7,7 @@ import { draftSkill } from "@/lib/agent/learn";
 import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
+import { loadCodeProject } from "@/lib/tools/codeProject";
 import { loadStudio } from "@/lib/tools/studio";
 import { loadMiniApp } from "@/lib/tools/miniApps";
 import { agentDb, authSession, piDb, piQuota, tierLimits, type Tier } from "@/lib/server/pi";
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
     switch (b.action) {
       case "mini_app":
         return ok({ html: await loadMiniApp(uid, id) });
+      case "code_project":
+        return ok({ project: await loadCodeProject(uid, id) });
       case "studio":
         return ok({ job: await loadStudio(uid, id) });
       case "get":

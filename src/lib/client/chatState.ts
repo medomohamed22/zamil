@@ -10,6 +10,7 @@ import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
 import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ProducedFile, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { sizeText } from "./chatUtils";
+import { codeProjectId } from "@/lib/projectFile";
 import { isMedia, studioId } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
 
@@ -388,7 +389,7 @@ export function allVersionsOf(m: ChatMessage): ReplyVersion[] {
 }
 
 /** Files that can be opened again later: a stored copy, or a live page kept on the server. */
-const keepsFile = (f: ProducedFile) => Boolean(f.url) || miniAppId(f) !== null || studioId(f) !== null;
+const keepsFile = (f: ProducedFile) => Boolean(f.url) || miniAppId(f) !== null || studioId(f) !== null || codeProjectId(f) !== null;
 
 /** Chats as stored (localStorage / cloud sync): no temporary chats, no inline
  * bytes (data URLs live in IndexedDB), no transient streaming state. */

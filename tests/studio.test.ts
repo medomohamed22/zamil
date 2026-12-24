@@ -16,6 +16,8 @@ vi.mock("@/lib/server/pi", async (orig) => ({
   },
 }));
 
+import { previewPage } from "@/lib/projectFile";
+import { codeProjectTools, projectProblems } from "@/lib/tools/codeProject";
 import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
 import { messagesForApi, storableChats } from "@/lib/client/chatState";
 import { filesOf, isMedia, studioId, STUDIO_MIME } from "@/lib/studioFile";
@@ -91,5 +93,30 @@ describe("Zamil Studio", () => {
     for (const t of ["اعملي فيديو إعلان لمحل قهوة", "عاوز موشن جرافيك", "make a motion intro", "صممي لوجو", "قص الفيديو ده"]) expect(routeGroups(t, false)).toContain("studio");
     expect(routeGroups("ازيك", false)).not.toContain("studio");
     expect(STUDIO_GUIDE.length).toBeLessThan(4_600);
+  });
+});
+
+describe("code projects", () => {
+  const t = (n: string) => codeProjectTools("u").find((x) => x.name === n)!;
+  const files = [
+    { path: "index.html", text: '<link rel="stylesheet" href="css/a.css"><h1>أهلا</h1><script src="./app.js"></script>' },
+    { path: "css/a.css", text: "h1{color:red}" },
+    { path: "app.js", text: 'document.title = "</script>";' },
+  ];
+  it("are written, searched, edited and previewed as one page", async () => {
+    const r = await t("project_write").run({ title: "موقع", files }, ctx());
+    expect(r.text).not.toContain("PROBLEMS");
+    const id = /prj_[0-9a-f]{12}/.exec(r.text)![0];
+    expect((await t("project_read").run({ id, search: "COLOR" }, ctx())).text).toBe("css/a.css:1: h1{color:red}");
+    await t("project_edit").run({ id, edits: [{ path: "css/a.css", find: "red", replace: "blue" }] }, ctx());
+    expect((await t("project_read").run({ id, paths: ["css/a.css"] }, ctx())).text).toContain("blue");
+    const page = previewPage(Object.fromEntries(files.map((f) => [f.path, f.text])))!;
+    expect(page).toContain("<style>h1{color:red}</style>");
+    expect(page.match(/<\/script>/g)).toHaveLength(1);
+  });
+  it("report mistakes and refuse paths outside the project", async () => {
+    expect(projectProblems({ "a.json": "{", "b.js": "let x = ;", "index.html": '<script src="gone.js"></script>', "m.js": "import x from 'y';\nawait x()" })).toHaveLength(3);
+    for (const path of ["../x", "/etc/passwd", "a/../../b"]) await expect(t("project_write").run({ title: "x", files: [{ path, text: "" }] }, ctx())).rejects.toThrow("valid path");
+    await expect(codeProjectTools("other")[2].run({ id: "prj_0123456789ab" }, ctx())).rejects.toThrow("no longer");
   });
 });

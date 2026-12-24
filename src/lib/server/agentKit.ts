@@ -19,6 +19,8 @@ import { editFileTools } from "@/lib/tools/editFiles";
 import { flashcardTools } from "@/lib/tools/flashcards";
 import { placesTool } from "@/lib/tools/places";
 import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
+import { codeProjectTools } from "@/lib/tools/codeProject";
+import { removeBackgroundTool } from "@/lib/tools/cutout";
 import { studioTools } from "@/lib/tools/studio";
 import { publishPage } from "./pages";
 import { loadSkillToolFor } from "@/lib/tools/loadSkill";
@@ -155,6 +157,12 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       { name: "study", description: "study cards with spaced review: make them from a lesson or file, see what is due", tools: flashcardTools({ uid: o.uid, max: abilities.cards }) },
       { name: "places", description: "places on the map: nearest pharmacy, ATM, restaurant…; distance and travel time; address lookup", tools: [placesTool] },
     );
+    groups.push({
+      name: "code_projects",
+      description: "write a whole code project of several files (website, landing page, bot, script, app source), edit and search it like a code editor; live page preview and ZIP",
+      tools: codeProjectTools(o.uid),
+    });
+    if (o.clientStudio) groups = groups.map((g) => (g.name === "image_editing" ? { ...g, tools: [...g.tools, removeBackgroundTool(o.uid)] } : g));
     if (o.clientStudio || o.background) {
       groups.push({
         name: "studio",

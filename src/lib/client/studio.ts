@@ -140,6 +140,14 @@ export async function checkJob(job: StudioJob): Promise<{ ok: boolean; stdout?: 
   };
 }
 
+/** The person without the background, as a transparent picture. */
+export async function cutOut(image: string): Promise<{ ok: boolean; stderr?: string; files?: { name: string; base64: string }[] }> {
+  const blob = await (await fetch(image)).blob();
+  const r = await withStudio((s) => s.ask("cutout", { blob }));
+  if (!r.ok || !r.blob) return { ok: false, stderr: r.error };
+  return { ok: true, files: [{ name: "cutout.webp", base64: await toBase64(await r.blob.arrayBuffer()) }] };
+}
+
 /** Plain JavaScript from run_code. */
 export async function runJs(code: string, files: { name: string; data: ArrayBuffer }[]) {
   const r = await withStudio((s) => s.ask("js", { code, files: Object.fromEntries(files.map((f) => [f.name, new TextDecoder().decode(f.data)])) }));

@@ -51,3 +51,5 @@ next-env.d.ts
 /public/studio/gifenc.js
 /public/studio/three.module.js
 /public/studio/three.core.js
+/public/studio/ort*
+/public/studio/modnet.onnx

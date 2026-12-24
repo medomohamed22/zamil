@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { ChatFile, ChatMessage } from "@/lib/agents";
+import { codeProjectId } from "@/lib/projectFile";
+import { ProjectCard } from "./ProjectCard";
 import { studioId } from "@/lib/studioFile";
 import { AppCard, isMiniApp } from "./AppCard";
 import { StudioCard } from "./StudioCard";
@@ -21,7 +23,8 @@ import { saveFromApp } from "@/lib/client/download";
 export function FileAttachments({ files: all, lang, onFix }: { files: ChatFile[]; lang: UILang; onFix?: (error: string) => void }) {
   const apps = all.filter(isMiniApp);
   const scenes = all.filter((f) => studioId(f) !== null);
-  const rest = all.filter((f) => !isMiniApp(f) && studioId(f) === null);
+  const rest = all.filter((f) => !isMiniApp(f) && studioId(f) === null && codeProjectId(f) === null);
+  const projects = all.filter((f) => codeProjectId(f) !== null);
   return (
     <>
       {apps.map((f) => (
@@ -29,6 +32,9 @@ export function FileAttachments({ files: all, lang, onFix }: { files: ChatFile[]
       ))}
       {scenes.map((f) => (
         <StudioCard key={studioId(f)} file={f} lang={lang} onFix={onFix} />
+      ))}
+      {projects.map((f) => (
+        <ProjectCard key={f.id ?? codeProjectId(f)} file={f} lang={lang} />
       ))}
       {rest.length > 0 && <FileList files={rest} lang={lang} />}
     </>

@@ -36,7 +36,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000, create_scene: 90_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000, create_scene: 90_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */

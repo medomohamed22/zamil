@@ -73,7 +73,7 @@ export function studioTools(uid: string): Tool[] {
       text:
         `Shown to the user in a player with export buttons (id ${id}${what ? `, ${what}` : ""}).` +
         (facts?.problems.length ? ` PROBLEMS FOUND, fix them now with ${tool}: ${facts.problems.join("; ")}.` : "") +
-        (sheet ? ` ${GOOD} Fix real problems with one more edit, then reply in one or two lines; don't paste code.` : " Reply in one or two lines; don't paste code."),
+        (sheet ? ` ${GOOD} Fix real problems with one more edit, then reply in one or two lines; don't paste code.` : " It is drawn when the user opens the chat, so there is nothing to check now: don't make it again. Reply in one or two lines; don't paste code."),
       files: [file],
       ...(sheet ? { viewImages: [`data:image/jpeg;base64,${sheet}`] } : {}),
     };

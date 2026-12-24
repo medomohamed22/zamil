@@ -157,6 +157,7 @@
       else if (op === "pause") { pause(); return; }
       else if (op === "stop") { stop("stopped"); return; }
       else if (op === "js") r = await ask("js", a);
+      else if (op === "cutout") r = await window.cutOut(a);
       else if (op === "look") r = await window.lookAt(a, ask);
       else if (op === "check") r = await (await window.openStudio(a, ask)).check();
       else if (["video", "gif", "sound", "picture"].includes(op)) {

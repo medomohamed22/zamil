@@ -203,7 +203,12 @@ window.openStudio = async (job, ask) => {
       const t = still ? 0 : i === n - 1 ? Math.max(0, p.duration - 0.05) : ((i + 0.55) / n) * p.duration;
       const r = await paint(t, { width: cw, height: ch, report: true });
       reports.push({ t, items: r.items });
-      if (r.flat) blank.push(`${t.toFixed(1)} s`);
+      if (r.flat) {
+        // Between two shots the picture may be empty for a moment: only a lasting gap counts.
+        const again = await paint(clamp(t + (t > p.duration - 1 ? -0.7 : 0.7), 0, p.duration), { width: cw, height: ch, report: true });
+        again.bitmap.close();
+        if (again.flat) blank.push(`${t.toFixed(1)} s`);
+      }
       const cx = (i % cols) * (cw + 6), cy = Math.floor(i / cols) * (ch + 22);
       x.drawImage(r.bitmap, cx, cy);
       r.bitmap.close();
@@ -308,6 +313,40 @@ window.openStudio = async (job, ask) => {
     return { blob: await new Promise((ok) => c.toBlob(ok, type, 0.92)), ext: type === "image/png" ? "png" : "jpg" };
   }
   return { info: p, paint, pcm, check, video, sound, gif, picture };
+};
+
+let matting = null;
+/** Cut people out of a photo (MODNet, Apache-2.0): the picture with a transparent background. */
+window.cutOut = async ({ blob }) => {
+  await load("ort.js");
+  const ort = window.ort;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = new URL("./", location.href).href;
+  matting ??= await ort.InferenceSession.create(new URL("modnet.onnx", location.href).href, { executionProviders: ["wasm"] });
+  const img = await createImageBitmap(blob);
+  // The model wants a short side near 512, in steps of 32.
+  const s = 512 / Math.min(img.width, img.height), w = Math.min(1024, Math.round((img.width * s) / 32) * 32), h = Math.min(1024, Math.round((img.height * s) / 32) * 32);
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [w, h];
+  let x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(img, 0, 0, w, h);
+  const px = x.getImageData(0, 0, w, h), input = new Float32Array(3 * w * h);
+  for (let i = 0; i < w * h; i++) for (let k = 0; k < 3; k++) input[k * w * h + i] = px.data[i * 4 + k] / 127.5 - 1;
+  const out = await matting.run({ [matting.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, h, w]) });
+  const a = out[matting.outputNames[0]].data;
+  let covered = 0;
+  for (let i = 0; i < w * h; i++) { px.data[i * 4 + 3] = Math.round(clamp(a[i], 0, 1) * 255); covered += a[i]; }
+  if (covered / (w * h) < 0.01) throw new Error("no person found in the picture");
+  x.putImageData(px, 0, 0);
+  const full = document.createElement("canvas");
+  [full.width, full.height] = [img.width, img.height];
+  x = full.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.drawImage(c, 0, 0, img.width, img.height);
+  // Sharp colours from the photo, only where the mask is.
+  x.globalCompositeOperation = "source-in";
+  x.drawImage(img, 0, 0);
+  return { blob: await new Promise((ok) => full.toBlob(ok, "image/webp", 0.92)) };
 };
 
 /** What a video or sound file is, with a few frames to look at. */

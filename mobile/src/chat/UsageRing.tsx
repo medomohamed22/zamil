@@ -79,7 +79,7 @@ export function UsageRing() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                   <Txt size={14.5}>{lang === "ar" ? k.ar : k.en}</Txt>
                   <Txt size={14} muted>
-                    {u} / {l}
+                    {`\u2066${u} / ${l}\u2069`}
                   </Txt>
                 </View>
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: "hidden" }}>

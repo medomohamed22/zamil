@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -272,13 +272,17 @@ function CodeBlock({ code, lang, ctx }: { code: string; lang?: string; ctx: Ctx 
 
 function Table({ rows, ctx }: { rows: string[][]; ctx: Ctx }) {
   const cols = Math.max(...rows.map((r) => r.length));
+  // Columns share the width while they stay readable; wider tables scroll.
+  const [room, setRoom] = useState(0);
+  const share = (room - 2) / cols;
+  const colW = share >= 100 ? share : 140;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ direction: ctx.dir }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ direction: ctx.dir }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
       <View style={{ borderWidth: 1, borderColor: ctx.c.border, borderRadius: radius.md, overflow: "hidden" }}>
         {rows.map((r, ri) => (
           <View key={ri} style={{ flexDirection: "row", backgroundColor: ri === 0 ? ctx.c.surface2 : ri % 2 ? ctx.c.bg : ctx.c.surface, borderTopWidth: ri ? 1 : 0, borderColor: ctx.c.border }}>
             {Array.from({ length: cols }, (_, ci) => (
-              <View key={ci} style={{ width: 140, paddingHorizontal: 10, paddingVertical: 8, borderStartWidth: ci ? 1 : 0, borderColor: ctx.c.border }}>
+              <View key={ci} style={{ width: colW, paddingHorizontal: 10, paddingVertical: 8, borderStartWidth: ci ? 1 : 0, borderColor: ctx.c.border }}>
                 <Text style={{ ...textStyle(ctx, ri === 0 ? 700 : 400, ctx.size - 1.5) }} selectable>
                   {inline(r[ci] ?? "", ctx, `t${ri}-${ci}`)}
                 </Text>

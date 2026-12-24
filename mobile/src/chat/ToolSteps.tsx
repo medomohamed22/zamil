@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import type { TodoItem, ToolStep } from "@/lib/agent/types";
 import { toolLabel } from "@/lib/client/toolLabels";
 import { useLang } from "~/lib/i18n";
@@ -35,7 +35,7 @@ export function ToolSteps({ steps, live }: { steps: ToolStep[]; live: boolean })
       ? `${steps.length} ${steps.length === 1 ? "خطوة" : "خطوات"}`
       : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
   return (
-    <Animated.View layout={LinearTransition.duration(220)} style={{ marginBottom: 6 }}>
+    <View style={{ marginBottom: 6 }}>
       <Press onPress={() => setOpen((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 }} accessibilityRole="button">
         {running.length ? <Spinner color={c.muted} /> : <Icon name="check" size={15} color={c.muted} />}
         <Txt size={13.5} weight={500} muted numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -44,7 +44,7 @@ export function ToolSteps({ steps, live }: { steps: ToolStep[]; live: boolean })
         <Icon name={open ? "chevron-down" : lang === "ar" ? "chevron-left" : "chevron-right"} size={14} color={c.muted} />
       </Press>
       {open && (
-        <Animated.View entering={FadeIn.duration(180)} style={{ gap: 8, paddingStart: 4, borderStartWidth: 1, borderColor: c.border, marginStart: 6 }}>
+        <View style={{ gap: 8, paddingStart: 4, borderStartWidth: 1, borderColor: c.border, marginStart: 6 }}>
           {steps.map((s) => {
             const l = toolLabel(s.name, lang, s.detail);
             return (
@@ -70,9 +70,9 @@ export function ToolSteps({ steps, live }: { steps: ToolStep[]; live: boolean })
               </View>
             );
           })}
-        </Animated.View>
+        </View>
       )}
-    </Animated.View>
+    </View>
   );
 }
 

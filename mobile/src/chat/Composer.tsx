@@ -142,7 +142,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
     menu.current?.close();
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return toast(t("locationFailed"));
+      if (!perm.granted) return toast(t("noLocation"));
       const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
       const { coords } =
         recent ??
@@ -153,7 +153,7 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       const at = `${t("myLocation")}: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
       setText((v) => (v.trim() ? `${v.trim()}\n${at}` : `${at}\n`));
     } catch {
-      toast(t("locationFailed"));
+      toast(t("noLocation"));
     }
   }
   async function pickFiles() {

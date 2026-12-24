@@ -6,11 +6,14 @@ import type { ExpoConfig } from "expo/config";
 const googleServices = path.join(__dirname, "google-services.json");
 const hasFirebase = fs.existsSync(googleServices);
 
+/** Test builds talk to a mock server on the same machine (scripts/mock-server.mjs). */
+const apiBase = process.env.ZAMIL_API_BASE ?? "https://zamil-two.vercel.app";
+
 const config: ExpoConfig = {
   name: "Zamil",
   slug: "zamil",
   scheme: "zamil",
-  version: "1.4.0",
+  version: "1.4.1",
   orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
@@ -18,7 +21,7 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "app.zamil.android",
-    versionCode: 9,
+    versionCode: 10,
     predictiveBackGestureEnabled: true,
     softwareKeyboardLayoutMode: "resize",
     adaptiveIcon: {
@@ -110,11 +113,11 @@ const config: ExpoConfig = {
     ],
     [
       "expo-build-properties",
-      { android: { minSdkVersion: 26, targetSdkVersion: 36, compileSdkVersion: 37, enableProguardInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true } },
+      { android: { ...(apiBase.startsWith("http://") ? { usesCleartextTraffic: true } : {}), minSdkVersion: 26, targetSdkVersion: 36, compileSdkVersion: 37, enableProguardInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true } },
     ],
   ],
   extra: {
-    apiBase: process.env.ZAMIL_API_BASE ?? "https://zamil-two.vercel.app",
+    apiBase,
   },
 };
 

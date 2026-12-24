@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { Share, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import type { ChatMessage } from "@/lib/agents";
 import { engineLabel } from "@/lib/ai/models";
 import { displayed } from "@/lib/client/chatState";
@@ -41,6 +41,7 @@ function Dot({ delay, color }: { delay: number; color: string }) {
   return <Animated.View style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }, style]} />;
 }
 
+/** No entering or layout animations inside: the list reuses its rows, and they could stay invisible. */
 export const MessageRow = memo(function MessageRow({
   message,
   isLast,
@@ -63,7 +64,7 @@ function UserBubble({ message, onEdit }: { message: ChatMessage; onEdit: (m: Cha
   const photos = (message.attachments ?? []).filter((a) => a.mime.startsWith("image/") && a.dataUrl);
   const docs = (message.attachments ?? []).filter((a) => !a.mime.startsWith("image/") || !a.dataUrl);
   return (
-    <Animated.View entering={FadeInDown.duration(220)} style={{ alignItems: "flex-end", marginVertical: 8, direction: "ltr" }}>
+    <View style={{ alignItems: "flex-end", marginVertical: 8, direction: "ltr" }}>
       {photos.length > 0 && (
         <View style={{ flexDirection: "row", gap: 6, marginBottom: 6, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "85%" }}>
           {photos.map((p) => (
@@ -95,7 +96,7 @@ function UserBubble({ message, onEdit }: { message: ChatMessage; onEdit: (m: Cha
           </Txt>
         </Press>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
 
@@ -105,7 +106,7 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
   const live = !!m.streaming;
   const empty = live && !m.text && !m.pendingImages?.length && !m.images?.length;
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={{ marginVertical: 10 }}>
+    <View style={{ marginVertical: 10 }}>
       {m.added?.map((a, i) => (
         <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.surface2, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 6 }}>
           <Icon name={a.ok ? "check" : "clock"} size={14} color={c.text} />
@@ -170,7 +171,7 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
           ))}
         </View>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
 

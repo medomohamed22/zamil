@@ -125,7 +125,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         )}
       />
       <View style={{ borderTopWidth: 1, borderColor: c.border, padding: 12, paddingBottom: insets.bottom + 12 }}>
-        <Press onPress={() => go("/settings")} scaleTo={0.98} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 6, borderRadius: radius.md }}>
+        <Press onPress={() => go("/settings")} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${t("settings")}, ${account?.username ?? ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 6, borderRadius: radius.md }}>
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.invBg, alignItems: "center", justifyContent: "center" }}>
             <Txt weight={700} color={c.invText}>
               {(account?.username ?? "Z").slice(0, 1).toUpperCase()}

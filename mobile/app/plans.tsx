@@ -66,7 +66,7 @@ export default function Plans() {
                       {lang === "ar" ? k.ar : k.en}
                     </Txt>
                     <Txt size={14} muted>
-                      {used} / {limit}
+                      {`\u2066${used} / ${limit}\u2069`}
                     </Txt>
                   </View>
                   <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: "hidden" }}>

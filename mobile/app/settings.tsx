@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, I18nManager, Linking, View } from "react-native";
+import { Alert, I18nManager, Linking, View } from "react-native";
+import { reloadAppAsync } from "expo";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as IntentLauncher from "expo-intent-launcher";
@@ -56,9 +57,9 @@ export default function Settings() {
     const needsRestart = I18nManager.isRTL !== (l === "ar");
     I18nManager.forceRTL(l === "ar");
     if (needsRestart) {
-      Alert.alert(tr(l, "language"), l === "ar" ? "أعد فتح زميل لتطبيق اتجاه العربية بالكامل." : "Reopen Zamil to finish switching the layout direction.", [
+      Alert.alert(tr(l, "language"), l === "ar" ? "يعيد زميل تشغيل نفسه لتطبيق اتجاه العربية بالكامل." : "Zamil restarts to finish switching the layout direction.", [
         { text: l === "ar" ? "لاحقًا" : "Later", style: "cancel" },
-        { text: l === "ar" ? "إغلاق الآن" : "Close now", onPress: () => BackHandler.exitApp() },
+        { text: l === "ar" ? "إعادة التشغيل" : "Restart now", onPress: () => void reloadAppAsync("language") },
       ]);
     }
   };

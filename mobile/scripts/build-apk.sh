@@ -4,18 +4,29 @@
 #   JDK17          JDK 17 for Gradle (default /usr/lib/jvm/java-17-openjdk-amd64)
 #   ZAMIL_KEYSTORE / ZAMIL_KEYSTORE_PASSWORD / ZAMIL_KEY_ALIAS   release signing (optional;
 #                  without them the APK is signed with the debug key, for testing only)
+#   ZAMIL_TEST=1   a build for the emulator that talks to scripts/mock-server.mjs (never for users)
 set -euo pipefail
+if [[ -n "${ZAMIL_TEST:-}" ]]; then
+  export ZAMIL_ABIS=x86_64 ZAMIL_API_BASE=http://10.0.2.2:3999
+  unset ZAMIL_KEYSTORE
+fi
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 JDK17="${JDK17:-/usr/lib/jvm/java-17-openjdk-amd64}"
 export JAVA_HOME="$JDK17"
 export EXPO_NO_TELEMETRY=1
 
+# After a change in JavaScript only, ZAMIL_FAST=1 keeps the native project: about two minutes.
+if [[ -n "${ZAMIL_FAST:-}" && -d android ]]; then
+  cd android && ./gradlew assembleRelease --no-daemon -q
+  exit
+fi
+
 CI=1 npx expo prebuild --platform android --clean --no-install >/dev/null
 
 props=android/gradle.properties
 sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' "$props"
-sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a,arm64-v8a/' "$props"
+sed -i "s/^reactNativeArchitectures=.*/reactNativeArchitectures=${ZAMIL_ABIS:-armeabi-v7a,arm64-v8a}/" "$props"
 {
   echo "org.gradle.java.installations.paths=$JDK17"
   echo "org.gradle.java.installations.auto-download=false"

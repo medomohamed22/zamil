@@ -199,6 +199,16 @@ export interface ToolStep {
 }
 
 /** Server → client stream events (SSE `data:` payloads). */
+/** Asks the user's own browser to run something (see lib/tools/clientTool). */
+export interface ClientToolEvent {
+  type: "client_tool";
+  id: string;
+  code: string;
+  /** Missing = Python. */
+  kind?: "python" | "js" | "studio";
+  job?: import("@/lib/studioFile").StudioJob;
+}
+
 export type AgentEvent =
   | { type: "delta"; text: string }
   | { type: "tool"; step: ToolStep }
@@ -210,7 +220,7 @@ export type AgentEvent =
   | { type: "memory"; change: MemoryChange }
   | { type: "approval"; approval: PendingApproval }
   /** Code the user's own browser runs; the answer comes back through /api/ai/client-result. */
-  | { type: "client_tool"; id: string; code: string }
+  | ClientToolEvent
   /** What the user added while the reply was running has reached the model. */
   | { type: "steered"; texts: string[] }
   | { type: "done"; reply: AgentReply }

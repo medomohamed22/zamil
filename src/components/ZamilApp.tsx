@@ -30,6 +30,8 @@ import { spaceTarget } from "@/components/SpaceCards";
 import { Welcome } from "@/components/Welcome";
 import { welcomeKey } from "@/lib/welcome";
 import { SkillSheet } from "@/components/SkillForm";
+import { canUseStudio, setMediaIds } from "@/lib/client/studio";
+import { isMedia } from "@/lib/studioFile";
 import { answerClientTool, canRunPython } from "@/lib/client/python";
 import { deviceTz, hasNewResults, learningRests, restLearning, markTasksSeen, taskApi, TaskError, taskErrorText, taskPatch, type SkillRow, type TaskFull, type TaskOverview } from "@/lib/client/tasks";
 import type { ReplyVersion } from "@/lib/agents";
@@ -428,6 +430,10 @@ export default function ZamilApp() {
     chatsRef.current = chats;
   }, [chats]);
   useEffect(() => {
+    // Which attached video or sound a file name means (Zamil Studio).
+    setMediaIds(() => new Map(chatsRef.current.flatMap((c) => c.messages.flatMap((m) => (m.attachments ?? []).filter(isMedia).map((a) => [a.name, a.id] as const)))));
+  }, []);
+  useEffect(() => {
     const toSave: { id: string; url: string }[] = [];
     for (const c of chats) {
       for (const m of c.messages) {
@@ -507,7 +513,7 @@ export default function ZamilApp() {
             ...(m.attachments
               ? {
                   attachments: m.attachments.map((a) => {
-                    if (a.mime.startsWith("image/")) {
+                    if (a.mime.startsWith("image/") || isMedia(a)) {
                       const v = found.get(a.id);
                       return a.dataUrl || typeof v !== "string" ? a : { ...a, dataUrl: v };
                     }
@@ -729,7 +735,7 @@ export default function ZamilApp() {
         }));
       } else if (event.type === "client_tool") {
         const attached = chatsRef.current.find((c) => c.id === chatId)?.messages.flatMap((m) => m.attachments ?? []) ?? [];
-        void answerClientTool(event.id, event.code, attached);
+        void answerClientTool(event, attached);
       } else if (event.type === "approval") {
         const card = { ...event.approval, at: Date.now() };
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
@@ -994,7 +1000,7 @@ export default function ZamilApp() {
           tz: deviceTz(),
           // The skill the last few replies followed: a correction now may be worth keeping in it.
           ...(recentSkill ? { activeSkill: recentSkill } : {}),
-          ...(canRunPython() ? { caps: ["python"] } : {}),
+          caps: [...(canRunPython() ? ["python"] : []), ...(canUseStudio() ? ["studio"] : [])],
         }),
         signal: controller.signal,
       });

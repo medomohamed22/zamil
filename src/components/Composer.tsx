@@ -5,6 +5,8 @@ import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
 import { MAX_FILE_BYTES, openFile, ReadError, uploadFile } from "@/lib/client/readFile";
+import { isMedia } from "@/lib/studioFile";
+import { canUseStudio, keepMedia, lookAtMedia } from "@/lib/client/studio";
 import { putBlobs } from "@/lib/client/blobStore";
 import { isDataFile, rawKey } from "@/lib/client/python";
 import { toast } from "@/lib/client/toast";
@@ -46,6 +48,8 @@ function downscaleImage(file: File): Promise<string> {
 }
 
 const MAX_ATTACHMENTS = 5;
+/** Kept and edited on the device; larger ones would fill a phone's memory. */
+const MAX_MEDIA_BYTES = 500 * 1024 * 1024;
 
 export interface ComposerHandle {
   /** Put text (and a tool hint, or a file) in the box and focus it, for the user to finish. */
@@ -131,13 +135,34 @@ export function Composer({
       patch({ extract: "failed", textInfo: undefined, extractError: t(lang, code === "too_large" ? "fileTooLarge" : code === "unsupported" ? "fileUnsupported" : "fileUnreadable") });
     }
   }
+  /** Video and sound stay on this device; Zamil gets their length and a few frames. */
+  async function readMedia(att: Attachment, file: File) {
+    const patch = (p: Partial<Attachment>) => setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
+    try {
+      const [name, seen] = await Promise.all([keepMedia(att.id, file), lookAtMedia(file)]);
+      patch({ name, extract: "ready", textInfo: seen.info, ...(seen.sheet ? { dataUrl: seen.sheet } : {}) });
+    } catch {
+      patch({ extract: "failed", extractError: t(lang, "mediaUnreadable") });
+    }
+  }
   async function handleFiles(list: FileList | File[] | null) {
     if (!list) return;
     const picked = [...list].slice(0, Math.max(0, MAX_ATTACHMENTS - attachments.length));
     const next: Attachment[] = [];
     const docs: [Attachment, File][] = [];
+    const media: [Attachment, File][] = [];
     let tooBig = 0;
     for (const f of picked) {
+      if (isMedia({ name: f.name, mime: f.type })) {
+        if (!canUseStudio() || f.size > MAX_MEDIA_BYTES) {
+          tooBig++;
+          continue;
+        }
+        const att: Attachment = { id: uid(), name: f.name, mime: f.type || "video/mp4", size: f.size, extract: "reading" };
+        media.push([att, f]);
+        next.push(att);
+        continue;
+      }
       if (f.size > MAX_FILE_BYTES) {
         tooBig++;
         continue;
@@ -160,7 +185,7 @@ export function Composer({
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (tooBig) toast(t(lang, "fileTooLarge"));
-    await Promise.all(docs.map(([a, f]) => readDocument(a, f)));
+    await Promise.all([...docs.map(([a, f]) => readDocument(a, f)), ...media.map(([a, f]) => readMedia(a, f))]);
   }
 
   /** Written into the message, so the person sees exactly what is shared (to about 10 metres). */
@@ -279,7 +304,7 @@ export function Composer({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
+              accept="image/*,video/*,audio/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}

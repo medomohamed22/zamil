@@ -18,6 +18,8 @@ import { recordsText, recordTools, type RecordList } from "@/lib/tools/records";
 import { editFileTools } from "@/lib/tools/editFiles";
 import { flashcardTools } from "@/lib/tools/flashcards";
 import { placesTool } from "@/lib/tools/places";
+import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
+import { studioTools } from "@/lib/tools/studio";
 import { publishPage } from "./pages";
 import { loadSkillToolFor } from "@/lib/tools/loadSkill";
 import { miniAppTools } from "@/lib/tools/miniApps";
@@ -47,6 +49,8 @@ export interface KitOptions {
   chatId?: string;
   /** The user's browser can run Python for us. */
   clientPython?: boolean;
+  /** The browser can run Zamil Studio. */
+  clientStudio?: boolean;
   tz: string;
   lang: "ar" | "en";
   memories: MemoryItem[];
@@ -151,6 +155,15 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       { name: "study", description: "study cards with spaced review: make them from a lesson or file, see what is due", tools: flashcardTools({ uid: o.uid, max: abilities.cards }) },
       { name: "places", description: "places on the map: nearest pharmacy, ATM, restaurant…; distance and travel time; address lookup", tools: [placesTool] },
     );
+    if (o.clientStudio || o.background) {
+      groups.push({
+        name: "studio",
+        description:
+          "make videos and designs from code, no AI footage: motion graphics, ads, intros, explainers, animated text and charts, 3D, logos, posters, social posts (MP4, GIF, PNG); and edit the user's own video and sound files: cut, join, resize for Reels, captions, titles, music, compress, extract sound",
+        tools: studioTools(o.uid),
+        guide: STUDIO_GUIDE,
+      });
+    }
     if (!o.background) {
       groups.push({
         name: "automation",

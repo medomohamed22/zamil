@@ -5,7 +5,7 @@
 import type { UILang } from "@/lib/i18n";
 
 /** What the website and the app may report themselves; everything else is counted on the server. */
-export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "view_space", "voice", "stopped", "liked", "disliked", "welcome_work", "welcome_study", "welcome_marketing", "welcome_writing", "welcome_contracts", "welcome_everyday", "welcome_example", "welcome_skip"] as const;
+export const CLIENT_EVENTS = ["open", "view_plans", "view_assistants", "view_library", "view_projects", "view_tasks", "view_space", "studio_export", "voice", "stopped", "liked", "disliked", "welcome_work", "welcome_study", "welcome_marketing", "welcome_writing", "welcome_contracts", "welcome_everyday", "welcome_example", "welcome_skip"] as const;
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
 
 const TOOL_FEATURE: Record<string, string> = {
@@ -38,6 +38,9 @@ const TOOL_FEATURE: Record<string, string> = {
   edit_pdf: "file_edit",
   flashcards_create: "cards",
   publish_page: "publish",
+  create_scene: "studio",
+  edit_scene: "studio",
+  edit_media: "media_edit",
   places: "places",
 };
 
@@ -84,6 +87,9 @@ const NAMES: Record<string, [en: string, ar: string]> = {
   file_edit: ["Edit their files", "تعديل ملفاتهم"],
   cards: ["Study cards", "بطاقات المذاكرة"],
   publish: ["Published pages", "نشر صفحات"],
+  studio: ["Motion & design", "موشن وتصميم"],
+  media_edit: ["Video editing", "مونتاج"],
+  studio_export: ["Studio exports", "تصدير من الاستوديو"],
   places: ["Places", "الأماكن"],
   view_space: ["My space", "مساحتي"],
   memory: ["Memory", "الذاكرة"],

@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { ChatFile, ChatMessage } from "@/lib/agents";
+import { studioId } from "@/lib/studioFile";
 import { AppCard, isMiniApp } from "./AppCard";
+import { StudioCard } from "./StudioCard";
 import type { ReplyCost } from "@/lib/agent/types";
 import { engineLabel } from "@/lib/ai/models";
 import { t, type UILang } from "@/lib/i18n";
@@ -18,11 +20,15 @@ import { saveFromApp } from "@/lib/client/download";
  * stored copy (30 days) keeps them available after a reload. */
 export function FileAttachments({ files: all, lang, onFix }: { files: ChatFile[]; lang: UILang; onFix?: (error: string) => void }) {
   const apps = all.filter(isMiniApp);
-  const rest = all.filter((f) => !isMiniApp(f));
+  const scenes = all.filter((f) => studioId(f) !== null);
+  const rest = all.filter((f) => !isMiniApp(f) && studioId(f) === null);
   return (
     <>
       {apps.map((f) => (
         <AppCard key={f.id ?? f.name} file={f} lang={lang} onFix={onFix} />
+      ))}
+      {scenes.map((f) => (
+        <StudioCard key={studioId(f)} file={f} lang={lang} onFix={onFix} />
       ))}
       {rest.length > 0 && <FileList files={rest} lang={lang} />}
     </>

@@ -15,11 +15,11 @@ interface Saved {
   html: string;
 }
 
-export function applyEdits(html: string, edits: { find: string; replace: string }[]): string {
+export function applyEdits(html: string, edits: { find: string; replace: string }[], reader = "read_mini_app"): string {
   let out = html;
   edits.forEach((e, i) => {
     const n = e.find ? out.split(e.find).length - 1 : 0;
-    if (n !== 1) throw new Error(`Edit ${i + 1}: "find" must match exactly once (it matches ${n} times). Call read_mini_app to see the current code.`);
+    if (n !== 1) throw new Error(`Edit ${i + 1}: "find" must match exactly once (it matches ${n} times). Call ${reader} to see the current code.`);
     out = out.replace(e.find, () => e.replace);
   });
   return out;

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import React, { memo, useState } from "react";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { copyText } from "@/lib/client/chatUtils";
@@ -110,6 +111,8 @@ function renderInline(
   return out;
 }
 
+const Diagram = dynamic(() => import("./Diagram").then((m) => m.Diagram), { ssr: false });
+
 function CodeBlock({ code, lang: codeLang, uiLang }: { code: string; lang: string; uiLang: UILang }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -214,7 +217,11 @@ export const MarkdownText = memo(function MarkdownText({
       }
       i += 1; // skip the closing fence
       blocks.push(
-        <CodeBlock key={key} code={codeLines.join("\n")} lang={fenceLang} uiLang={lang} />,
+        fenceLang === "mermaid" ? (
+          <Diagram key={key} code={codeLines.join("\n")} lang={lang} fallback={<CodeBlock code={codeLines.join("\n")} lang={fenceLang} uiLang={lang} />} />
+        ) : (
+          <CodeBlock key={key} code={codeLines.join("\n")} lang={fenceLang} uiLang={lang} />
+        ),
       );
       key += 1;
       continue;

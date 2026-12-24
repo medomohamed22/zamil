@@ -46,6 +46,18 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
+      // Zamil Studio: the same kind of frame, for scenes, video and sound made on the device.
+      { source: "/studio/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      {
+        source: "/studio/runner.html",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value:
+              "sandbox allow-scripts; default-src 'none'; script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:",
+          },
+        ],
+      },
       {
         source: "/py/runner.html",
         headers: [

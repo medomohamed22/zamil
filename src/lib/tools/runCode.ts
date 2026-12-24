@@ -10,10 +10,9 @@
  * Auth: Vercel OIDC (automatic on Vercel; locally VERCEL_OIDC_TOKEN).
  */
 
-import { randomBytes } from "node:crypto";
 import type { ProducedFile, ProducedImage, Tool, ToolContext } from "@/lib/agent/types";
-import { piDb } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
+import { askBrowser } from "./clientTool";
 import { finalizeImageBuffer, newImageId } from "./images";
 
 const MAX_OUTPUT = 8_000;
@@ -36,15 +35,6 @@ const IN_BROWSER = new Set(["numpy", "pandas", "openpyxl", "python-dateutil", "p
 /** The first run downloads Python to the device. */
 const BROWSER_WAIT_MS = 85_000;
 
-export interface ClientToolResult {
-  ok?: boolean;
-  /** The browser can't run Python (old device, download failed). */
-  unavailable?: boolean;
-  stdout?: string;
-  stderr?: string;
-  files?: { name: string; base64: string }[];
-}
-
 const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n…[output truncated]` : s);
 const NAME = /^[\p{L}\p{N}_.\- ]{1,80}$/u;
 
@@ -65,21 +55,6 @@ async function collect(ctx: ToolContext, found: { name: string; buf: Buffer }[])
   return { images, files };
 }
 
-/** Ask the user's browser to run it and wait for the answer. null = it can't, or didn't answer. */
-async function inBrowser(uid: string, code: string, ctx: ToolContext): Promise<ClientToolResult | null> {
-  const id = randomBytes(12).toString("hex");
-  const key = `ct:${uid}:${id}`;
-  ctx.emit({ type: "client_tool", id, code });
-  const until = Date.now() + BROWSER_WAIT_MS;
-  while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, 600));
-    if (ctx.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const r = await piDb<{ value?: ClientToolResult } | null>("kv_take", { key }).catch(() => null);
-    if (r?.value) return r.value.unavailable ? null : r.value;
-  }
-  return null;
-}
-
 /** run_code for a user whose browser can run Python. */
 export function browserCodeTool(uid: string): Tool {
   return {
@@ -92,9 +67,11 @@ export function browserCodeTool(uid: string): Tool {
     async run(a, ctx) {
       const code = String(a.code ?? "");
       const extra = (Array.isArray(a.packages) ? a.packages : []).map((p) => String(p).trim().toLowerCase().split(/[=<>[]/)[0]);
-      if (a.language === "javascript" || extra.some((p) => !IN_BROWSER.has(p)) || !code.trim() || code.length > 30_000) return runCodeTool.run(a, ctx);
-      const r = await inBrowser(uid, code, ctx);
+      if ((a.language === "javascript" && (extra.length || /\brequire\(|\bimport\b|process\./.test(code))) || extra.some((p) => !IN_BROWSER.has(p)) || !code.trim() || code.length > 30_000) return runCodeTool.run(a, ctx);
+      const js = a.language === "javascript";
+      const r = await askBrowser(uid, { code, ...(js ? { kind: "js" as const } : {}) }, ctx, js ? 30_000 : BROWSER_WAIT_MS);
       if (!r) {
+        if (js) return runCodeTool.run(a, ctx);
         if (/\/tmp\/in\b/.test(code)) throw new Error("This device couldn't run Python on the attached file. Work from the document text in the chat instead (paste the needed rows into the code).");
         return runCodeTool.run({ ...a, packages: /\b(pandas|numpy|openpyxl)\b/.test(code) ? ["pandas", "openpyxl"] : [] }, ctx);
       }

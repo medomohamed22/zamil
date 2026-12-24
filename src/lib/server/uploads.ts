@@ -71,6 +71,11 @@ export async function startUpload(uid: string, f: { name: string; mime: string; 
   return { id, url };
 }
 
+/** A short-lived link to download the user's own upload. */
+export async function uploadLink(uid: string, id: string): Promise<string | null> {
+  return (await record(uid, id)) ? (await store<{ url: string }>("read", id)).url : null;
+}
+
 /** Read an uploaded file. Safe to call twice: the second call waits for the first. */
 export async function openUpload(uid: string, id: string, meter: Pick<SpendMeter, "add">): Promise<UploadRecord | null> {
   const r = await record(uid, id);

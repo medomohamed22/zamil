@@ -101,6 +101,10 @@ const ROUTES: { group: string; re: RegExp }[] = [
     group: "extras",
     re: /رسم بياني|رسمة بيانية|مخطط|\bchart\b|\b(bar|line|pie) graph\b|\bplot (a|the|this|it)\b|\bqr\b|كيو ?ار|باركود|حوّل|حول .{0,20}(إلى|الى|لـ)|كم (متر|كيلو|ميل|فدان|قدم|رطل|جالون)|فدان|(?<!\p{L})(ميل|أميال|اميال)(?!\p{L})|رطل|فهرنهايت|convert .{0,20} to|\bunits?\b/u,
   },
+  {
+    group: "studio",
+    re: /فيديو|فديو|ريل|موشن|انترو|إنترو|أنيميشن|انيميشن|متحرك|مونتاج|لوجو|شعار|بوستر|ترجمة على|تلاتي الابعاد|ثلاثي الأبعاد|ملف صوت|\bmp[34]\b|\bgif\b|motion|\bintro\b|animat|\bvideo|\bclip\b|\breels?\b|\b3d\b|logo|poster|montage|\btrim\b|subtitle/iu,
+  },
   ...(VIDEO_ENABLED ? [{ group: "video", re: /فيديو|ريل|انيميشن|أنيميشن|video|clip|reel|animation/ }] : []),
   {
     group: "automation",

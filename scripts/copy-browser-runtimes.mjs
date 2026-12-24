@@ -1,5 +1,6 @@
 // Puts what runs in the user's browser into public/, served from our own site:
 //   /pyodide/<version>/  Python (with numpy, pandas, openpyxl)
+//   /studio/             video, GIF and 3D libraries of Zamil Studio (its own code is in public/studio)
 // Wheels that aren't on npm are downloaded once at build time and checked
 // against a fixed SHA-256. If a download fails the build goes on, and Zamil
 // runs that code on the server instead.
@@ -45,5 +46,20 @@ await Promise.all(
     }
   }),
 );
+
+const fonts = "public/studio/fonts";
+mkdirSync(fonts, { recursive: true });
+for (const [from, to] of [
+  ["mediabunny/dist/bundles/mediabunny.min.cjs", "mediabunny.js"],
+  ["@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.min.js", "aac.js"],
+  ["@mediabunny/mp3-encoder/dist/bundles/mediabunny-mp3-encoder.min.js", "mp3.js"],
+  ["gifenc/dist/gifenc.js", "gifenc.js"],
+  ["three/build/three.module.js", "three.module.js"],
+  ["three/build/three.core.js", "three.core.js"],
+])
+  copyFileSync(mod(from), `public/studio/${to}`);
+for (const f of ["Cairo-Regular", "Cairo-Bold", "Cairo-ExtraBold", "Tajawal-Regular", "Tajawal-Bold", "Amiri-Regular"]) copyFileSync(`assets/fonts/${f}.ttf`, `${fonts}/${f}.ttf`);
+copyFileSync(mod("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"), `${fonts}/Inter.woff2`);
+copyFileSync(mod("@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2"), `${fonts}/Playfair.woff2`);
 
 console.log(`browser Python ${version} copied to public/`);

@@ -44,3 +44,12 @@ export async function readFileText(file: File, onProgress?: (label: string) => v
   if (!r.text) throw new ReadError("unreadable");
   return { text: r.text, info: r.info ?? undefined };
 }
+
+/** A link to a file made on this device, for browsers that only download from the web (kept about a day). */
+export async function shareLink(blob: Blob, name: string): Promise<string> {
+  if (blob.size > MAX_FILE_BYTES) throw new ReadError("too_large");
+  const { id, url } = await call<{ id: string; url: string }>({ name, mime: blob.type, size: blob.size, made: true });
+  const put = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: blob });
+  if (!put.ok) throw new ReadError("unreadable");
+  return (await call<{ url: string }>({ link: id })).url;
+}

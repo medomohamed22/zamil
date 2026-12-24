@@ -17,6 +17,7 @@
 
 import { inPiBrowser, openExternal, piAuthHeader } from "./pi";
 import { saveBlob } from "./files";
+import { shareLink } from "./readFile";
 import { toast } from "./toast";
 import type { UILang } from "@/lib/i18n";
 
@@ -120,6 +121,7 @@ function downloadInPlace(href: string) {
 /** Store bytes that exist only in the page, to get an https address (30 days). */
 async function stash(blob: Blob, name: string): Promise<string | null> {
   try {
+    if (blob.size > 3_800_000) return await shareLink(blob, name);
     const form = new FormData();
     form.append("file", new File([blob], name, { type: blob.type || "application/octet-stream" }));
     const res = await fetch("/api/files/stash", { method: "POST", body: form, headers: piAuthHeader() });

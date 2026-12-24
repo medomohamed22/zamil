@@ -44,3 +44,10 @@ yarn-error.log*
 next-env.d.ts
 /public/pdf.worker.min.mjs
 /public/pyodide/
+/public/studio/fonts/
+/public/studio/mediabunny.js
+/public/studio/aac.js
+/public/studio/mp3.js
+/public/studio/gifenc.js
+/public/studio/three.module.js
+/public/studio/three.core.js

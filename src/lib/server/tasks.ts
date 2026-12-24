@@ -19,6 +19,7 @@ import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isAdminUsername } from "@/lib/admin";
+import { studioId } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
 import { extractFile } from "@/lib/extract";
 import { baseUrlFromEnv } from "@/lib/meta/client";
@@ -297,7 +298,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const learn = t.input.scheduled ? undefined : learnFrom({ tools: steps.filter((s) => s.status === "done").map((s) => s.name).filter((n, i, all) => all.indexOf(n) === i), toolErrors: result.toolErrors, skillUsed: reply.skill, userText: "", paid: true });
     const done: TaskResult = {
       text,
-      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) ? { ...f, base64: "" } : f)) } : {}),
+      ...(reply.files?.length ? { files: reply.files.map((f) => (f.url || miniAppId(f) || studioId(f) ? { ...f, base64: "" } : f)) } : {}),
       ...(reply.images?.length ? { images: reply.images } : {}),
       ...(reply.sources ? { sources: reply.sources } : {}),
       ...(reply.todos ? { todos: reply.todos } : {}),

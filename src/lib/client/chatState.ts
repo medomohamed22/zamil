@@ -10,6 +10,7 @@ import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from "@/lib/agents";
 import type { AgentErrorCode, AgentReply, MemoryItem, MessageContentPart, ProducedFile, ToolStep } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { sizeText } from "./chatUtils";
+import { isMedia, studioId } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
 
 export const CHATS_KEY = "zamil-chats";
@@ -202,9 +203,11 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
   );
   // The newest documents get the room; the ones before them only what fits the question.
   const wholeDoc = /لخص|تلخيص|ملخص|راجع|حلل|ترجم|كل (ال)?(ملف|عقد|صفح)|summar|review|analy[sz]e|translate|entire|whole/i.test(question);
-  const isDoc = (a: { mime: string }) => !a.mime.startsWith("image/");
+  const isDoc = (a: { name: string; mime: string }) => !a.mime.startsWith("image/") && !isMedia(a);
+  // Video and sound stay on the device: the model gets their facts and a few frames.
+  const isSeen = (a: { name: string; mime: string }) => a.mime.startsWith("image/") || isMedia(a);
   const withPhotos = recent
-    .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && a.mime.startsWith("image/")))
+    .filter((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.dataUrl && isSeen(a)))
     .slice(-2)
     .map((m) => m.id);
   const withDocs = recent
@@ -241,7 +244,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       }
       const text = (m.text ?? "") + (addedTo.get(m.id) ?? "");
       const images = withPhotos.includes(m.id)
-        ? (m.attachments ?? []).filter((a) => a.dataUrl && a.mime.startsWith("image/"))
+        ? (m.attachments ?? []).filter((a) => a.dataUrl && isSeen(a))
         : [];
       const docs = (m.attachments ?? []).filter(isDoc);
       // Uploaded files travel by id: the server opens them (or uses the text here for older ones).
@@ -260,6 +263,9 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         } else if (!uploads.includes(a)) {
           fullText += `\n\n[Attached file: ${a.name} (${sizeText(a.size)}) — its content could not be read.]`;
         }
+      }
+      for (const a of (m.attachments ?? []).filter(isMedia)) {
+        fullText += `\n\n[Attached ${a.textInfo ?? "media"}: "${a.name}" — on the user's device; edit it with edit_media (studio group)${images.includes(a) ? ". A sheet of its frames with their times is below; it is only for you to see" : ""}.]`;
       }
       if (images.length === 0 && uploads.length === 0) {
         return fullText.trim() === "" ? null : { role: "user", content: fullText, id: m.id };
@@ -292,7 +298,7 @@ export function imageIdsOf(chats: ChatConversation[]): string[] {
     c.messages.flatMap((m) => [
       ...(m.images ?? []).map((i) => i.id),
       ...(m.videos ?? []).map((v) => `video:${v.id}`),
-      ...(m.attachments ?? []).flatMap((a) => (a.mime.startsWith("image/") ? [a.id] : [`text:${a.id}`, `raw:${a.id}`])),
+      ...(m.attachments ?? []).flatMap((a) => (a.mime.startsWith("image/") ? [a.id] : isMedia(a) ? [a.id, `raw:${a.id}`] : [`text:${a.id}`, `raw:${a.id}`])),
     ]),
   );
 }
@@ -382,7 +388,7 @@ export function allVersionsOf(m: ChatMessage): ReplyVersion[] {
 }
 
 /** Files that can be opened again later: a stored copy, or a live page kept on the server. */
-const keepsFile = (f: ProducedFile) => Boolean(f.url) || miniAppId(f) !== null;
+const keepsFile = (f: ProducedFile) => Boolean(f.url) || miniAppId(f) !== null || studioId(f) !== null;
 
 /** Chats as stored (localStorage / cloud sync): no temporary chats, no inline
  * bytes (data URLs live in IndexedDB), no transient streaming state. */

@@ -4,7 +4,7 @@ import { kindOf } from "@/lib/extract";
 import { authSession } from "@/lib/server/pi";
 import { rateLimit } from "@/lib/server/rateLimit";
 import { isUploadId } from "@/lib/uploadId";
-import { MAX_UPLOAD_BYTES, openUpload, startUpload } from "@/lib/server/uploads";
+import { MAX_UPLOAD_BYTES, openUpload, startUpload, uploadLink } from "@/lib/server/uploads";
 
 export const maxDuration = 200;
 
@@ -16,7 +16,11 @@ export const maxDuration = 200;
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  const b = (await req.json().catch(() => ({}))) as { name?: unknown; mime?: unknown; size?: unknown; open?: unknown };
+  const b = (await req.json().catch(() => ({}))) as { name?: unknown; mime?: unknown; size?: unknown; open?: unknown; made?: unknown; link?: unknown };
+  if (b.link !== undefined) {
+    const url = isUploadId(b.link) ? await uploadLink(session.uid, b.link).catch(() => null) : null;
+    return url ? NextResponse.json({ url }) : NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
   if (b.open !== undefined) {
     if (!isUploadId(b.open)) return NextResponse.json({ error: "bad_request" }, { status: 400 });
     const id = b.open;
@@ -34,7 +38,9 @@ export async function POST(req: NextRequest) {
   const size = Number(b.size) || 0;
   if (!name || size <= 0) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   if (size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
-  if (!kindOf(name, mime)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
+  // Files Studio made on the device, only passing through to be downloaded.
+  const made = b.made === true && /^(video\/(mp4|webm)|image\/(gif|png|jpeg)|audio\/(mpeg|wav))$/.test(mime);
+  if (!made && !kindOf(name, mime)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
   if (!rateLimit(`upload:${session.uid}`, 40, 3_600_000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     return NextResponse.json(await startUpload(session.uid, { name, mime, size }));

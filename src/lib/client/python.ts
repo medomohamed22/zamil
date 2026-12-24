@@ -5,6 +5,7 @@
  * frame, created on first use and kept for the next runs.
  */
 import { getBlobs } from "./blobStore";
+import type { ClientToolEvent } from "@/lib/agent/types";
 import { piAuthHeader } from "./pi";
 
 const VERSION = "0.27.7";
@@ -61,7 +62,7 @@ async function run(code: string, files: { name: string; data: ArrayBuffer }[]): 
   });
 }
 
-const toBase64 = (data: ArrayBuffer) =>
+export const toBase64 = (data: ArrayBuffer) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
@@ -75,9 +76,13 @@ export const rawKey = (attachmentId: string) => `raw:${attachmentId}`;
 export const isDataFile = (name: string) => /\.(xlsx|csv|tsv|json|txt)$/i.test(name);
 
 /** Run code the server asked for and send the outcome back. */
-export async function answerClientTool(id: string, code: string, attachments: { id: string; name: string }[]): Promise<void> {
+export async function answerClientTool({ id, code, kind, job }: Pick<ClientToolEvent, "id" | "code" | "kind" | "job">, attachments: { id: string; name: string }[]): Promise<void> {
   let result: Omit<RunResult, "files"> & { files?: { name: string; base64: string }[] };
   try {
+    if (kind === "studio" && job) {
+      const { checkJob } = await import("./studio");
+      return await send(id, await checkJob(job));
+    }
     const wanted = attachments.filter((a) => isDataFile(a.name)).slice(-6);
     const blobs = await getBlobs(wanted.map((a) => rawKey(a.id)));
     const files: { name: string; data: ArrayBuffer }[] = [];
@@ -85,11 +90,19 @@ export async function answerClientTool(id: string, code: string, attachments: { 
       const b = blobs.get(rawKey(a.id));
       if (b instanceof Blob) files.push({ name: a.name, data: await b.arrayBuffer() });
     }
+    if (kind === "js") {
+      const { runJs } = await import("./studio");
+      return await send(id, await runJs(code, files));
+    }
     const r = await run(code, files);
     result = { ...r, files: await Promise.all((r.files ?? []).map(async (f) => ({ name: f.name, base64: await toBase64(f.data) }))) };
   } catch (e) {
     result = { unavailable: true, stderr: e instanceof Error ? e.message : "failed" };
   }
+  await send(id, result);
+}
+
+async function send(id: string, result: { ok?: boolean; stdout?: string; stderr?: string }): Promise<void> {
   const post = (body: object) =>
     fetch("/api/ai/client-result", { method: "POST", headers: { "Content-Type": "application/json", ...piAuthHeader() }, body: JSON.stringify({ id, result: body }) });
   const res = await post(result).catch(() => null);

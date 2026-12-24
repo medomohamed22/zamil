@@ -263,6 +263,7 @@ export async function POST(req: NextRequest) {
     chatId: nonEmptyString(body.chatId)?.slice(0, 80),
     assistantId: nonEmptyString(body.assistantId)?.slice(0, 40),
     clientPython: wantsStream && Array.isArray(body.caps) && body.caps.includes("python"),
+    clientStudio: wantsStream && Array.isArray(body.caps) && body.caps.includes("studio"),
     tz: validTz(body.tz),
     lang: isArabicText(lastText) ? "ar" : "en",
     memories,

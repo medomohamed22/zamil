@@ -8,6 +8,7 @@ import { piAuthHeader } from "@/lib/client/pi";
 import type { UILang } from "@/lib/i18n";
 import { lockedPage } from "@/lib/lockedPage";
 import { codeProjectId, previewPage, type CodeProject } from "@/lib/projectFile";
+import { useFull } from "./embedContext";
 import { Icon } from "./icons";
 
 const L = {
@@ -22,7 +23,7 @@ export function ProjectCard({ file, lang }: { file: ChatFile; lang: UILang }) {
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [open, setOpen] = useState("");
   const [copied, setCopied] = useState(false);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useFull();
   useEffect(() => {
     let alive = true;
     const done = (x: CodeProject | null) => alive && setP(x);

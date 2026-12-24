@@ -7,6 +7,7 @@ import { haptic } from "~/native/haptics";
 import { Icon } from "~/ui/Icon";
 import { Press } from "~/ui/Press";
 import { toast } from "~/ui/Toast";
+import { StudioWeb } from "./StudioWeb";
 import { fonts, radius, useColors } from "~/ui/theme";
 
 type Source = { title: string; url: string };
@@ -72,8 +73,9 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
       const body: string[] = [];
       i++;
       while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++]);
+      const closed = i < lines.length;
       i++;
-      out.push(<CodeBlock key={key++} code={body.join("\n")} lang={fence[1]} ctx={ctx} />);
+      out.push(fence[1] === "mermaid" && closed ? <StudioWeb key={key++} card={{ what: "diagram", code: body.join("\n") }} open /> : <CodeBlock key={key++} code={body.join("\n")} lang={fence[1]} ctx={ctx} />);
       continue;
     }
     // Math block $$ … $$ (shown as text)

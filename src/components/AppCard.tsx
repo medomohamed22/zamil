@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatFile } from "@/lib/agents";
 import { lockedPage } from "@/lib/lockedPage";
@@ -11,6 +11,7 @@ import { copyText } from "@/lib/client/chatUtils";
 import { piAuthHeader } from "@/lib/client/pi";
 import type { UILang } from "@/lib/i18n";
 import { SPACE_TEXT } from "@/lib/spaceText";
+import { EmbedContext, useFull } from "./embedContext";
 import { Icon } from "./icons";
 
 export const isMiniApp = (f: ChatFile) => miniAppId(f) !== null;
@@ -23,9 +24,10 @@ const L = {
 /** A small page Zamil built, running live in the chat. */
 export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; onFix?: (error: string) => void }) {
   const s = L[lang];
+  const { inApp } = useContext(EmbedContext);
   const p = SPACE_TEXT[lang];
   const [html, setHtml] = useState<string | null | undefined>(undefined);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useFull();
   const [run, setRun] = useState(0);
   const [error, setError] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -55,7 +57,7 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [full]);
+  }, [full, setFull]);
 
   const [pub, setPub] = useState<"" | "busy" | string>("");
   const publish = async () => {
@@ -79,9 +81,9 @@ export function AppCard({ file, lang, onFix }: { file: ChatFile; lang: UILang; o
       <button type="button" className={btn} title={s.reload} aria-label={s.reload} onClick={() => { setError(""); setRun((n) => n + 1); }}>
         <Icon name="refresh" className="h-4 w-4" />
       </button>
-      <button type="button" disabled={pub === "busy"} onClick={() => void publish()} className="min-h-9 rounded-full px-3 text-[13px] font-semibold hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10">
+      {!inApp && <button type="button" disabled={pub === "busy"} onClick={() => void publish()} className="min-h-9 rounded-full px-3 text-[13px] font-semibold hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10">
         {pub === "busy" ? p.publishing : p.publish}
-      </button>
+      </button>}
       <button type="button" className={btn} title={s.save} aria-label={s.save} onClick={() => void saveFromApp({ name: file.name, url: file.base64 ? undefined : file.url, blob: () => fileBlob(file), lang, kind: "file" })}>
         <Icon name="download" className="h-4 w-4" />
       </button>

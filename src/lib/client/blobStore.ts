@@ -84,6 +84,13 @@ export async function deleteBlobs(ids: string[]): Promise<void> {
   }).catch(() => {});
 }
 
+/** Delete every entry with this prefix that is not in the list. */
+export async function keepOnly(prefix: string, ids: string[]): Promise<void> {
+  const keys = (await tx<IDBValidKey[]>("readonly", (s) => s.getAllKeys()).catch(() => [])) ?? [];
+  const keep = new Set(ids);
+  await deleteBlobs(keys.map(String).filter((k) => k.startsWith(prefix) && !keep.has(k)));
+}
+
 export async function clearBlobs(): Promise<void> {
   await tx("readwrite", (store) => store.clear()).catch(() => {});
 }

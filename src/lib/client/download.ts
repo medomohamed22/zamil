@@ -64,6 +64,12 @@ async function shareFile(blob: Blob, name: string): Promise<boolean> {
   return false;
 }
 
+/** Inside the Android app the app itself saves (see components/Embed). */
+let appSave: ((name: string, blob: Blob) => Promise<void>) | null = null;
+export const setAppSave = (f: typeof appSave) => {
+  appSave = f;
+};
+
 export async function saveFromApp(opts: {
   name: string;
   lang: UILang;
@@ -86,6 +92,11 @@ export async function saveFromApp(opts: {
     return null;
   };
 
+  if (appSave) {
+    const blob = await getBlob();
+    if (blob) await appSave(opts.name, blob);
+    return;
+  }
   if (!inPiBrowser()) {
     const blob = await getBlob();
     if (blob) saveBlob(blob, opts.name);

@@ -75,22 +75,19 @@ export const rawKey = (attachmentId: string) => `raw:${attachmentId}`;
 /** Files worth keeping whole for Python. */
 export const isDataFile = (name: string) => /\.(xlsx|csv|tsv|json|txt)$/i.test(name);
 
-/** Run code the server asked for and send the outcome back. */
-export async function answerClientTool({ id, code, kind, job, image, tool, args }: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<void> {
-  let result: Omit<RunResult, "files"> & { files?: { name: string; base64: string }[] };
+export interface ToolOutcome {
+  ok?: boolean;
+  unavailable?: boolean;
+  stdout?: string;
+  stderr?: string;
+  files?: { name: string; base64: string }[];
+}
+/** Run what the server asked this device for. */
+export async function clientToolResult({ code, kind, job, image, tool, args }: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<ToolOutcome> {
   try {
-    if (kind === "desktop" && tool) {
-      const { runDesktop } = await import("./desktop");
-      return await send(id, await runDesktop(tool, args ?? {}));
-    }
-    if (kind === "cutout" && image) {
-      const { cutOut } = await import("./studio");
-      return await send(id, await cutOut(image));
-    }
-    if (kind === "studio" && job) {
-      const { checkJob } = await import("./studio");
-      return await send(id, await checkJob(job));
-    }
+    if (kind === "desktop" && tool) return await (await import("./desktop")).runDesktop(tool, args ?? {});
+    if (kind === "cutout" && image) return await (await import("./studio")).cutOut(image);
+    if (kind === "studio" && job) return await (await import("./studio")).checkJob(job);
     const wanted = attachments.filter((a) => isDataFile(a.name)).slice(-6);
     const blobs = await getBlobs(wanted.map((a) => rawKey(a.id)));
     const files: { name: string; data: ArrayBuffer }[] = [];
@@ -98,19 +95,19 @@ export async function answerClientTool({ id, code, kind, job, image, tool, args 
       const b = blobs.get(rawKey(a.id));
       if (b instanceof Blob) files.push({ name: a.name, data: await b.arrayBuffer() });
     }
-    if (kind === "js") {
-      const { runJs } = await import("./studio");
-      return await send(id, await runJs(code, files));
-    }
+    if (kind === "js") return await (await import("./studio")).runJs(code, files);
     const r = await runPython(code, files);
-    result = { ...r, files: await Promise.all((r.files ?? []).map(async (f) => ({ name: f.name, base64: await toBase64(f.data) }))) };
+    return { ...r, files: await Promise.all((r.files ?? []).map(async (f) => ({ name: f.name, base64: await toBase64(f.data) }))) };
   } catch (e) {
-    result = { unavailable: true, stderr: e instanceof Error ? e.message : "failed" };
+    return { unavailable: true, stderr: e instanceof Error ? e.message : "failed" };
   }
-  await send(id, result);
+}
+/** …and send the outcome back. */
+export async function answerClientTool(event: Omit<ClientToolEvent, "type">, attachments: { id: string; name: string }[]): Promise<void> {
+  await send(event.id, await clientToolResult(event, attachments));
 }
 
-async function send(id: string, result: { ok?: boolean; stdout?: string; stderr?: string }): Promise<void> {
+async function send(id: string, result: ToolOutcome): Promise<void> {
   const post = (body: object) =>
     fetch("/api/ai/client-result", { method: "POST", headers: { "Content-Type": "application/json", ...piAuthHeader() }, body: JSON.stringify({ id, result: body }) });
   const res = await post(result).catch(() => null);

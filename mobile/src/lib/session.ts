@@ -19,7 +19,7 @@ let cache: Stored | null | undefined;
 export async function loadSession(): Promise<Stored | null> {
   if (cache !== undefined) return cache;
   // The emulator's mock server has no Pi sign-in: start signed in as a made-up user.
-  if (API_BASE.startsWith("http://10.0.2.2:")) return (cache = { token: "test", user: { uid: "test", username: "tester" } });
+  if (API_BASE.startsWith("http://localhost:")) return (cache = { token: "test", user: { uid: "test", username: "tester" } });
   try {
     const raw = await SecureStore.getItemAsync(KEY);
     const s = raw ? (JSON.parse(raw) as Stored) : null;

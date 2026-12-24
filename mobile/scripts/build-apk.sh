@@ -7,7 +7,7 @@
 #   ZAMIL_TEST=1   a build for the emulator that talks to scripts/mock-server.mjs (never for users)
 set -euo pipefail
 if [[ -n "${ZAMIL_TEST:-}" ]]; then
-  export ZAMIL_ABIS=x86_64 ZAMIL_API_BASE=http://10.0.2.2:3999
+  export ZAMIL_ABIS=x86_64 ZAMIL_API_BASE=http://localhost:3999
   unset ZAMIL_KEYSTORE
 fi
 cd "$(dirname "$0")/.."
@@ -15,6 +15,9 @@ export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 JDK17="${JDK17:-/usr/lib/jvm/java-17-openjdk-amd64}"
 export JAVA_HOME="$JDK17"
 export EXPO_NO_TELEMETRY=1
+
+# The web view asks for its own, very old build tools; the app's own are already there.
+sed -i '/classpath("org.jetbrains.kotlin:kotlin-gradle-plugin\|classpath("com.android.tools.build:gradle:/d' node_modules/react-native-webview/android/build.gradle
 
 # After a change in JavaScript only, ZAMIL_FAST=1 keeps the native project: about two minutes.
 if [[ -n "${ZAMIL_FAST:-}" && -d android ]]; then

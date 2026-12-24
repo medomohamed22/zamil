@@ -25,6 +25,7 @@ import { LockGate } from "~/screens/LockGate";
 import { setupChannels } from "~/native/notify";
 import { useNotificationRouting } from "~/native/notificationRouting";
 import { useShareIntake } from "~/native/shareIntake";
+import { StudioHost } from "~/native/studio";
 import { useQuickActions } from "~/native/quickActions";
 
 void SplashScreen.preventAutoHideAsync();
@@ -86,9 +87,11 @@ export default function RootLayout() {
               >
                 <Stack.Screen name="index" options={{ animation: "fade" }} />
                 <Stack.Screen name="voice" options={{ presentation: "fullScreenModal", animation: "fade_from_bottom" }} />
+                <Stack.Screen name="studio" options={{ animation: "fade" }} />
                 <Stack.Screen name="viewer" options={{ presentation: "transparentModal", animation: "fade" }} />
               </Stack>
             </LockGate>
+            <StudioHost />
             <ToastHost />
           </BottomSheetModalProvider>
         </KeyboardProvider>

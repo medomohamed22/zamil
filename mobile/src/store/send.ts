@@ -15,6 +15,7 @@ import {
 } from "@/lib/client/chatState";
 import { applyMemoryOps, memoriesFor, type MemoryOps } from "@/lib/client/memory";
 import { projectForApi } from "@/lib/client/projects";
+import { answerTool, studioCaps } from "~/native/studio";
 import { api } from "~/lib/api";
 import { API_BASE } from "~/lib/config";
 import { tr, useLangStore } from "~/lib/i18n";
@@ -176,6 +177,7 @@ async function executeTurn(
         client: "android",
         runId,
         steer: true,
+        caps: studioCaps(),
         ...(chat.assistant ? { assistantId: chat.assistant.id } : {}),
         tz: deviceTz(),
       }),
@@ -297,6 +299,9 @@ async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId
         }));
         break;
       }
+      case "client_tool":
+        void answerTool(event, chatId);
+        break;
       case "todos":
         update({ todos: event.todos });
         break;

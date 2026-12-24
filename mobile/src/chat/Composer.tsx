@@ -10,6 +10,8 @@ import { router } from "expo-router";
 import type { Attachment } from "@/lib/agents";
 import { uid } from "@/lib/client/chatState";
 import { textDir, useLang, useT } from "~/lib/i18n";
+import { isMedia } from "@/lib/studioFile";
+import { giveFile, lookAt, mediaList, studioCaps } from "~/native/studio";
 import { DocError, openDoc, uploadDoc } from "~/lib/readDoc";
 import { haptic } from "~/native/haptics";
 import { speechAvailable, useDictation } from "~/native/speech";
@@ -40,6 +42,9 @@ export interface ComposerHandle {
   addFiles: (files: { uri: string; name: string; mime: string; size?: number }[]) => void;
   setText: (text: string) => void;
 }
+
+/** Handed to the web view in pieces, so smaller than on the website. */
+const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 
 /** The message box: text, photos/files, tool hint, dictation, voice mode, send/stop. */
 export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref) {
@@ -101,10 +106,24 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
     }
   }
 
+  /** Video and sound stay on the phone; Zamil gets their length and a few frames. */
+  async function readMedia(att: Attachment, uri: string) {
+    const patch = (p: Partial<Attachment>) => setAtts((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
+    try {
+      await giveFile(att.id, { uri, name: att.name, mime: att.mime }, (p) => patch({ textInfo: `${p}%` }));
+      const seen = await lookAt(att.id, att.name);
+      patch({ extract: "ready", textInfo: seen.info, ...(seen.sheet ? { dataUrl: seen.sheet } : {}) });
+    } catch {
+      patch({ extract: "failed", textInfo: undefined, extractError: t("mediaUnreadable") });
+      toast(t("mediaUnreadable"));
+    }
+  }
+
   async function addFiles(files: { uri: string; name: string; mime: string; size?: number }[]) {
     const room = Math.max(0, MAX_ATTACHMENTS - atts.length);
     const picked = files.slice(0, room);
     if (files.length > room) toast(lang === "ar" ? `حد أقصى ${MAX_ATTACHMENTS} ملفات` : `Up to ${MAX_ATTACHMENTS} files`);
+    const added: string[] = [];
     for (const f of picked) {
       const att: Attachment = { id: uid(), name: f.name, mime: f.mime || "application/octet-stream", size: f.size ?? 0 };
       if (att.mime.startsWith("image/")) {
@@ -116,8 +135,24 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
           continue;
         }
         setAtts((prev) => [...prev, att]);
+      } else if (isMedia(att)) {
+        if ((f.size ?? 0) > MAX_MEDIA_BYTES || !studioCaps().includes("studio")) {
+          toast(t("fileTooLarge"));
+          continue;
+        }
+        // Scenes name their files, so no two may share a name.
+        const known = new Set([...mediaList().map((x) => x[0]), ...atts.map((a) => a.name), ...added]);
+        const dot = f.name.lastIndexOf(".");
+        const [base, ext] = dot > 0 ? [f.name.slice(0, dot), f.name.slice(dot)] : [f.name, ""];
+        for (let i = 2; known.has(att.name); i++) att.name = `${base} (${i})${ext}`;
+        added.push(att.name);
+        att.extract = "reading";
+        setAtts((prev) => [...prev, att]);
+        void readMedia(att, f.uri);
       } else {
         att.extract = "reading";
+        // Data files are also kept for Python on the phone.
+        if (/\.(xlsx|csv|tsv|json|txt)$/i.test(att.name) && studioCaps().includes("python")) void giveFile(att.id, { uri: f.uri, name: att.name, mime: att.mime }).catch(() => {});
         setAtts((prev) => [...prev, att]);
         void readAttachment(att, f.uri);
       }
@@ -126,8 +161,8 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
 
   async function pickPhotos() {
     menu.current?.close();
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: MAX_ATTACHMENTS, quality: 1 });
-    if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? "photo.jpg", mime: a.mimeType ?? "image/jpeg", size: a.fileSize })));
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: MAX_ATTACHMENTS, quality: 1 });
+    if (!r.canceled) void addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? (a.type === "video" ? "video.mp4" : "photo.jpg"), mime: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"), size: a.fileSize })));
   }
   async function takePhoto() {
     menu.current?.close();

@@ -7,6 +7,7 @@ import { jobOf, packed, Studio, STUDIO_URL, type StudioAnswer } from "@/lib/clie
 import { track } from "@/lib/client/track";
 import type { UILang } from "@/lib/i18n";
 import type { StudioJob } from "@/lib/studioFile";
+import { useFull } from "./embedContext";
 import { Icon } from "./icons";
 
 const L = {
@@ -22,7 +23,7 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [work, setWork] = useState<number | null>(null);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useFull();
   const [near, setNear] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -72,7 +73,7 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [full]);
+  }, [full, setFull]);
 
   const title = job?.title ?? file.name.replace(/\.studio$/, "");
   const make = async (op: string, args: Record<string, unknown> = {}) => {

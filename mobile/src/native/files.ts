@@ -102,6 +102,26 @@ export async function saveImage(img: ProducedImage) {
   }
 }
 
+/** A file made on this phone: pictures and videos go to the gallery, the rest opens the share sheet. */
+export async function saveLocal(uri: string, name: string, mime: string) {
+  try {
+    const dest = new File(dlDir(), name.replace(/[/\\?%*:|"<>]/g, "_"));
+    if (dest.exists) dest.delete();
+    await new File(uri).move(dest);
+    if (/^(image|video)\//.test(mime)) {
+      const perm = await requestMediaPermissions(true, ["photo", "video"]);
+      if (perm.granted) {
+        await Asset.create(dest.uri);
+        haptic.success();
+        return toast(t("savedToGallery"));
+      }
+    }
+    await Sharing.shareAsync(dest.uri, { mimeType: mime || undefined, dialogTitle: name });
+  } catch {
+    toast(t("downloadFailed"));
+  }
+}
+
 /** The image as a local file (written from inline data, or downloaded from its link). */
 async function localImage(img: ProducedImage): Promise<string> {
   const ext = (mime: string) => (mime.split("/")[1] ?? "png").replace("jpeg", "jpg");

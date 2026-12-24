@@ -1,7 +1,9 @@
 // A stand-in for the website while testing the app in the emulator: made-up data, no accounts, no AI cost.
-//   node scripts/mock-server.mjs        (the app reaches it at http://10.0.2.2:3999)
+//   node scripts/mock-server.mjs        (the app reaches it at http://localhost:3999: adb reverse tcp:3999 tcp:3999)
+// Its web parts (/embed and what it loads) come from `next start -p 3118` of this repository.
 // The words of a message pick the reply: "سجل" → record + deck + page cards, "صفحة" → a mini app,
-// "جدول" → a table, "خطأ" → an error, anything else → a normal streamed answer.
+// "جدول" → a table, "خطأ" → an error, "فيديو" → a scene (checked on the phone first), "مشروع" → a code project,
+// "مخطط" → a diagram, "بايثون" → Python on the phone, "مونتاج" → an edit of the last attached video, anything else → a normal streamed answer.
 import http from "node:http";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -24,7 +26,16 @@ const space = {
   publish: () => ({ id: "abcdefghij", url: "https://zamil-two.vercel.app/p/abcdefghij" }),
 };
 
+const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64");
+const SCENE = { title: "عرض الجمعة", code: "const config={width:540,height:540,duration:2,fps:15};\nfunction draw(k){k.bg('#0f172a');k.circle(k.cx,k.cy+Math.sin(k.t*4)*60,70,{fill:'#38bdf8'});k.text('زميل',{x:k.cx,y:90,size:54,weight:700,color:'#fff'});}" };
+let lastMedia = "";
+const studio = (name, job) => ({ name: `${name}.studio`, mime: "application/x-zamil-studio", base64: b64(job), size: 1, spec: '{"id":"scn_0123456789ab"}' });
 function reply(text) {
+  if (/فيديو/.test(text)) return { text: "الفيديو جاهز.", steps: [], files: [studio("عرض الجمعة", SCENE)], call: { kind: "studio", job: SCENE, code: "" } };
+  if (/مونتاج/.test(text)) return { text: "قصصت أول ثانية.", steps: [], files: [studio("قص", { title: "قص", recipe: { parts: [{ file: lastMedia, from: 0, to: 1 }] } })] };
+  if (/بايثون/.test(text)) return { text: "حسبتها على جهازك.", steps: [], call: { kind: "python", code: "print(sum(range(101)))" } };
+  if (/مشروع/.test(text)) return { text: "الموقع جاهز.", steps: [], files: [{ name: "موقع.project", mime: "application/x-zamil-project", size: 1, spec: '{"id":"prj_0123456789ab"}', base64: b64({ title: "موقع", files: { "index.html": "<link rel=stylesheet href='a.css'><h1>مطعم زميل</h1>", "a.css": "h1{color:#c2410c}" } }) }] };
+  if (/مخطط/.test(text)) return { text: "الخطوات:\n\n```mermaid\nflowchart TD\n  A[طلب] --> B{متاح؟}\n  B -->|نعم| C[شحن]\n  B -->|لا| D[اعتذار]\n```\n\nهذا كل شيء.", steps: [] };
   if (/سج/.test(text))
     return {
       text: "سجّلت لك 150 جنيه بنزين، وجهّزت البطاقات والصفحة.",
@@ -55,12 +66,28 @@ http
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(x));
     };
+    if (!path.startsWith("/api/") || req.method === "GET") {
+      const up = await fetch(`http://localhost:3118${req.url}`).catch(() => null);
+      if (!up) return json({ error: "no web server" }, 502);
+      res.writeHead(up.status, Object.fromEntries([...up.headers].filter(([k]) => !/^(content-encoding|content-length|transfer-encoding|connection)$/.test(k))));
+      return res.end(Buffer.from(await up.arrayBuffer()));
+    }
+    if (path === "/api/ai/client-result") {
+      console.log("RESULT", JSON.stringify(q).slice(0, 700));
+      return json({ ok: true });
+    }
     if (path === "/api/ai/chat") {
       const last = q.messages?.filter((m) => m.role === "user").at(-1)?.content;
       const text = typeof last === "string" ? last : (last ?? []).map((p) => p.text ?? "").join(" ");
       if (/خطأ/.test(text)) return json({ error: "upstream_error" }, 502);
-      const r = reply(text);
+      console.log("CAPS", JSON.stringify(q.caps), "ASKED", text.slice(-400));
+      lastMedia = /\[Attached [^\]]*?: "([^"]+)"/.exec(text)?.[1] ?? lastMedia;
+      const { call, ...r } = reply(text);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
+      if (call) {
+        res.write(`data: ${JSON.stringify({ type: "client_tool", id: "tool_test_1", ...call })}\n\n`);
+        await new Promise((s) => setTimeout(s, 4_000));
+      }
       for (const w of r.text.split(/(?<= )/)) {
         res.write(`data: ${JSON.stringify({ type: "delta", text: w })}\n\n`);
         await new Promise((s) => setTimeout(s, 40));

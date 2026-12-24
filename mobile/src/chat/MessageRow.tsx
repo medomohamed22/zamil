@@ -17,6 +17,7 @@ import { toast } from "~/ui/Toast";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
 import { Markdown } from "./Markdown";
+import { kindOf, StudioWeb } from "./StudioWeb";
 import { FileCard, ImageGrid, PendingImage } from "./Media";
 import { SpaceCards } from "./SpaceCards";
 import { TodoList, ToolSteps } from "./ToolSteps";
@@ -129,7 +130,16 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
       {m.text ? <Markdown text={m.text} sources={m.sources} /> : null}
       {m.pendingImages?.map((p) => <PendingImage key={p.id} width={p.width} height={p.height} />)}
       {m.images?.length ? <ImageGrid images={m.images.filter((i) => i.url)} /> : null}
-      {m.files?.map((f) => <FileCard key={f.name + f.size} file={f} />)}
+      {m.files?.map((f) => {
+        const kind = kindOf(f);
+        // The newest message opens its studio cards by itself.
+        return (
+          <View key={f.name + f.size + (f.spec ?? "")}>
+            {kind ? <StudioWeb card={{ what: kind, file: f }} open={isLast && kind !== "app"} /> : null}
+            {!kind || kind === "app" ? <FileCard file={f} /> : null}
+          </View>
+        );
+      })}
       {!live && m.space?.length ? <SpaceCards cards={m.space} /> : null}
       {m.approvals?.map((a) => (
         <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>

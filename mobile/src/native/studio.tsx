@@ -64,7 +64,7 @@ export function takePiece(m: PageMessage) {
 }
 
 /** One web view on /embed. The token marks messages of the page itself: scenes and mini pages run in frames inside it. */
-export function EmbedView({ onMessage, onReady, style }: { onMessage: (m: PageMessage) => void; onReady: (send: (m: object) => void) => void; style: object }) {
+export function EmbedView({ onMessage, onReady, onGone, style }: { onGone: () => void; onMessage: (m: PageMessage) => void; onReady: (send: (m: object) => void) => void; style: object }) {
   const web = useRef<WebView<object>>(null);
   const token = useMemo(() => Crypto.randomUUID(), []);
   const send = (m: object) => web.current?.injectJavaScript(`window.zamilEmbed&&window.zamilEmbed.receive(${JSON.stringify({ ...m, token })});true;`);
@@ -87,12 +87,17 @@ export function EmbedView({ onMessage, onReady, style }: { onMessage: (m: PageMe
           onReady(send);
         } else if (m.token === token) onMessage(m);
       }}
+      // The page ran out of memory, or there is no connection.
+      onRenderProcessGone={onGone}
+      onError={onGone}
+      webviewDebuggingEnabled={API_BASE.startsWith("http://localhost:")}
       setSupportMultipleWindows={false}
       javaScriptCanOpenWindowsAutomatically={false}
       mediaPlaybackRequiresUserAction={false}
       overScrollMode="never"
       nestedScrollEnabled
-      style={[{ backgroundColor: "transparent" }, style]}
+      // Just under 1: some phones crash when a full web view takes part in a screen change.
+      style={[{ backgroundColor: "transparent", opacity: 0.99 }, style]}
     />
   );
 }
@@ -102,10 +107,20 @@ export function EmbedView({ onMessage, onReady, style }: { onMessage: (m: PageMe
 /** The hidden page is loaded only while there is work, and a few minutes after. */
 const useHost = create<{ on: boolean }>(() => ({ on: false }));
 let sendToHost: ((m: object) => void) | null = null;
-let ready: { wait: Promise<void>; go: () => void } | null = null;
+let ready: { wait: Promise<void>; go: () => void; fail: () => void } | null = null;
 let off: ReturnType<typeof setTimeout> | undefined;
 let n = 0;
 const waiting = new Map<number, (m: PageMessage) => void>();
+
+/** The page is gone: what waits for it fails now, and the next work starts a new one. */
+function lost() {
+  useHost.setState({ on: false });
+  sendToHost = null;
+  ready?.fail();
+  ready = null;
+  for (const [id, done] of waiting) done({ op: "answer", id, ok: false, error: "The studio stopped (not enough memory or no connection)." });
+  waiting.clear();
+}
 
 function wake(): Promise<void> {
   clearTimeout(off);
@@ -116,9 +131,23 @@ function wake(): Promise<void> {
     ready = null;
   }, 180_000);
   if (!ready) {
+    // A page that never loads must not hold a reply for long.
+    const late = setTimeout(() => sendToHost === null && lost(), 40_000);
     let go = () => {};
-    const wait = new Promise<void>((ok) => (go = ok));
-    ready = { wait, go };
+    let fail = () => {};
+    const wait = new Promise<void>((ok, no) => {
+      go = ok;
+      fail = () => no(new Error("The studio did not open."));
+    });
+    wait.catch(() => {});
+    ready = {
+      wait,
+      fail,
+      go: () => {
+        clearTimeout(late);
+        go();
+      },
+    };
     useHost.setState({ on: true });
   }
   return ready.wait;
@@ -153,9 +182,10 @@ export function StudioHost() {
   }, [signedIn]);
   if (!on || !signedIn) return null;
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", width: 2, height: 2, left: 0, top: 0, opacity: 0.01 }}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", width: 2, height: 2, left: 0, top: 0 }}>
       <EmbedView
         style={{ width: 2, height: 2 }}
+        onGone={lost}
         onReady={(send) => {
           sendToHost = send;
           ready?.go();

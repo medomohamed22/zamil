@@ -18,6 +18,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName.startsWith("~/")) {
     return context.resolveRequest(context, path.join(projectRoot, "src", moduleName.slice(2)), platform);
   }
+  // Emulator builds only: its web view crashes without hardware acceleration.
+  if (process.env.ZAMIL_TEST && moduleName === "react-native-webview") {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "scripts/webview-shim.js") };
+  }
   return (upstream ?? context.resolveRequest)(context, moduleName, platform);
 };
 

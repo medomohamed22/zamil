@@ -75,6 +75,12 @@ export function StudioWeb({ card, open = false, full = false }: { card: Shown; o
     <View style={full ? { flex: 1 } : { height, marginTop: 8, borderRadius: radius.lg, overflow: "hidden" }}>
       <EmbedView
         style={{ flex: 1 }}
+        onGone={() => {
+          loading.current = false;
+          setShown(false);
+          if (full) router.back();
+          else setOn(false);
+        }}
         onMessage={onMessage}
         onReady={(send) => {
           if (loading.current) return;

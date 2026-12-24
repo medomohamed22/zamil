@@ -41,6 +41,8 @@ INI
     nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-metrics \
       -accel $accel -gpu swiftshader_indirect -camera-back emulated -camera-front none >"$DIR/emulator.log" 2>&1 &
     echo $! > "$DIR/pid"
+    # Newer Android restarts itself when a slow boot takes too long; must be set before its first process starts.
+    [[ $accel == on || "$IMAGE" != *android-3[4-9]* ]] || { "$ADB" wait-for-device; "$ADB" root >/dev/null 2>&1; sleep 3; "$ADB" wait-for-device; "$ADB" shell "setprop ro.hw_timeout_multiplier 40; stop; sleep 1; start"; }
     for _ in $(seq 1 240); do
       [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break
       kill -0 "$(cat "$DIR/pid")" 2>/dev/null || { tail -20 "$DIR/emulator.log"; exit 1; }
@@ -53,6 +55,8 @@ INI
     echo "ready: Android $("$ADB" shell getprop ro.build.version.release)"
     ;;
   app)
+    # Test builds talk to scripts/mock-server.mjs and scripts/webview-host.mjs on this machine.
+    "$ADB" reverse tcp:3999 tcp:3999 >/dev/null; "$ADB" reverse tcp:3998 tcp:3998 >/dev/null
     "$ADB" install -r -g "${2:-$(dirname "$0")/../android/app/build/outputs/apk/release/app-release.apk}"
     "$ADB" logcat -c
     "$ADB" shell am start -W -n app.zamil.android/.MainActivity

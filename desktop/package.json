@@ -22,7 +22,7 @@
     "directories": { "output": "dist", "buildResources": "assets" },
     "electronLanguages": ["en-US", "ar"],
     "win": { "target": ["nsis", "zip"], "icon": "assets/icon.png" },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "Zamil-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Zamil-Setup-${version}.${ext}" },
     "npmRebuild": false
   }
 }

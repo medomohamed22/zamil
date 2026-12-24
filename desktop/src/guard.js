@@ -78,7 +78,7 @@ class Guard {
     const roots = this.roots();
     if (!roots.length) throw new Refused("No folder is open. Ask the user to choose one with the folder button.");
     const text = input.trim();
-    if (/^\\\\|^\/\/|^[a-z]{2,}:/i.test(text)) throw new Refused("Network and device paths are not allowed.");
+    if (/^\\\\|^\/\/|^[a-z]{2,}:|^[a-z]:(?![\\/])/i.test(text)) throw new Refused("Network and device paths are not allowed.");
     // Marks that turn text around could show "report.txt" for another name in the approval window.
     if (/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text)) throw new Refused("Hidden direction marks are not allowed in a file name.");
     const body = text.replace(/^[a-z]:/i, "");

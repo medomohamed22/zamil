@@ -31,7 +31,7 @@ test("nothing outside the opened folder can be reached", async () => {
   fs.symlinkSync(path.join(out, "new.txt"), path.join(dir, "broken.txt"));
   for (const p of ["../outside/private.txt", path.join(out, "private.txt"), "link/private.txt", "l.txt", "a/../../outside/private.txt", "/etc/passwd"]) await refused(() => f.read({ path: p }), /outside/);
   for (const p of ["../x.txt", "link/x.txt", "l.txt", "broken.txt"]) await refused(() => f.write({ files: [{ path: p, text: "x" }] }), /outside|broken link/);
-  for (const p of ["\\\\server\\share\\a", "//server/a", "file:///etc/passwd", "a.txt:hidden", "con", "NUL.txt", "a\0b", "invoice\u202Etxt.js", "name.", ""]) await refused(() => f.write({ files: [{ path: p, text: "x" }] }), /./);
+  for (const p of ["\\\\server\\share\\a", "//server/a", "file:///etc/passwd", "a.txt:hidden", "con", "NUL.txt", "a\0b", "C:p.txt", "invoice\u202Etxt.js", "name.", ""]) await refused(() => f.write({ files: [{ path: p, text: "x" }] }), /./);
   assert.equal(fs.readFileSync(path.join(out, "private.txt"), "utf8"), "secret");
   assert.equal(asked.length, 0);
   assert.ok(!(await f.find({ name: "private" })).text.includes("private.txt"));

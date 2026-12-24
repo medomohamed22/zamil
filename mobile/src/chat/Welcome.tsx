@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { router } from "expo-router";
 import type { AssistantRow } from "@/lib/assistants";
 import { goalAssistant, GOALS, WELCOME_TEXT, type GoalId } from "@/lib/welcome";
@@ -34,7 +33,7 @@ export function Welcome({ name, onDone }: { name?: string; onDone: () => void })
   if (!goal) {
     return (
       <ScrollView contentContainerStyle={{ ...page, gap: 22 }} keyboardShouldPersistTaps="handled">
-        <Animated.View entering={FadeInDown.duration(400)} style={{ alignItems: "center", gap: 4 }}>
+        <View style={{ alignItems: "center", gap: 4 }}>
           <Txt size={23} weight={700} style={{ textAlign: "center" }}>
             {`${s.hello}${name ? (lang === "ar" ? ` يا ${name}` : `, ${name}`) : ""} 👋`}
           </Txt>
@@ -44,10 +43,10 @@ export function Welcome({ name, onDone }: { name?: string; onDone: () => void })
           <Txt size={14} muted style={{ textAlign: "center" }}>
             {s.hint}
           </Txt>
-        </Animated.View>
+        </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, width: inner, alignSelf: "center" }}>
           {GOALS.map((g, i) => (
-            <Animated.View key={g.id} entering={FadeInDown.delay(60 + i * 45).duration(360)} style={{ width: cardW }}>
+            <View key={g.id} style={{ width: cardW }}>
               <Press
                 onPress={() => {
                   track(`welcome_${g.id}`);
@@ -62,7 +61,7 @@ export function Welcome({ name, onDone }: { name?: string; onDone: () => void })
                   {g.title[lang]}
                 </Txt>
               </Press>
-            </Animated.View>
+            </View>
           ))}
         </View>
         <Press
@@ -116,7 +115,7 @@ export function Welcome({ name, onDone }: { name?: string; onDone: () => void })
           {s.try}
         </Txt>
         {g.examples[lang].map((q, i) => (
-          <Animated.View key={q} entering={FadeInDown.delay(i * 50).duration(320)}>
+          <View key={q}>
             <Press
               onPress={() => {
                 track("welcome_example");
@@ -131,7 +130,7 @@ export function Welcome({ name, onDone }: { name?: string; onDone: () => void })
                 {q}
               </Txt>
             </Press>
-          </Animated.View>
+          </View>
         ))}
         <Txt size={13.5} muted>
           {s.own}

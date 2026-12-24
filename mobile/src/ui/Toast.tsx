@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Press } from "./Press";
 import { Txt } from "./Txt";
@@ -34,14 +34,12 @@ export function ToastHost() {
   }, [key, text, action, hide]);
   if (!text) return null;
   return (
-    <Animated.View
+    <View
       key={key}
-      entering={FadeInDown.springify().damping(18)}
-      exiting={FadeOutDown.duration(180)}
       pointerEvents="box-none"
       style={{ position: "absolute", left: 16, right: 16, bottom: insets.bottom + 96, alignItems: "center" }}
     >
-      <Animated.View
+      <View
         style={{
           backgroundColor: c.invBg,
           borderRadius: radius.full,
@@ -69,7 +67,7 @@ export function ToastHost() {
             </Txt>
           </Press>
         )}
-      </Animated.View>
-    </Animated.View>
+      </View>
+    </View>
   );
 }

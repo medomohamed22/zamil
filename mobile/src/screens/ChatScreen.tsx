@@ -5,7 +5,6 @@ import { Drawer } from "react-native-drawer-layout";
 import { router } from "expo-router";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import NetInfoOffline from "./OfflineBanner";
 import type { ChatMessage } from "@/lib/agents";
 import { nameFromMemories } from "@/lib/client/chatState";
@@ -174,7 +173,7 @@ export function ChatScreen() {
           />
         )}
         {showJump && messages.length > 0 && (
-          <Animated.View entering={FadeIn} exiting={FadeOut} style={{ position: "absolute", bottom: 16, alignSelf: "center" }}>
+          <View style={{ position: "absolute", bottom: 16, alignSelf: "center" }}>
             <Press
               onPress={() => list.current?.scrollToEnd({ animated: true })}
               accessibilityRole="button"
@@ -183,7 +182,7 @@ export function ChatScreen() {
             >
               <Icon name="arrow-down" size={20} color={c.text} />
             </Press>
-          </Animated.View>
+          </View>
         )}
       </View>
       <View style={{ paddingBottom: insets.bottom, maxWidth: 820, width: "100%", alignSelf: "center" }}>

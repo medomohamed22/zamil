@@ -1,12 +1,11 @@
 import type React from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
-import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from "react-native-reanimated";
 import { router } from "expo-router";
 import type { Attachment } from "@/lib/agents";
 import { uid } from "@/lib/client/chatState";
@@ -146,10 +145,15 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
       const { coords } =
         recent ??
+        // High: satellites as well as the network, so it also works without a data connection.
         (await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-          new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 15_000)),
-        ]));
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 20_000)),
+        ]).catch(async (e) => {
+          const last = await Location.getLastKnownPositionAsync({ maxAge: 1_800_000 });
+          if (last) return last;
+          throw e;
+        }));
       const at = `${t("myLocation")}: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
       setText((v) => (v.trim() ? `${v.trim()}\n${at}` : `${at}\n`));
     } catch {
@@ -206,9 +210,9 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, backgroundColor: c.bg }}>
       {atts.length > 0 && (
-        <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }} layout={LinearTransition}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
           {atts.map((a) => (
-            <Animated.View key={a.id} entering={ZoomIn.duration(180)} exiting={FadeOut.duration(120)} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 6, paddingEnd: 4 }}>
+            <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 6, paddingEnd: 4 }}>
               {a.dataUrl ? (
                 <Image source={{ uri: a.dataUrl }} style={{ width: 40, height: 40, borderRadius: 10 }} contentFit="cover" />
               ) : (
@@ -225,9 +229,9 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
                 </Txt>
               </View>
               <IconButton name="close" size={30} label={t("removeAttachment")} onPress={() => setAtts((p) => p.filter((x) => x.id !== a.id))} color={c.muted} />
-            </Animated.View>
+            </View>
           ))}
-        </Animated.ScrollView>
+        </ScrollView>
       )}
       {waiting && (
         <Txt size={12.5} muted weight={500} style={{ paddingHorizontal: 6, paddingBottom: 6 }}>
@@ -272,20 +276,20 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <IconButton name="plus" label={t("attach")} onPress={() => menu.current?.open()} disabled={sending} />
           {hint && (
-            <Animated.View entering={FadeIn} exiting={FadeOut}>
+            <View>
               <Press onPress={() => setHint(null)} style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: c.surface2, borderRadius: 999, paddingStart: 12, paddingEnd: 8, height: 32 }}>
                 <Txt size={12.5} weight={600}>
                   {t(HINTS.find((h) => h.id === hint)!.key)}
                 </Txt>
                 <Icon name="close" size={13} color={c.text} />
               </Press>
-            </Animated.View>
+            </View>
           )}
           <View style={{ flex: 1 }} />
           {canVoice && !sending && !dictation.listening && empty && (
-            <Animated.View entering={ZoomIn.duration(160)}>
+            <View>
               <IconButton name="wave" label={t("voiceMode")} filled onPress={() => router.push("/voice")} />
-            </Animated.View>
+            </View>
           )}
           {sending ? (
             <>

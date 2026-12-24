@@ -1,6 +1,5 @@
 import { View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "~/lib/i18n";
 import { API_BASE } from "~/lib/config";
@@ -18,7 +17,7 @@ export function SignInScreen() {
   const { busy, error, signIn } = useAuth();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: insets.bottom + 16, paddingHorizontal: 28, justifyContent: "center" }}>
-      <Animated.View entering={FadeInDown.duration(500)} style={{ alignItems: "center", gap: 18, maxWidth: 440, width: "100%", alignSelf: "center" }}>
+      <View style={{ alignItems: "center", gap: 18, maxWidth: 440, width: "100%", alignSelf: "center" }}>
         <Logo size={84} />
         <Txt display size={40}>
           Zamil
@@ -46,7 +45,7 @@ export function SignInScreen() {
             {t("privacy")}
           </Txt>
         </Txt>
-      </Animated.View>
+      </View>
     </View>
   );
 }

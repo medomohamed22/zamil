@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useT } from "~/lib/i18n";
 import { applyScreenshotBlock, lockEnabled, unlock } from "~/native/security";
 import { Button } from "~/ui/Button";
@@ -37,9 +36,7 @@ export function LockGate({ children }: { children: ReactNode }) {
     <View style={{ flex: 1 }}>
       {children}
       {locked && (
-        <Animated.View
-          entering={FadeIn}
-          exiting={FadeOut}
+        <View
           style={{ position: "absolute", inset: 0, backgroundColor: c.bg, alignItems: "center", justifyContent: "center", gap: 18, padding: 32 }}
         >
           <Logo size={72} />
@@ -47,7 +44,7 @@ export function LockGate({ children }: { children: ReactNode }) {
             {t("lockTitle")}
           </Txt>
           <Button label={t("unlock")} icon="key" onPress={() => void tryUnlock()} />
-        </Animated.View>
+        </View>
       )}
     </View>
   );

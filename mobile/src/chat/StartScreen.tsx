@@ -1,5 +1,4 @@
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { ASSISTANT_ICONS, type ChatAssistant } from "@/lib/assistants";
 import { greeting } from "@/lib/i18n";
 import { useLang, useT } from "~/lib/i18n";
@@ -58,7 +57,7 @@ export function StartScreen({ name, assistant, onPick }: { name?: string; assist
   }
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 24, gap: 24 }} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={FadeInDown.duration(400)} style={{ alignItems: "center", gap: 6 }}>
+      <View style={{ alignItems: "center", gap: 6 }}>
         <Txt size={26} weight={700} style={{ textAlign: "center" }}>
           {greeting(lang)}
           {name ? `${lang === "ar" ? "، " : ", "}${name}` : ""}
@@ -66,10 +65,10 @@ export function StartScreen({ name, assistant, onPick }: { name?: string; assist
         <Txt size={16} muted style={{ textAlign: "center" }}>
           {t("greetingSub")}
         </Txt>
-      </Animated.View>
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, justifyContent: "center", width: inner, alignSelf: "center" }}>
         {CARDS.map((card, i) => (
-          <Animated.View key={card.icon} entering={FadeInDown.delay(80 + i * 50).duration(380)} style={{ width: cardW }}>
+          <View key={card.icon} style={{ width: cardW }}>
             <Press
               onPress={() => onPick(lang === "ar" ? card.prompt.ar : card.prompt.en, card.hint)}
               scaleTo={0.97}
@@ -80,7 +79,7 @@ export function StartScreen({ name, assistant, onPick }: { name?: string; assist
                 {lang === "ar" ? card.title.ar : card.title.en}
               </Txt>
             </Press>
-          </Animated.View>
+          </View>
         ))}
       </View>
     </ScrollView>

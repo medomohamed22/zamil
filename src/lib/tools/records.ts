@@ -77,7 +77,6 @@ export function recordTools(o: { uid: string; tz: string; max: number; lists: Re
   const db = <T,>(args: Record<string, unknown>) => agentDb<T>("space", { uid: o.uid, ...args });
   const FIELDS = { type: "object", description: 'Column → value, e.g. {"البند": "بنزين", "المبلغ": 150}. Numbers as plain numbers without a unit.', additionalProperties: true };
   const tools: Tool[] = [
-    },
     {
       name: "record_add",
       description:
@@ -156,6 +155,7 @@ export function recordTools(o: { uid: string; tz: string; max: number; lists: Re
       async run() {
         return { text: JSON.stringify(await db<Record<string, unknown>>({ do: "summary" })) };
       },
+    },
   ];
   return tools.map(inOrder);
 }

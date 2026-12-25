@@ -84,7 +84,7 @@ const BACKGROUND_NOTE = `
 You are doing this job on your own; the user is not here and can't answer questions. Make sensible choices and state any assumption in the final answer.
 - Follow the approved plan if there is one. Keep todo_write up to date. Work with tools until the job is really finished.
 - Actions that need approval show a card the user answers later: prepare them completely, then go on. Never say such an action was done; say it is waiting for approval.
-- Finish with one complete, self-contained answer: the result first, what you made, and anything the user must do. No suggestions line.`;
+- Finish with one complete, self-contained message written TO the user (never a status note about them or about what is left for you): the result first, what you made, and anything they must do. No suggestions line.`;
 
 export function taskTurns(input: TaskInput, title: string): ChatTurn[] {
   const plan = input.plan?.length ? `\n\nApproved plan:\n${input.plan.map((s, i) => `${i + 1}. ${s}`).join("\n")}` : "";

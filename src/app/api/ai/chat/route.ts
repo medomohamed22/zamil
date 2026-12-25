@@ -4,7 +4,7 @@ import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
 import { learnFrom } from "@/lib/agent/learn";
-import { systemPromptParts } from "@/lib/agent/prompt";
+import { ARABIC_NOTE, systemPromptParts } from "@/lib/agent/prompt";
 import {
   contentText,
   labelUploads,
@@ -297,6 +297,8 @@ export async function POST(req: NextRequest) {
     const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, use ask_expert.") : kept;
     const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
     const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", validTz(body.tz));
+    // Close to the question, where the small model follows it best.
+    if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
     const result = await runAgent({
       auth,
       model,

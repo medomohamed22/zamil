@@ -551,7 +551,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         for (const f of result.files) {
           // A corrected version made in the same reply replaces the first one: the user gets one file.
           const id = /"id":"((?:scn|prj|app)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
-          const old = files.findIndex((x) => (id ? x.spec?.includes(id) : x.name === f.name && x.mime === f.mime));
+          const old = files.findIndex((x) => (id !== undefined && x.spec?.includes(id)) || (x.name === f.name && x.mime === f.mime));
           if (old >= 0) files.splice(old, 1);
           files.push(f);
         }

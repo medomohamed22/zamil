@@ -368,7 +368,8 @@ export async function pdfFace(doc: PDFDocument, base64: string): Promise<PdfFace
 
 export const measureWith = (face: PdfFace) => (text: string, size: number) => face.font.widthOfTextAtSize(face.fix(text), size);
 
-export async function createPdf(args: Record<string, unknown>, opts: DocOptions = docOptions(args)): Promise<ToolResult> {
+/** k: text size. A few lines left over on a second page are pulled back by setting the text a little smaller. */
+export async function createPdf(args: Record<string, unknown>, opts: DocOptions = docOptions(args), k = 1): Promise<ToolResult> {
   const title = asStr(args.title, MAX_TITLE);
   const sections = asSections(args.sections);
   const table = asTable(args.table);
@@ -435,7 +436,8 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
     }
   }
 
-  function drawParagraph(text: string, size: number, lineHeight: number, face: PdfFace, color = body, indent = 0): void {
+  function drawParagraph(text: string, full: number, fullLine: number, face: PdfFace, color = body, indent = 0): void {
+    const [size, lineHeight] = [full * k, fullLine * k];
     const width = CONTENT_W - indent;
     const rtl = isArabicLine(text);
     const left = MARGIN + (rtl ? 0 : indent);
@@ -446,7 +448,8 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
     }
   }
 
-  function drawBullet(text: string, size: number): void {
+  function drawBullet(text: string, full: number): void {
+    const size = full * k;
     // An English item in an Arabic list stays on the list's side.
     const rtl = docRtl || isArabicLine(text);
     const lineHeight = size * 1.75;
@@ -466,7 +469,7 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
   }
 
   function drawHeading(text: string): void {
-    const size = 15.5;
+    const size = 15.5 * k;
     const lines = wrapLines(text, CONTENT_W - 14, size, mBold);
     needSpace(lines.length * size * 1.6 + 30);
     cursor.y -= 12;
@@ -486,33 +489,36 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
   function drawTable(t: DocTable): void {
     const cols = Math.max(t.headers.length, ...t.rows.map((r) => r.length));
     if (cols === 0) return;
-    const colW = CONTENT_W / cols;
-    const size = 10.5;
-    const rowH = 26;
+    const size = 10.5 * k;
+    const lineH = 15.5 * k;
     const rtl = isArabicLine([...t.headers, ...t.rows.flat()].join(" "));
-    const fit = (text: string, face: PdfFace) => {
-      const measure = measureWith(face);
-      let v = text;
-      if (logicalLineWidth(v, size, measure) > colW - 14) {
-        while (v.length > 1 && logicalLineWidth(`${v}…`, size, measure) > colW - 14) v = v.slice(0, -1);
-        v = `${v}…`;
-      }
-      return v;
-    };
+    // Columns get width by what they hold (within limits), and long cells wrap instead of being cut.
+    const need = Array.from({ length: cols }, (_, i) => {
+      const w = [t.headers[i] ?? "", ...t.rows.map((x) => x[i] ?? "")].map((v, n) => logicalLineWidth(v, size, n ? mReg : mBold) + 16);
+      return Math.min(Math.max(...w, 44), CONTENT_W * 0.6);
+    });
+    const sum = need.reduce((a, b) => a + b, 0);
+    const spare = CONTENT_W - sum;
+    const colWs = need.map((w) => (spare >= 0 ? w + spare / cols : Math.max((w * CONTENT_W) / sum, 38)));
+    const fitted = CONTENT_W / colWs.reduce((a, b) => a + b, 0);
+    colWs.forEach((w, i) => (colWs[i] = w * fitted));
     // Columns run right-to-left in an Arabic table.
-    const colX = (i: number) => (rtl ? MARGIN + (cols - 1 - i) * colW : MARGIN + i * colW);
+    const colX = (i: number) => {
+      const before = colWs.slice(0, i).reduce((a, b) => a + b, 0);
+      return rtl ? MARGIN + CONTENT_W - before - colWs[i] : MARGIN + before;
+    };
     const drawRow = (values: string[], kind: "head" | "odd" | "even") => {
+      const face = kind === "head" ? bold : regular;
+      const lines = values.map((v, i) => (v ? wrapLines(v, colWs[i] - 14, size, measureWith(face)).slice(0, 8) : []));
+      const rowH = Math.max(1, ...lines.map((l) => l.length)) * lineH + 10.5 * k;
       needSpace(rowH);
       const top = cursor.y;
-      if (kind === "head") {
-        cursor.page.drawRectangle({ x: MARGIN, y: top - rowH, width: CONTENT_W, height: rowH, color: accent });
-      } else if (kind === "odd") {
-        cursor.page.drawRectangle({ x: MARGIN, y: top - rowH, width: CONTENT_W, height: rowH, color: rgb(zr, zg, zb) });
+      if (kind !== "even") {
+        cursor.page.drawRectangle({ x: MARGIN, y: top - rowH, width: CONTENT_W, height: rowH, color: kind === "head" ? accent : rgb(zr, zg, zb) });
       }
-      values.forEach((raw, i) => {
-        const face = kind === "head" ? bold : regular;
+      lines.forEach((cell, i) => {
         const x = colX(i);
-        drawLine(fit(raw, face), x + 7, x + colW - 7, top - rowH + 9, size, face, kind === "head" ? rgb(1, 1, 1) : body, rtl ? "right" : "auto");
+        cell.forEach((line, n) => drawLine(line, x + 7, x + colWs[i] - 7, top - 17 * k - n * lineH, size, face, kind === "head" ? rgb(1, 1, 1) : body, rtl ? "right" : "auto"));
       });
       if (kind !== "head") {
         cursor.page.drawLine({ start: { x: MARGIN, y: top - rowH }, end: { x: MARGIN + CONTENT_W, y: top - rowH }, thickness: 0.5, color: hairline });
@@ -545,7 +551,7 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
         y -= size * gap;
       }
     };
-    centre(title || (isArabicText(asStr(cert.name, 200)) ? "شهادة تقدير" : "Certificate"), 40, bold, accent, 1.5);
+    centre((title || "").replace(asStr(cert.name, 120), "").replace(/[\s\-–—:،]+$/, "").trim() || (isArabicText(asStr(cert.name, 200)) ? "شهادة تقدير" : "Certificate"), 40, bold, accent, 1.5);
     page.drawRectangle({ x: cw / 2 - 45, y: y + 22, width: 90, height: 3, color: accent });
     y -= 14;
     if (cert.intro) centre(asStr(cert.intro, 200), 16, regular, muted);
@@ -631,6 +637,12 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
     cursor.y -= 6;
   }
   if (table) drawTable(table);
+
+  const used = doc.getPageCount() - (opts.cover ? 1 : 0);
+  if (k === 1 && used === 2 && cursor.y > PAGE_H * 0.68) {
+    const tighter = await createPdf(args, opts, 0.87);
+    if (tighter.text.includes(`, ${doc.getPageCount() - 1} page(s)`)) return tighter;
+  }
 
   // Footer on every content page: hairline, short title, page number.
   const pages = doc.getPages();
@@ -982,7 +994,7 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
           const result = values.get(`${sheetName}!${ri + (sheet.headers.length ? 1 : 0)}:${i}`);
           cell.value = { formula: v.slice(1), ...(result === null || result === undefined ? {} : { result }) } as ExcelJS.CellFormulaValue;
           if (typeof result !== "string") numericCols.add(i + 1);
-          const share = /نسب|هامش|%|margin|percent/i.test(`${sheet.headers[i] ?? ""} ${i ? row[0] : ""}`) && typeof result === "number" && Math.abs(result) <= 1.5;
+          const share = /نسب|هامش|%|margin|percent/i.test(`${sheet.headers[i] ?? ""} ${i ? row[0] : ""}`) && typeof result === "number" && Math.abs(result) <= 5;
           if (share) percentCols.add(i + 1);
           cell.numFmt = share ? "0.0%" : "#,##0.##";
           cell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };

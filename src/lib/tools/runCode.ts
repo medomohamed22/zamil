@@ -92,7 +92,7 @@ export const runCodeTool: Tool = {
   name: "run_code",
   description:
     "Run Python 3 or JavaScript (Node) code in a secure sandbox and get stdout, errors and any files written to /tmp/out. " +
-    "Use it for exact calculations, statistics, data analysis of numbers or CSV text, simulations, text processing, generating files or plots. " +
+    "Use it for exact calculations, statistics, data analysis of numbers or CSV text, simulations, text processing, generating files. If the user asked for a drawing of the numbers, print them and then call the chart tool (extras group). " +
     "print() the results. Python has the standard library; list extra pip packages in `packages` only if really needed (slower). " +
     'Example: {"language": "python", "code": "import statistics as s\\nxs=[12,15,9,17]\\nprint(s.mean(xs), s.stdev(xs))"}.',
   parameters: {

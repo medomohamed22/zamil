@@ -40,6 +40,11 @@ describe("tests made from mistakes", () => {
     expect(gradeEval({ id: "c_3", prompt: "p", noTool: true }, "رد", ["web_search"])).toBe(false);
     expect(gradeEval({ id: "c_3", prompt: "p", noTool: true }, "رد", [])).toBe(true);
   });
+  it("doesn't count the suggestion buttons as part of the answer", () => {
+    const t = { id: "x", prompt: "p", noTool: true, match: /^[^\p{L}]*قصير[^\p{L}]*$/u };
+    expect(gradeEval(t, "قصير\n\n<<suggest: معنى كلمة قصير | ترجم قصير>>", [])).toBe(true);
+    expect(gradeEval(t, "عكسها قصير", [])).toBe(false);
+  });
   it("adds them to the measurement", () => {
     expect(evalPlan([words()]).length).toBe(evalPlan().length + 2);
     function words() { return { id: "c_1", prompt: "p", noTool: true }; }

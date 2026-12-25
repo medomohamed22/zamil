@@ -314,7 +314,7 @@ export function AdminAi({ lang }: { lang: UILang }) {
                     return (
                       <tr key={`${m}${hard}`} className="border-t border-black/5 dark:border-white/10">
                         <td className="py-1 pe-1 [overflow-wrap:anywhere]"><span dir="ltr">{engineLabel(m)}{hard ? " · hard" : ""}</span></td>
-                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span>{!progress && before[`${m}${hard}`] && <span className="ms-1 text-xs text-neutral-500">({s.before} <span dir="ltr">{before[`${m}${hard}`]}</span>)</span>}</td>
+                        <td className="whitespace-nowrap px-1 py-1 sm:px-2"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span>{!progress && before[`${m}${hard}`] && <span className="ms-1 text-xs text-neutral-500">({s.before} <span dir="ltr">{before[`${m}${hard}`]}</span>)</span>}</td>
                         <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(avg((x) => x.micros))}</span></td>
                         <td className="px-1 py-1 sm:px-2"><span dir="ltr">{(avg((x) => x.ms) / 1000).toFixed(1)}s</span></td>
                       </tr>

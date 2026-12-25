@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}
-      updated="December 23, 2026"
+      updated="December 25, 2026"
       en={[
         { title: "Who we are", body: ["Zamil is an AI assistant app on Pi Network, available at zamil-two.vercel.app. This page explains what data we handle and why."] },
         {

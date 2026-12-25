@@ -253,7 +253,8 @@ export const designComposeTool: Tool = {
     "image layers (image_id, x_pct, y_pct, width_pct, height_pct, fit, radius_pct, opacity), " +
     "rect layers (anchor, width_pct, height_pct, color, to_color for gradient, opacity, radius_pct), " +
     "text layers (text, anchor, font cairo|tajawal|amiri, weight, size_pct, color, stroke_color, shadow, background {color, opacity}, max_width_pct, align). " +
-    "To change a design later, call design_compose again with the previous spec (shown in the chat) edited — do not regenerate the pictures.",
+    "To change a design later, call design_compose again with the previous spec (shown in the chat) edited — do not regenerate the pictures. " +
+    'Example: {"width": 1080, "height": 1080, "background": {"image_id": "img_ab12cd34ef56"}, "layers": [{"type": "rect", "anchor": "bottom", "width_pct": 100, "height_pct": 35, "color": "#000000", "opacity": 0.55}, {"type": "text", "text": "خصم 20%", "anchor": "bottom", "margin_pct": 16, "font": "cairo", "weight": "black", "size_pct": 11, "color": "#ffffff"}]}.',
   parameters: {
     type: "object",
     properties: {

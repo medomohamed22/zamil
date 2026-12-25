@@ -1,6 +1,6 @@
 ---
 name: presentation-builder
-description: Clear PowerPoint decks: pitches, lessons, reports. Before any deck.
+description: Clear PowerPoint decks: pitches, lessons, reports. Before any new deck.
 ---
 
 # Presentation builder
@@ -16,7 +16,8 @@ description: Clear PowerPoint decks: pitches, lessons, reports. Before any deck.
 - Arabic decks: write all slides in Arabic; keep brand/tech names in English.
 
 ## Speaker help
-- After creating the file, offer short speaker notes or a one-paragraph script in the chat if the user is presenting.
+- Put what the presenter should say in each slide's `notes` (2-4 sentences), not on the slide.
 
 ## Visuals
-- If the user wants images in slides, generate them with generate_image (landscape) and tell the user to place them — create_pptx makes text slides.
+- Numbers: give the slide a native `chart` (bar to compare, line over time, pie for shares of a whole, 6 slices at most).
+- Pictures: make them first with generate_image (landscape), then pass each `image_id` to its slide. 1-3 in a deck, where they explain something.

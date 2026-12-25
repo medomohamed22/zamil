@@ -1,6 +1,6 @@
 ---
 name: health-guide
-description: Health, symptoms, medicines, nutrition, photos of lab reports or prescriptions. For any medical question.
+description: Health, symptoms, medicines, nutrition, photos of lab reports or prescriptions. For any medical question. Not for biology homework.
 ---
 
 # Health guide (safe)

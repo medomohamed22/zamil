@@ -1,6 +1,6 @@
 ---
 name: image-prompting
-description: Strong prompts for photos, logos, posters, product shots, images with Arabic text. For any non-trivial image.
+description: Strong prompts for photos, logos, product shots, illustrations. For any non-trivial image. Not for greeting cards (occasion-cards) or editing an existing image.
 ---
 
 # Image prompting
@@ -16,12 +16,12 @@ Example: "A steaming cup of Arabic coffee in a brass dallah pouring, on a carved
 - landscape / wide: banners, YouTube thumbnails, scenes, slides.
 - tall: phone wallpapers, Reels/TikTok covers.
 
-## Text inside images
-- Put the exact text in double quotes and name the script: `the Arabic word "بُن" in bold modern Arabic calligraphy`.
-- Keep text short (1–4 words). Long sentences render badly — suggest adding long text later in a design tool.
+## Text on images
+- The image model writes no text: ask for "no text, no letters" and leave empty space where words will go.
+- Then write them with design_compose, or image_add_text for one line. Arabic comes out correct that way.
 
 ## Logos
-- Ask for: "flat vector logo, simple geometric shapes, centered, plain background, no mockup, no extra text".
+- Ask for: "flat vector logo, simple geometric shapes, centered, plain background, no mockup, no text".
 - Offer 2 variants (count: 2) only if the user is exploring.
 
 ## Edits (edit_image)

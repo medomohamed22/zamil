@@ -131,7 +131,8 @@ export function automationTools(env: AutomationEnv): Tool[] {
       description:
         "Do something at a set time, once or repeatedly. kind=reminder: just notifies the user with the title (free). kind=task: Zamil runs the prompt then " +
         `(reading mail, news, prices, writing a report…) and notifies the user with the result (uses ${SCHEDULED_UNITS} messages per run). ` +
-        `Times are in the user's time zone (${env.tz}). Repeating: time + days. Once: at, or in_minutes for a wait like "in 10 minutes" (never look up the current time for it). This plan allows ${lim.schedules} scheduled task(s) and ${lim.reminders} reminders.`,
+        `Times are in the user's time zone (${env.tz}). Repeating: time + days. Once: at, or in_minutes for a wait like "in 10 minutes" (never look up the current time for it). This plan allows ${lim.schedules} scheduled task(s) and ${lim.reminders} reminders. ` +
+        'Examples: {"kind": "reminder", "title": "اطفي الفرن", "in_minutes": 10} · {"kind": "task", "title": "أخبار الصباح", "prompt": "لخص أهم 5 أخبار اقتصادية في مصر اليوم", "time": "08:00", "days": [0, 1, 2, 3, 4]}.',
       parameters: {
         type: "object",
         properties: {

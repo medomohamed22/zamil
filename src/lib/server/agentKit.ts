@@ -14,7 +14,7 @@ import { isAdminUsername } from "@/lib/admin";
 import { buildToolGroups, buildTools } from "@/lib/tools";
 import { automationTools, searchChatsTool, type AutomationEnv } from "@/lib/tools/automation";
 import { expertTool } from "@/lib/tools/expert";
-import { searchFilesTool, type LibraryFile } from "@/lib/tools/library";
+import { libraryText, searchFilesTool, type LibraryFile } from "@/lib/tools/library";
 import { recordsText, recordTools, type RecordList } from "@/lib/tools/records";
 import { editFileTools } from "@/lib/tools/editFiles";
 import { flashcardTools } from "@/lib/tools/flashcards";
@@ -246,14 +246,6 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
 function roleText(a: Assistant, skillNames: string[]): string {
   const mine = a.skills.filter((n) => skillNames.includes(n));
   return `\n\n# Your role in this chat: ${a.name}\nThe user opened this chat with their specialised assistant "${a.name}". Work as this specialist in every reply, still as Zamil and within all the rules above.\n${a.instructions}${mine.length ? `\nSkills made for this role (load the fitting one before that kind of work): ${mine.join(", ")}.` : ""}`;
-}
-
-const MAX_LISTED = 25;
-function libraryText(files: LibraryFile[]): string {
-  return `\n\n# File library\nFiles the user keeps with you. When a question may be answered by them, look with search_files before answering from general knowledge or the web.\n${files
-    .slice(0, MAX_LISTED)
-    .map((f) => `- ${f.name} (${f.id}, ${f.parts} parts)`)
-    .join("\n")}${files.length > MAX_LISTED ? `\n…and ${files.length - MAX_LISTED} more (search covers all).` : ""}`;
 }
 
 /**

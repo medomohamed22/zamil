@@ -1,6 +1,6 @@
 ---
 name: meal-planner
-description: Meals and recipes from what the user has (or a fridge photo), weekly plans, shopping lists.
+description: Meals and recipes from what the user has (or a fridge photo), weekly plans, shopping lists. Not for diets because of an illness (health-guide).
 ---
 
 # Meal planner

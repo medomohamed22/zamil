@@ -37,6 +37,9 @@ interface Data {
   estimateUsd: number;
 }
 
+/** The scores of the last measurement on this device, to see what a change did. */
+const LAST_KEY = "zamil-eval-last";
+
 const L = {
   en: {
     title: "AI models",
@@ -62,6 +65,7 @@ const L = {
     avg: "Avg. cost",
     speed: "Avg. time",
     failed: "Failed tasks",
+    before: "before:",
     empty: "No spending recorded yet.",
     error: "That didn't work. Try again.",
     capNote: "Past the cap, everyone gets the cheapest model until midnight (Cairo).",
@@ -90,6 +94,7 @@ const L = {
     avg: "متوسط التكلفة",
     speed: "متوسط الوقت",
     failed: "المهام اللي فشلت",
+    before: "قبل كده:",
     empty: "لسه مفيش مصروف متسجل.",
     error: "محصلش. جرّب تاني.",
     capNote: "بعد الحد ده الكل بياخد أرخص نموذج لحد نص الليل بتوقيت القاهرة.",
@@ -121,6 +126,7 @@ export function AdminAi({ lang }: { lang: UILang }) {
   const [error, setError] = useState("");
   const [tests, setTests] = useState<{ model: string; ok: boolean; ms: number; error?: string }[] | null>(null);
   const [rows, setRows] = useState<EvalRow[]>([]);
+  const [before, setBefore] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState<[number, number] | null>(null);
 
   const load = useCallback(async () => {
@@ -165,6 +171,20 @@ export function AdminAi({ lang }: { lang: UILang }) {
         setRows([...out]);
       }
       setProgress(null);
+      const score = Object.fromEntries(
+        [...new Set(out.map((r) => r.model))].flatMap((m) =>
+          [false, true].map((hard) => {
+            const r = out.filter((x) => x.model === m && x.task.startsWith("h-") === hard);
+            return [`${m}${hard}`, `${r.filter((x) => x.pass).length} / ${r.length}`];
+          }),
+        ),
+      );
+      try {
+        setBefore(JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Record<string, string>);
+        localStorage.setItem(LAST_KEY, JSON.stringify(score));
+      } catch {
+        // No storage: only this run is shown.
+      }
       await load();
     });
 
@@ -294,7 +314,7 @@ export function AdminAi({ lang }: { lang: UILang }) {
                     return (
                       <tr key={`${m}${hard}`} className="border-t border-black/5 dark:border-white/10">
                         <td className="py-1 pe-1 [overflow-wrap:anywhere]"><span dir="ltr">{engineLabel(m)}{hard ? " · hard" : ""}</span></td>
-                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span></td>
+                        <td className="px-1 py-1 sm:px-2"><span dir="ltr">{r.filter((x) => x.pass).length} / {r.length}</span>{!progress && before[`${m}${hard}`] && <span className="ms-1 text-xs text-neutral-500">({s.before} <span dir="ltr">{before[`${m}${hard}`]}</span>)</span>}</td>
                         <td className="px-1 py-1 sm:px-2"><span dir="ltr">{usd(avg((x) => x.micros))}</span></td>
                         <td className="px-1 py-1 sm:px-2"><span dir="ltr">{(avg((x) => x.ms) / 1000).toFixed(1)}s</span></td>
                       </tr>

@@ -1,6 +1,6 @@
 ---
 name: email-writing
-description: Emails and work messages: formal, follow-up, complaint, request, apology. Before any email longer than a few lines.
+description: Emails: formal, follow-up, complaint, request, apology. Before any email longer than a few lines. Not for WhatsApp messages or questions about email.
 ---
 
 # Email writing

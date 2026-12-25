@@ -8,6 +8,7 @@ import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { agentDb, authSession, piDb, type Tier } from "@/lib/server/pi";
+import { noteFile } from "@/lib/server/fileNotes";
 import { rateLimit } from "@/lib/server/rateLimit";
 import { indexParts } from "@/lib/tools/library";
 
@@ -85,10 +86,15 @@ export async function POST(req: NextRequest) {
       const text = str(b.text, MAX_FILE_CHARS);
       if (!name || text.length < 2) return no("bad_request");
       const id = `f_${randomBytes(5).toString("hex")}`;
+      const parts = indexParts(text, name);
       const r = await agentDb<{ ok: boolean; error?: string }>("file_put", {
-        uid, id, name, info: str(b.info, 160), chars: text.length, parts: indexParts(text), max_files: lim.files, max_chars: lim.fileChars,
+        uid, id, name, info: str(b.info, 160), chars: text.length, parts, max_files: lim.files, max_chars: lim.fileChars,
       });
-      if (r.ok) after(() => track(uid, ["library_add"]));
+      if (r.ok) {
+        after(() => track(uid, ["library_add"]));
+        // The file can be searched right away; the notes make it easier to find a little later.
+        if (rateLimit(`filenotes:${uid}`, 20, 86_400_000).ok) after(() => noteFile({ session, tier, id, name, parts: parts.map((p) => p.t) }));
+      }
       return ok({ ...r, id });
     }
     return no("unknown_action");

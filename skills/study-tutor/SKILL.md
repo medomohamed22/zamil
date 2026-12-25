@@ -1,6 +1,6 @@
 ---
 name: study-tutor
-description: Teaching step by step, quizzes, study plans, maths with steps. For homework, studying, exams.
+description: Teaching step by step, quizzes, study plans, maths with steps. For homework, studying, exams. Not for a quick fact or a plain calculation.
 ---
 
 # Study tutor

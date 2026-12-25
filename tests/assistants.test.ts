@@ -10,7 +10,7 @@ import { systemPromptParts } from "@/lib/agent/prompt";
 import { buildKit } from "@/lib/server/agentKit";
 import { compact, compactResult, knownNote, learnActions, slimDef } from "@/lib/server/appData";
 import { buildTools } from "@/lib/tools";
-import { indexParts, searchFilesTool, toQuery } from "@/lib/tools/library";
+import { indexParts, rankHits, searchFilesTool, toKeys } from "@/lib/tools/library";
 import { loadSkills } from "@/lib/skills/loader";
 
 const call = (name: string, args: object = {}, id = "t") => ({ id, type: "function" as const, function: { name, arguments: JSON.stringify(args) } });
@@ -107,13 +107,17 @@ describe("app traffic", () => {
 });
 
 describe("file library", () => {
-  it("indexes and searches Arabic by word beginnings", () => {
-    expect(toQuery("ما هي قيمة الإيجار؟")).toBe("قيمه:* | ايجار:*");
-    expect(toQuery("؟؟ !")).toBeNull();
-    expect(toQuery("a'b | c & drop:* !x")).not.toMatch(/['&!]/);
+  it("indexes and searches Arabic by word forms", () => {
+    expect(toKeys("ما هي قيمة الإيجار؟")).toEqual(expect.arrayContaining(["ايجار"]));
+    expect(toKeys("؟؟ !")).toBeNull();
+    expect(toKeys("a'b | c\\ & drop:* !x")?.join("")).not.toMatch(/['&!:\\]/);
     const parts = indexParts("العقد الأول.\n\n".repeat(300));
     expect(parts.length).toBeGreaterThan(2);
-    expect(parts[0].w).toContain("عقد");
+    expect(parts[0].k).toContain("عقد");
+    const row = (part: number, text: string, note?: string) => ({ file: "a.pdf", id: "f", part, of: 3, text, note });
+    const found = { total: 300, df: { شركه: 250 }, rows: [row(1, "الشركة والشركة والشركة"), row(2, "تلتزم الشركة بغرامة"), row(3, "تصرف في اليوم الأخير", "موعد الصرف | الراتب، المرتب")] };
+    expect(rankHits("غرامات الشركة", found)[0].part).toBe(2);
+    expect(rankHits("الراتب بينزل امتى", found).map((r) => r.part)).toEqual([3]);
   });
   it("keeps an assistant inside its own files", async () => {
     await expect(searchFilesTool("u", ["f_1"]).run({ file: "f_2", part: 1 }, {} as never)).rejects.toThrow("isn't one of");
@@ -162,7 +166,7 @@ describe("assistants", () => {
 describe("prompt size", () => {
   it("stays small: every step of every reply carries it", () => {
     const tools = buildTools({ webSearch: true, memory: true });
-    expect(systemPromptParts(tools, loadSkills(), new Date(), []).fixed.length).toBeLessThan(8_300);
+    expect(systemPromptParts(tools, loadSkills(), new Date(), []).fixed.length).toBeLessThan(8_800);
     // Which models run behind Zamil is private.
     expect(systemPromptParts(tools, [], new Date(), []).fixed).not.toMatch(/anthropic|claude|muse|\bmeta\b/i);
   });

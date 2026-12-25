@@ -1,6 +1,6 @@
 ---
 name: arabic-documents
-description: Professional Arabic or bilingual PDF/Word: reports, letters, CVs, contracts. Before create_pdf/create_docx in Arabic.
+description: Professional Arabic or bilingual PDF/Word: reports, letters, CVs, contracts. Before create_pdf/create_docx in Arabic. Not for Excel, slides or a small edit of a file already made.
 ---
 
 # Arabic documents

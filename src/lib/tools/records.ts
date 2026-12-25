@@ -80,7 +80,8 @@ export function recordTools(o: { uid: string; tz: string; max: number; lists: Re
     {
       name: "record_add",
       description:
-        "Write one or more entries in one of the user's lists (a new name makes a new list). Reuse the list names and column names shown under '# Records' exactly. Several things in one message = several rows. date only when it isn't today.",
+        "Write one or more entries in one of the user's lists (a new name makes a new list). Reuse the list names and column names shown under '# Records' exactly. Several things in one message = several rows. date only when it isn't today. " +
+        'Example: {"list": "مصروفات", "rows": [{"fields": {"البند": "بنزين", "المبلغ": 150}}, {"fields": {"البند": "غدا", "المبلغ": 80}}]}.',
       parameters: {
         type: "object",
         properties: {
@@ -103,7 +104,8 @@ export function recordTools(o: { uid: string; tz: string; max: number; lists: Re
     {
       name: "record_query",
       description:
-        "Read or total one of the user's lists. Totals, averages and groups are computed exactly here: never add up rows yourself. group_by: a column, or day / month / year. where: column → text it contains, or an exact number.",
+        "Read or total one of the user's lists. Totals, averages and groups are computed exactly here: never add up rows yourself. group_by: a column, or day / month / year. where: column → text it contains, or an exact number. " +
+        'Example (spent on petrol per month this year): {"list": "مصروفات", "from": "2027-01-01", "where": {"البند": "بنزين"}, "measure": "المبلغ", "group_by": "month", "rows": 0}.',
       parameters: {
         type: "object",
         properties: {

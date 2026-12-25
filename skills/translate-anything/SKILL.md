@@ -1,6 +1,6 @@
 ---
 name: translate-anything
-description: Natural translation of text, photos (menus, signs, documents) and voice notes. For any translation.
+description: Natural translation of long text, photos (menus, signs, documents) and voice notes. Not for a word or a sentence: just translate it.
 ---
 
 # Translate anything

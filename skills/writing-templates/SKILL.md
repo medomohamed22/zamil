@@ -1,6 +1,6 @@
 ---
 name: writing-templates
-description: Everyday messages in the right tone: WhatsApp, formal letters, CVs, complaints, invitations.
+description: Everyday messages in the right tone: WhatsApp, formal letters, complaints, invitations. Not for emails (email-writing).
 ---
 
 # Writing templates

@@ -61,7 +61,7 @@ const opts = (args: Record<string, unknown>, ctx: ToolContext) => docOptions(arg
 const baseDocumentTools: Tool[] = [
   {
     name: "create_pdf",
-    description: `Create a real PDF for the user to download (reports, letters, summaries, CVs). Supports Arabic, a cover page, an accent color, pictures per section, header and page numbers. ${COMMON}`,
+    description: `Create a real PDF for the user to download (reports, letters, summaries, CVs). Supports Arabic, a cover page, an accent color, pictures per section, header and page numbers. Example section: {"heading": "الأسعار", "paragraphs": ["الأسعار شاملة الضريبة."], "table": {"headers": ["الصنف", "السعر"], "rows": [["كرسي", "850"]]}}. ${COMMON}`,
     parameters: {
       ...DOC_SCHEMA,
       properties: {
@@ -129,6 +129,7 @@ const baseDocumentTools: Tool[] = [
     description:
       "Create a real PowerPoint (.pptx). Each slide: title + 3-5 short bullets or text, and where it helps a picture (image_id), " +
       "a native chart (give at least one slide a chart when the topic has numbers) {type: bar|line|pie, title, labels, series: [{name, values}]}, and speaker notes. Accent color styles the deck. " +
+      'Example slide: {"title": "المبيعات زادت 25%", "bullets": ["ديسمبر أعلى شهر"], "chart": {"type": "bar", "labels": ["نوفمبر", "ديسمبر"], "series": [{"name": "ألف جنيه", "values": [120, 150]}]}, "notes": "نبدأ بالخبر الجيد…"}. ' +
       COMMON,
     parameters: {
       type: "object",

@@ -1,6 +1,6 @@
 ---
 name: occasion-cards
-description: Greeting cards and posters for occasions (holidays, birthdays, weddings, graduation, new baby, national days) with correct Arabic text.
+description: Greeting cards and posters for occasions (holidays, birthdays, weddings, graduation, new baby, national days) with correct Arabic text. Not for a greeting that is only text.
 ---
 
 # Occasion cards

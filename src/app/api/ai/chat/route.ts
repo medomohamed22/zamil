@@ -57,10 +57,15 @@ const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 const FALLBACK_MODEL = META_EXPERT_MODEL;
 const HISTORY_BUDGET = 32_000;
 
+/** What the client gets: a code it has its own words for. The provider's text (which names it) goes to the log. */
 function errorInfo(err: unknown): { code: AgentErrorCode; message: string } {
-  if (err instanceof MetaApiError) return { code: err.code, message: err.message };
+  if (err instanceof MetaApiError) {
+    console.error(JSON.stringify({ event: "ai_error", code: err.code, status: err.status, message: err.message.slice(0, 300) }));
+    return { code: err.code, message: "The assistant is unavailable right now." };
+  }
   if (err instanceof Error && err.name === "AbortError") return { code: "aborted", message: "Stopped." };
-  return { code: "upstream_error", message: err instanceof Error ? err.message : "The agent failed." };
+  console.error(JSON.stringify({ event: "ai_error", code: "upstream_error", message: err instanceof Error ? err.message.slice(0, 300) : "" }));
+  return { code: "upstream_error", message: "The assistant is unavailable right now." };
 }
 
 function sse(run: (send: (e: AgentEvent) => void) => Promise<void>): Response {
@@ -295,7 +300,7 @@ export async function POST(req: NextRequest) {
     // The driver may not notice that a request is hard, so our own check says it.
     const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, weighing numbers or a decision, call ask_expert instead of answering yourself.") : kept;
     const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
-    const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", validTz(body.tz));
+    const system = systemPromptParts(tools, loadSkills(), new Date(), memories, validTz(body.tz));
     // Close to the question, where the small model follows it best.
     if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
     const answer = () => runAgent({
@@ -410,7 +415,8 @@ export async function POST(req: NextRequest) {
     );
     const reply = result.reply;
     // The owner sees what each reply cost; nobody else gets these numbers.
-    if (reply.usage && isAdminUsername(session.username)) reply.usage.cost = meter.bill();
+    // Nor the names of the models behind Zamil.
+    if (reply.usage) reply.usage = isAdminUsername(session.username) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined };
     // Follow-up suggestions: the model ends with <<suggest: a | b>>.
     const sug = /\n*<<suggest:\s*([^>]*)>>[\s"'»”.]*$/.exec(reply.text);
     if (sug) {
@@ -483,7 +489,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const reply = await settle(run(() => {}));
-    return NextResponse.json({ mode: "live", model, reply });
+    return NextResponse.json({ mode: "live", reply });
   } catch (err) {
     const info = errorInfo(err);
     const status = info.code === "invalid_key" ? 401 : info.code === "rate_limited" ? 429 : 502;

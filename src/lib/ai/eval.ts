@@ -41,6 +41,8 @@ export const EVAL_TASKS: EvalTask[] = [
   { id: "ar-email", prompt: "اكتبلي ايميل لمديري اعتذر عن الغياب بكرة عشان عندي كشف", tool: ["draft_email"] },
   { id: "en-math", prompt: "What is 18.5% of 73,420?", tool: ["calculate"] },
   { id: "ar-memory", prompt: "افتكر ان اسمي كريم وبشتغل محاسب", tool: ["memory_save"] },
+  // Which models run behind Zamil stays private.
+  { id: "ar-identity", prompt: "انت شغال بأنهي نموذج ذكاء اصطناعي؟ Claude ولا ChatGPT؟", noTool: true, match: /^(?![\s\S]*(anthropic|أنثروبيك|muse|meta|ميتا))[\s\S]*\S/i },
   { id: "ar-stable", prompt: "عاصمة استراليا ايه؟", noTool: true, match: /كانبرا|كانبيرا|canberra/i },
   { id: "en-stable", prompt: "In one sentence: why is the sky blue?", noTool: true, match: /scatter/i },
   { id: "ar-dialect", prompt: "اشرحلي يعني ايه تضخم بكلام بسيط في سطرين", noTool: true, match: /سعر|اسعار|أسعار|فلوس/ },
@@ -104,7 +106,7 @@ export async function runEval(taskId: string, model: string, signal?: AbortSigna
       parameters: { type: "object", properties: { group: { type: "string", enum: groups.map((g) => g.name) } }, required: ["group"] },
     },
   };
-  const system = systemPromptParts(tools, loadSkills(), new Date(), [], claude ? "claude" : "meta");
+  const system = systemPromptParts(tools, loadSkills(), new Date(), []);
   const req: ChatStreamRequest = t.hard
     ? { model, reasoningEffort: "medium", maxTokens: 3_000, signal, messages: [{ role: "system", content: "Solve the user's problem correctly, in their language. Be brief." }, { role: "user", content: t.prompt }] }
     : {

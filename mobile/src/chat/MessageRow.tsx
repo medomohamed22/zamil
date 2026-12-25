@@ -215,9 +215,9 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
       }, m.feedback === "dislike")}
       {act("share", t("share"), () => void Share.share({ message: m.text ?? "" }))}
       {canRegenerate && act("refresh", t("regenerate"), () => void regenerate(m.id))}
-      {engineLabel(m.usage?.expert ?? m.usage?.model) ? (
+      {m.usage?.cost && engineLabel(m.usage.expert ?? m.usage.model) ? (
         <Txt size={11.5} muted style={{ marginStart: 6 }}>
-          {engineLabel(m.usage?.expert ?? m.usage?.model)}
+          {engineLabel(m.usage.expert ?? m.usage.model)}
         </Txt>
       ) : null}
     </View>

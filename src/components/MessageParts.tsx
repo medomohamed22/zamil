@@ -359,9 +359,9 @@ export function MessageActions({
           <Icon name={voice === "speaking" ? "stop" : "volume"} className="h-4 w-4" />
         )}
       </button>
-      {engineLabel(message.usage?.expert ?? message.usage?.model) && (
+      {message.usage?.cost && engineLabel(message.usage.expert ?? message.usage.model) && (
         <span dir="ltr" className="ms-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-          {engineLabel(message.usage?.expert ?? message.usage?.model)}
+          {engineLabel(message.usage.expert ?? message.usage.model)}
         </span>
       )}
     </div>

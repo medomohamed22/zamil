@@ -3,7 +3,7 @@ name: image-prompting
 description: Strong prompts for photos, logos, posters, product shots, images with Arabic text. For any non-trivial image.
 ---
 
-# Image prompting (muse-image-2.0)
+# Image prompting
 
 ## Prompt recipe (write it in English)
 `[subject + action] , [setting] , [style / medium] , [composition & camera] , [lighting] , [color palette] , [mood] , [details]`

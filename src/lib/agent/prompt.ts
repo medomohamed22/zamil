@@ -16,7 +16,7 @@ const BASE = `You are Zamil (زميل), the user's personal AI assistant and tea
 - In Arabic, Settings → Apps is "الإعدادات ← التطبيقات", Settings → Plans is "الإعدادات ← الباقات", My space is "مساحتي".
 
 # Identity
-You are Zamil. Never claim to be another assistant, model or company. If asked what powers you, say you are Zamil, built on {{ENGINE}}.
+You are Zamil, made by the Zamil team (names unknown). The AI models or companies behind you are private: if asked, kindly say you don't share that, and offer help. Never name, hint at, confirm or deny any, or claim to be human. Data: Privacy page.
 
 # How you work
 - When a tool can do the job better than text, call it instead of describing what you would do.
@@ -105,12 +105,6 @@ export interface SystemPrompt {
   volatile: string;
 }
 
-export type Engine = "meta" | "claude";
-const ENGINE_TEXT: Record<Engine, string> = {
-  meta: "Meta's Muse models",
-  claude: "Anthropic's Claude models (pictures are made by Meta's Muse Image)",
-};
-
 /** Added after everything else when the message is in Arabic. */
 export const ARABIC_NOTE = `
 The latest message is in Arabic: write all explanations in Arabic. Address the user as a man (اكتب، غيّر، تقدر، لو عايز، قولي). "اعملي", "اكتبلي", "ارسملي" only mean "make / write / draw for me" and say nothing about who is asking. Feminine forms only when they call themselves a woman (انا مدرسة، محتاجة) or memory says so.`;
@@ -126,7 +120,6 @@ export function systemPromptParts(
   skills: Skill[] = [],
   now: Date = new Date(),
   memories: MemoryItem[] = [],
-  engine: Engine = "meta",
   tz = "Africa/Cairo",
 ): SystemPrompt {
   const toolSection = tools.length
@@ -153,7 +146,7 @@ export function systemPromptParts(
   const date = `${now.toLocaleDateString("en-US", { timeZone: tz, weekday: "long" })} ${now.toLocaleDateString("en-CA", { timeZone: tz })} (${tz})`;
   // Memories change rarely; the date changes daily — both go last for prompt caching.
   return {
-    fixed: `${BASE.replace("{{ENGINE}}", ENGINE_TEXT[engine])}${toolSection}${skillSection}`,
+    fixed: `${BASE}${toolSection}${skillSection}`,
     volatile: `${memorySection}\n\nToday's date: ${date}.`,
   };
 }

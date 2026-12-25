@@ -162,7 +162,9 @@ describe("assistants", () => {
 describe("prompt size", () => {
   it("stays small: every step of every reply carries it", () => {
     const tools = buildTools({ webSearch: true, memory: true });
-    expect(systemPromptParts(tools, loadSkills(), new Date(), [], "claude").fixed.length).toBeLessThan(8_300);
+    expect(systemPromptParts(tools, loadSkills(), new Date(), []).fixed.length).toBeLessThan(8_300);
+    // Which models run behind Zamil is private.
+    expect(systemPromptParts(tools, [], new Date(), []).fixed).not.toMatch(/anthropic|claude|muse|\bmeta\b/i);
   });
   it("prices the hour-long cache at twice the input", () => {
     expect(costMicros("claude-haiku-5-5", { prompt: 10_000, cached: 0, cacheWrite: 10_000, cacheWrite1h: 10_000, completion: 0 })).toBe(2_000);

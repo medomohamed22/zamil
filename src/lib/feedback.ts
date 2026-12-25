@@ -25,3 +25,6 @@ export const FEEDBACK = {
     close: "إغلاق",
   },
 } as const;
+
+/** The reply as the person saw it: a draft is part of it. */
+export const replyText = (m: { text?: string; draft?: { subject: string; body: string } }) => [m.draft?.subject, m.draft?.body, m.text].filter(Boolean).join("\n\n");

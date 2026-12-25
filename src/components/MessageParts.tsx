@@ -14,6 +14,7 @@ import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { speak, stopSpeaking } from "@/lib/client/tts";
 import { track } from "@/lib/client/track";
+import { replyText } from "@/lib/feedback";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { FilePreview } from "./FilePreview";
 import { fileBlob, fileExpired } from "@/lib/client/files";
@@ -394,7 +395,7 @@ export function MessageActions({
         </span>
       )}
     </div>
-    {asking && <FeedbackSheet lang={lang} question={question ?? ""} answer={message.text ?? ""} tools={(message.steps ?? []).map((s) => s.name)} onClose={() => setAsking(false)} />}
+    {asking && <FeedbackSheet lang={lang} question={question ?? ""} answer={replyText(message)} tools={(message.steps ?? []).map((s) => s.name)} onClose={() => setAsking(false)} />}
     {message.usage?.cost && <ReplyCostLine cost={message.usage.cost} lang={lang} />}
     </>
   );

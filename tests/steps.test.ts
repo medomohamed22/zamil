@@ -47,7 +47,7 @@ describe("the program sandbox", () => {
     await expect(run(`const x = []; while (true) x.push("a".repeat(1e6) + x.length)`)).rejects.toThrow();
     const stop = new AbortController();
     setTimeout(() => stop.abort(), 30);
-    await expect(run(`await tools.web_fetch({}); return 1`, () => new Promise(() => undefined), stop.signal)).rejects.toThrow("stopped");
+    await expect(run(`await tools.web_fetch({}); return 1`, () => new Promise(() => undefined), stop.signal)).rejects.toThrow(/stopped/i);
   }, 20_000);
 });
 

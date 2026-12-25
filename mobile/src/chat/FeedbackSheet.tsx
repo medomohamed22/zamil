@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Switch, View } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { ChatMessage } from "@/lib/agents";
-import { FEEDBACK } from "@/lib/feedback";
+import { FEEDBACK, replyText } from "@/lib/feedback";
 import { api } from "~/lib/api";
 import { isArabicText, useLang } from "~/lib/i18n";
 import { useChats } from "~/store/chats";
@@ -30,7 +30,7 @@ export function FeedbackSheet({ message, onClose }: { message: ChatMessage; onCl
     const list = chats.find((x) => x.id === activeId)?.messages ?? [];
     const question = list.slice(0, list.findIndex((m) => m.id === message.id)).filter((m) => m.role === "user").at(-1)?.text;
     try {
-      await api("/api/feedback", { reason, comment, share, tools: (message.steps ?? []).map((x) => x.name), client: "android", ...(share ? { question, answer: message.text } : {}) });
+      await api("/api/feedback", { reason, comment, share, tools: (message.steps ?? []).map((x) => x.name), client: "android", ...(share ? { question, answer: replyText(message) } : {}) });
       setState("done");
     } catch {
       setState("error");

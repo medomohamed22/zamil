@@ -18,14 +18,17 @@ export function Passes({ onBuy }: { onBuy: () => void }) {
   const tier = useMe((s) => s.me?.user.tier ?? "free");
   const [pass, setPass] = useState<Pass>(tier === "free" ? "plus" : tier);
   const [data, setData] = useState<{ items: { id: string; days: number; pi: number | null }[]; limits: Record<string, Limits> } | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (failed) return;
     let alive = true;
-    void api<NonNullable<typeof data>>("/api/pi/plans").then((d) => alive && setData(d), () => undefined);
+    void api<NonNullable<typeof data>>("/api/pi/plans").then((d) => alive && setData(d), () => alive && setFailed(true));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [failed]);
   const name = (p: Pass) => t(p === "weekly" ? "planWeekly" : p === "plus" ? "planPlus" : "planPro");
+  if (failed) return <Button label={t("retry")} icon="refresh" variant="outline" onPress={() => setFailed(false)} full />;
   if (!data) return <ActivityIndicator color={c.muted} style={{ marginVertical: 24 }} />;
   const item = data.items.find((x) => x.id === pass);
   return (

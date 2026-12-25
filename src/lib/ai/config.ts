@@ -66,6 +66,7 @@ export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 
 export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string | null }): boolean {
   if (!claudeReady()) return false;
+  if (user.uid === "zz_qa_haiku") return true; // Temporary test account (api/qa/login).
   if (cfg.mode === "all") return true;
   if (cfg.mode === "meta") return false;
   if (isAdminUsername(user.username)) return true;

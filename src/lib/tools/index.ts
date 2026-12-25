@@ -91,7 +91,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   {
     group: "image_editing",
-    re: /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|(?<!\p{L})(قص|كبر|صغر)(ها|ه|ي|لي)?(?!\p{L})|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|عدل الصورة|عدّل الصورة|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text|edit (the|this) (image|photo|picture)/u,
+    re: /(اكتب|حط|ضيف|أضف|اضف).{0,20}(على|ع)\s*(الصور|صور)|بوستر|بوست|تصميم|صمم|منيو|بطاقة دعوة|كارت|اعلان|إعلان|لوجو|شعار|غلاف|ثمبنيل|كولاج|(?<!\p{L})(قص|كبر|صغر)(ها|ه|ي|لي)?(?!\p{L})|مقاس|ستوري|خلفية|سطوع|تباين|أبيض وأسود|عدل الصورة|عدّل الصورة|poster|design|banner|flyer|thumbnail|caption|logo|overlay|crop|resize|collage|watermark|text on|add text|edit (the|this) (image|photo|picture)/u,
   },
   {
     group: "live_info",
@@ -163,7 +163,7 @@ export function chooseModel(opts: {
         ? "long-document"
         : opts.text.length > 2_500
           ? "long-request"
-          : /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|step[- ]by[- ]step proof|debug|refactor|architecture|اثبت|أثبت/.test(t)
+          : /حلل بالتفصيل|(حلل|حللي|فكر|ادرس|قارن).{0,20}(بعمق|كويس|بالارقام|بالأرقام)|بعمق وب|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|step[- ]by[- ]step proof|debug|refactor|architecture|اثبت|أثبت/.test(t)
             ? "complex-task"
             : undefined;
   return reason ? { model: opts.strongModel, escalated: true, reason } : { model: opts.defaultModel, escalated: false };

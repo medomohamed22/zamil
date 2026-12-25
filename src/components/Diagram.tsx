@@ -15,7 +15,8 @@ export function Diagram({ code, lang, fallback }: { code: string; lang: UILang; 
       try {
         const { default: mermaid } = await import("mermaid");
         const dark = document.documentElement.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches;
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", fontFamily: "inherit", suppressErrorRendering: true });
+        // A real font name: with "inherit" the text is measured in another font and lines overlap.
+        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 16, themeVariables: { fontSize: "16px" }, suppressErrorRendering: true });
         const r = await mermaid.render(id, code);
         if (alive) setSvg(r.svg);
       } catch {

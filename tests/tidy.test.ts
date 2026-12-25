@@ -21,3 +21,12 @@ describe("a finished reply", () => {
     expect(routeGroups("عندي ايه محفوظ في مساحتي؟", false)).toContain("records");
   });
 });
+
+describe("tables from a model", () => {
+  it("become lists whatever shape the rows came in", async () => {
+    const { rowsAsLists } = await import("@/lib/agent/loop");
+    const a = { sections: [{ table: { headers: ["a", "b"], rows: [{ x: "10:00", y: 5 }, { cells: ["1", "2"] }, "p | q", ["k", "l"]] } }] };
+    rowsAsLists(a);
+    expect(a.sections[0].table.rows).toEqual([["10:00", "5"], ["1", "2"], ["p", "q"], ["k", "l"]]);
+  });
+});

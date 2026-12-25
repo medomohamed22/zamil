@@ -294,12 +294,12 @@ export async function POST(req: NextRequest) {
       }
     }
     // The driver may not notice that a request is hard, so our own check says it.
-    const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, use ask_expert.") : kept;
+    const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, weighing numbers or a decision, call ask_expert instead of answering yourself.") : kept;
     const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
     const system = systemPromptParts(tools, loadSkills(), new Date(), memories, onClaude ? "claude" : "meta", validTz(body.tz));
     // Close to the question, where the small model follows it best.
     if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
-    const result = await runAgent({
+    const answer = () => runAgent({
       auth,
       model,
       // Claude's thinking level is part of its cache, so it stays the same all chat; the expert does the hard thinking.
@@ -362,6 +362,9 @@ export async function POST(req: NextRequest) {
       // grows append-only, so every step and every turn reuses the cache.
       promptCacheKey: `zamil-${createHash("sha256").update(chatKey).digest("hex").slice(0, 24)}`,
     });
+    let result = await answer();
+    // Now and then a model ends its turn with nothing at all: ask once more before saying so.
+    if (!result.reply.text.trim() && !result.toolsUsed.length && !result.refused && !runSignal.aborted) result = await answer();
     // Metrics (metadata only — never the key or the user's content).
     after(() =>
       logRun({

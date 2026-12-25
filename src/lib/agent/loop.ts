@@ -217,6 +217,23 @@ const CLOSABLE = new Set([
   "generate_image", "edit_image", "image_add_text", "image_crop_resize", "image_adjust", "design_compose", "create_pdf", "create_docx", "create_xlsx", "create_pptx",
   "create_mini_app", "edit_mini_app", "draft_email", "memory_save", "memory_forget", "save_skill", "chart", "qr_code", "schedule_delete", "record_add", "record_change", "flashcards_create", "publish_page", "edit_document", "edit_sheet",
 ]);
+const WANTS_WORDS = /منيو|كارت|بطاق[ةه] (دعو|تهنئ|معايد)|دعوة|بوستر|اعلان|إعلان|يافط|لافت|تصميم|صمم|مكتوب|اكتب|عليها|عليه |\b(menu|card|invitation|poster|flyer|banner|ad|design|text|saying|written)\b/i;
+
+/** Table rows sometimes arrive as objects ({"الوقت": "10:00"}); their values in order are the row. */
+export function rowsAsLists(v: unknown): void {
+  if (Array.isArray(v)) return v.forEach(rowsAsLists);
+  if (!v || typeof v !== "object") return;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (k === "rows" && Array.isArray(x)) {
+      (v as Record<string, unknown>)[k] = x.map((r) => {
+        if (typeof r === "string") return r.split("|").map((c) => c.trim());
+        if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+        const cells = Object.values(r as Record<string, unknown>);
+        return (cells.length === 1 && Array.isArray(cells[0]) ? cells[0] : cells).map((c) => (c === null || typeof c === "object" ? "" : String(c)));
+      });
+    } else rowsAsLists(x);
+  }
+}
 /** What it means is explained once, in the system prompt. */
 const FINAL_REPLY = { type: "string" };
 
@@ -518,8 +535,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "Invalid arguments" } });
       return JSON.stringify({ ok: false, error: "Arguments were not valid JSON. Call the tool again with valid JSON." });
     }
-    const words = typeof args.final_reply === "string" ? args.final_reply.trim() : "";
+    // A picture from the image model never holds words: when some were asked for, the job isn't done yet.
+    const early = tool.name === "generate_image" && WANTS_WORDS.test(lastUserText(input.turns));
+    const words = typeof args.final_reply === "string" && !early ? args.final_reply.trim() : "";
     delete args.final_reply;
+    if (tool.name.startsWith("create_")) rowsAsLists(args);
     const invalid = validateArgs(tool, args);
     if (invalid) {
       modelErrors += 1;

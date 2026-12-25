@@ -126,7 +126,7 @@ const ASPECT_SCHEMA = {
 
 export const generateImageTool: Tool = {
   name: "generate_image",
-  description: "Create a new image (photo, illustration, logo, poster, art). Prompt in ENGLISH, detailed and visual: subject, style, composition, lighting, colours, mood. Keep the user's intent; add nothing they didn't ask for. No text in the picture: add it afterwards with image_add_text.",
+  description: "Create a new image (photo, illustration, logo, poster, art). Prompt in ENGLISH, detailed and visual: subject, style, composition, lighting, colours, mood. Keep the user's intent; add nothing they didn't ask for. The picture comes WITHOUT any text: for a menu, card, poster or anything with words, make the background here, then write every word with design_compose or image_add_text (image_editing group) before you reply.",
   parameters: {
     type: "object",
     properties: {

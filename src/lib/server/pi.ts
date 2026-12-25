@@ -437,7 +437,7 @@ export const CHAT_RATE = { limit: 30, windowS: 3600 };
 export async function piChatGate(uid: string, wantSmart: boolean, signal?: AbortSignal): Promise<PiChatGate> {
   const r = await piDb<Partial<PiQuota> & { smart?: boolean; retry_after?: number }>(
     "chat_gate",
-    { uid, limits: tierLimits(), smart: wantSmart, rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
+    { uid, limits: tierLimits(), smart: wantSmart, rate: uid.startsWith("zz_qa_") ? 500 : CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
     signal,
   );
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";

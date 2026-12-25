@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
           try {
             const r = await aiChat({ apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() }, { model, reasoningEffort: "low", maxTokens: 50, signal: req.signal, messages: [{ role: "user", content: "Reply with the single word: ready" }] });
             meter.add(`test:${model}`, usageMicros(r.model ?? model, r.usage));
-            return { model, ok: Boolean(r.content.trim()), ms: Date.now() - started };
+            const ok = Boolean(r.content.trim());
+            return { model, ok, ms: Date.now() - started, ...(ok ? {} : { error: `empty reply (${r.finishReason ?? "no reason"})` }) };
           } catch (e) {
             return { model, ok: false, ms: Date.now() - started, error: e instanceof Error ? e.message.slice(0, 300) : "failed" };
           }

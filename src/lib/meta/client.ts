@@ -260,6 +260,11 @@ interface ChatChunk {
   usage?: Usage;
 }
 
+/** Extra tokens for Muse to think in, on top of the answer. */
+function thinkingRoom(effort?: string): number {
+  return effort === "minimal" ? 300 : effort === "low" ? 1_500 : 4_000;
+}
+
 /** One streamed Chat Completions call. Tool-call deltas are merged by index. */
 export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promise<ChatStreamResult> {
   const hasTools = req.tools && req.tools.length > 0;
@@ -273,7 +278,8 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
         ...(hasTools ? { tools: req.tools, tool_choice: typeof req.toolChoice === "string" ? req.toolChoice : "auto" } : {}),
         ...(req.reasoningEffort ? { reasoning_effort: req.reasoningEffort } : {}),
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
-        ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+        // Thinking counts toward this limit: without room for it, a small cap comes back with no text at all.
+        ...(req.maxTokens ? { max_tokens: req.maxTokens + thinkingRoom(req.reasoningEffort) } : {}),
         ...(req.promptCacheKey ? { prompt_cache_key: req.promptCacheKey } : {}),
         stream: true,
         stream_options: { include_usage: true },

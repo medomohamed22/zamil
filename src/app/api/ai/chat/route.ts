@@ -29,7 +29,7 @@ import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config"
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
+import { asksDepth, assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { buildKit } from "@/lib/server/agentKit";
 import { kickTask, uploadsIn } from "@/lib/server/tasks";
@@ -320,7 +320,7 @@ export async function POST(req: NextRequest) {
             },
           }
         : {}),
-      ...(expert && askedDeep ? { forceTool: "ask_expert" } : {}),
+      ...(expert && (askedDeep || (asksDepth(typedText(lastText)) && !docChars && !hasUpload)) ? { forceTool: "ask_expert" } : {}),
       systemPrompt: system.fixed,
       systemVolatile:
         kit.roleNote +

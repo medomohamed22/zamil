@@ -179,6 +179,9 @@ export type Difficulty = "easy" | "medium" | "hard";
  * Used to pick the reasoning effort (minimal by default) and, for hard
  * requests on paid plans, the stronger model.
  */
+/** The user asks in so many words for real analysis: the stronger model answers. */
+export const asksDepth = (text: string) => /(حلل|حللي|فكر|فكّر|ادرس|قارن|راجع).{0,60}(بعمق|بالارقام|بالأرقام|بالتفصيل الممل)|think (hard|deeply)|in-depth analysis/i.test(typedText(text));
+
 export function assessDifficulty(raw: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
   // Judge what the user typed, not the attached documents (opts.docChars covers those).
   const text = typedText(raw);

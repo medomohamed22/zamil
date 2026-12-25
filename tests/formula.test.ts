@@ -55,6 +55,11 @@ describe("papers", () => {
     expect(docOptions({ title: "دراسة السوق", cover: {}, sections: long }).cover).not.toBeNull();
     expect(docOptions({ title: "عرض", cover: {}, slides: [] }).cover).not.toBeNull();
   });
+  it("fits one page when asked", async () => {
+    const args = { title: "Agenda", sections: Array.from({ length: 6 }, (_, i) => ({ heading: `Part ${i}`, bullets: Array(5).fill("A point to discuss in the meeting") })) };
+    expect((await createPdf(args)).text).toContain("2 page(s)");
+    expect((await createPdf({ ...args, one_page: true })).text).toContain("1 page(s)");
+  });
   it("makes a certificate of one landscape page", async () => {
     const r = await createPdf({ title: "شهادة تقدير", certificate: { name: "مريم أحمد", text: "لحصولها على المركز الأول" } });
     const { PDFDocument } = await import("pdf-lib");

@@ -66,6 +66,7 @@ const baseDocumentTools: Tool[] = [
       ...DOC_SCHEMA,
       properties: {
         ...DOC_SCHEMA.properties,
+        one_page: { type: "boolean", description: "The user asked for one page: the text is set smaller until it fits. Keep it short too." },
         certificate: {
           type: "object",
           description: "For a certificate of any kind: a framed landscape page. Use it instead of sections; title is the big heading (شهادة تقدير).",

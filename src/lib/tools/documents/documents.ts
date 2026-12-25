@@ -639,9 +639,11 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
   if (table) drawTable(table);
 
   const used = doc.getPageCount() - (opts.cover ? 1 : 0);
-  if (k === 1 && used === 2 && cursor.y > PAGE_H * 0.68) {
-    const tighter = await createPdf(args, opts, 0.87);
-    if (tighter.text.includes(`, ${doc.getPageCount() - 1} page(s)`)) return tighter;
+  if (k === 1 && used === 2 && (args.one_page === true || cursor.y > PAGE_H * 0.68)) {
+    for (const size of args.one_page === true ? [0.87, 0.78, 0.7] : [0.87]) {
+      const tighter = await createPdf(args, opts, size);
+      if (tighter.text.includes(`, ${doc.getPageCount() - 1} page(s)`)) return tighter;
+    }
   }
 
   // Footer on every content page: hairline, short title, page number.

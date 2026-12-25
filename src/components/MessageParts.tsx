@@ -140,9 +140,11 @@ export function DraftInline({
           </span>
         )}
       </div>
-      <p className="mt-1.5 text-sm font-bold" dir="auto">
-        {draft.subject}
-      </p>
+      {draft.subject && (
+        <p className="mt-1.5 text-sm font-bold" dir="auto">
+          {draft.subject}
+        </p>
+      )}
       {editing ? (
         <div className="mt-2">
           <label htmlFor={`draft-${message.id}`} className="sr-only">

@@ -19,7 +19,7 @@ const STYLE_PROPS = {
   accent_color: { type: "string", description: "Brand/accent color as hex, e.g. #1F4E79 (headings, table headers, cover)." },
   cover: {
     type: "object",
-    description: "Add a cover page (reports, proposals, CVs, decks).",
+    description: "A cover page. Only for long reports and proposals; never for a CV, invoice, contract, letter, price list or anything that should be one page.",
     properties: { subtitle: { type: "string" }, author: { type: "string" }, date: { type: "string" } },
     additionalProperties: false,
   },
@@ -38,12 +38,13 @@ const DOC_SCHEMA = {
           heading: { type: "string" },
           paragraphs: { type: "array", items: { type: "string" } },
           bullets: { type: "array", items: { type: "string" } },
-          image_id: { type: "string", description: "Optional picture under the section (upload_… or img_…)." },
+          table: { ...TABLE_SCHEMA, description: "A table under this section. Never write a table as text with | or dashes." },
+          image_id: { type: "string", description: "Picture or chart under the section (upload_… or img_…; make a chart with the chart tool first)." },
         },
         additionalProperties: false,
       },
     },
-    table: TABLE_SCHEMA,
+    table: { ...TABLE_SCHEMA, description: "A table at the very end of the document." },
     ...STYLE_PROPS,
   },
   required: ["title"],
@@ -61,7 +62,19 @@ const baseDocumentTools: Tool[] = [
   {
     name: "create_pdf",
     description: `Create a real PDF for the user to download (reports, letters, summaries, CVs). Supports Arabic, a cover page, an accent color, pictures per section, header and page numbers. ${COMMON}`,
-    parameters: DOC_SCHEMA,
+    parameters: {
+      ...DOC_SCHEMA,
+      properties: {
+        ...DOC_SCHEMA.properties,
+        certificate: {
+          type: "object",
+          description: "For a certificate of any kind: a framed landscape page. Use it instead of sections; title is the big heading (شهادة تقدير).",
+          properties: { intro: { type: "string", description: "The line above the name." }, name: { type: "string" }, text: { type: "string", description: "What it is for, 1-2 sentences." }, signed_by: { type: "string" }, date: { type: "string" } },
+          required: ["name", "text"],
+          additionalProperties: false,
+        },
+      },
+    },
     preview: titlePreview,
     run: (args, ctx) => createPdf(args, opts(args, ctx)),
   },
@@ -76,6 +89,7 @@ const baseDocumentTools: Tool[] = [
     name: "create_xlsx",
     description:
       "Create a real Excel (.xlsx) workbook. Numbers in cells become real numbers (1,250 → 1250, 15% → percent). " +
+      "A cell that starts with = is a live formula (=C2*D2, =SUM(C2:C40), =SUM('المبيعات'!E2:E200)): use formulas for every calculated cell. The headers are row 1 and data starts at row 2 in every sheet; there is no title row. " +
       "Use `sheets` for several sheets; set totals: true to add a SUM row. Header row is styled, frozen and filterable. " +
       'Example: {"title": "مصاريف الشهر", "headers": ["البند", "المبلغ"], "rows": [["إيجار", "5000"], ["أكل", "3000"]], "totals": true}. ' +
       COMMON,
@@ -112,8 +126,8 @@ const baseDocumentTools: Tool[] = [
   {
     name: "create_pptx",
     description:
-      "Create a real PowerPoint (.pptx). Each slide: title + 3-5 short bullets or text, and optionally a picture (image_id), " +
-      "a native chart {type: bar|line|pie, title, labels, series: [{name, values}]}, and speaker notes. Accent color styles the deck. " +
+      "Create a real PowerPoint (.pptx). Each slide: title + 3-5 short bullets or text, and where it helps a picture (image_id), " +
+      "a native chart (give at least one slide a chart when the topic has numbers) {type: bar|line|pie, title, labels, series: [{name, values}]}, and speaker notes. Accent color styles the deck. " +
       COMMON,
     parameters: {
       type: "object",

@@ -147,7 +147,7 @@ describe("zip bomb guard", () => {
 describe("richer documents", () => {
   const img = async () => readFileSync("tests/fixtures/apple.webp");
   it("PDF with cover, accent, picture and page numbers", async () => {
-    const opts = { ...docOptions({ accent_color: "#C0392B", cover: { subtitle: "Q3 2026", author: "Zamil" } }), loadImage: img };
+    const opts = { ...docOptions({ accent_color: "#C0392B", cover: { subtitle: "Q3 2026", author: "Zamil" }, sections: [{ paragraphs: ["long ".repeat(800)] }] }), loadImage: img };
     const r = await createPdf({ title: "Sales Report", sections: [{ heading: "Summary", paragraphs: ["Revenue grew."], image_id: "img_x" }] }, opts);
     const f = r.files![0];
     expect(f.outline).toEqual(["Sales Report", "Summary"]);

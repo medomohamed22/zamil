@@ -548,7 +548,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (result.files) {
         // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
-        files.push(...result.files);
+        for (const f of result.files) {
+          // A corrected version made in the same reply replaces the first one: the user gets one file.
+          const id = /"id":"((?:scn|prj|app)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
+          const old = files.findIndex((x) => (id ? x.spec?.includes(id) : x.name === f.name && x.mime === f.mime));
+          if (old >= 0) files.splice(old, 1);
+          files.push(f);
+        }
       }
       if (result.images) {
         images.push(...result.images);

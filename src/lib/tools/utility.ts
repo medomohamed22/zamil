@@ -143,7 +143,7 @@ export const chartTool: Tool = {
   name: "chart",
   description:
     "Draw a chart image (bar, line or pie) from numbers, with Arabic or English labels. Use it whenever numbers are easier to see than read " +
-    "(comparisons, trends, shares). " +
+    "(comparisons, trends, shares). For a report or file: make the chart first (no final_reply), then give its image id to the section of create_pdf / create_docx. " +
     'Example: {"type":"bar","title":"المبيعات 2026","labels":["يناير","فبراير","مارس"],"series":[{"name":"المبيعات","values":[120,150,90]}]}.',
   parameters: {
     type: "object",

@@ -171,7 +171,7 @@ export function afterSummary(history: ApiOutMessage[], summary?: { upToId: strin
 /** Hide the <<suggest: …>> marker (complete or still streaming) from the visible text. */
 export function visibleText(text: string): string {
   const MARK = "<<suggest:";
-  const full = /\s*<<suggest:[^>]*>>\s*$/.exec(text);
+  const full = /\s*<<suggest:[^>]*>>[\s"'»”.]*$/.exec(text);
   if (full) return text.slice(0, full.index);
   const i = text.lastIndexOf("<<");
   if (i !== -1) {
@@ -229,8 +229,8 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
     .map(displayed)
     .map((m): ApiOutMessage | null => {
       if (m.role === "agent") {
-        let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}` : "");
-        if (m.draft && m.text) content += `\n\n[Draft shown to the user — subject: ${m.draft.subject}]`;
+        let content = m.text ?? (m.draft ? `${m.draft.subject}\n${m.draft.body}`.trim() : "");
+        if (m.draft && m.text) content += `\n\n[Draft shown to the user${m.draft.subject ? ` — subject: ${m.draft.subject}` : ""}:\n${m.draft.body.slice(0, 3_000)}]`;
         if (m.images && m.images.length > 0) {
           content += `\n\n${m.images
             .map((i) => `[image id: ${i.id}]${i.design ? ` [design spec of ${i.id}: ${JSON.stringify(i.design).slice(0, 3000)}]` : ""}`)

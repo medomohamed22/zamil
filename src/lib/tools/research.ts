@@ -48,7 +48,7 @@ export function researchTool(pay: () => Promise<void>): Tool {
           minItems: 2,
           maxItems: 3,
           description: "Independent sides of the question to look into.",
-          items: { type: "object", properties: { topic: { type: "string" }, queries: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 1 } }, required: ["topic", "queries"], additionalProperties: false },
+          items: { type: "object", properties: { topic: { type: "string" }, queries: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 3 } }, required: ["topic", "queries"], additionalProperties: false },
         },
       },
       required: ["question", "angles"],

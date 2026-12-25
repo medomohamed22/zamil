@@ -116,7 +116,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   { group: "computer", re: /فولدر|المجلد|مجلد|ملفاتي|الكمبيوتر|كمبيوتري|الجهاز|التنزيلات|رتب|مكرر|\bfolder\b|\bmy (files|computer|pc)\b|downloads|duplicates?|rename|organi[sz]e/iu },
   { group: "code_projects", re: /مشروع (كود|برمج|موقع|ويب)|(اعمل|ابني|اكتب|برمج)(ي|لي|يلي)? .{0,20}(موقع|بوت|سكربت|سكريبت|تطبيق|برنامج|كود)|\b(website|web ?site|landing page|codebase|react|node\.?js|telegram bot|discord bot|script)\b/iu },
-  { group: "records", re: /(?<!\p{L})(سج[ّ]?ل|دو[ّ]?ن)(ي|لي|ها|ه|هم|يلي)?(?!\p{L})|صرفت|مصروف|مصاريف|وزني|في (ال)?سجل|\blog (my|this|today)|\btrack my|\bi spent\b|\bexpenses?\b/iu },
+  { group: "records", re: /(?<!\p{L})(سج[ّ]?ل|دو[ّ]?ن)(ي|لي|ها|ه|هم|يلي)?(?!\p{L})|صرفت|مصروف|مصاريف|وزني|في (ال)?سجل|\blog (my|this|today)|\btrack my|مساحتي|محفوظ عندك|عندي (ايه|إيه) محفوظ|my space|\bi spent\b|\bexpenses?\b/iu },
   {
     group: "edit_files",
     re: /(عد[ّ]?ل|غي[ّ]?ر|صح[ّ]?ح|املا|املأ|املى|ادمج|دمج|قس[ّ]?م|احذف|امسح|شيل|ضيف|أضف|اضف|رت[ّ]?ب|وق[ّ]?ع).{0,40}(ملف|pdf|وورد|word|اكسل|إكسل|excel|شيت|صفح|نموذج|استمار|فورم|عقد|العرض|مستند)|\b(edit|change|fix|fill|merge|combine|split|rotate|sign|remove|delete)\b.{0,40}\b(file|files|pdfs?|word|excel|sheet|pages?|form|document|contract|slides)\b/iu,

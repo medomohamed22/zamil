@@ -4,6 +4,7 @@
  * minute, or our own nudge) continues from the same point. If a run dies, its
  * lease passes and the last checkpoint is picked up again.
  */
+import { tidyReply } from "@/lib/agent/tidy";
 import { isUploadId } from "@/lib/uploadId";
 import { attachUploads } from "./uploads";
 import { createHmac } from "node:crypto";
@@ -295,7 +296,7 @@ export async function runTask(id?: string): Promise<boolean> {
       return true;
     }
     const { reply } = result;
-    const text = reply.text.replace(/\n*<<suggest:[^>]*>>\s*$/, "").trim();
+    const text = tidyReply(reply.text.replace(/\n*<<suggest:[^>]*>>[\s"'»”.]*$/, ""), t.input.prompt);
     if (!text && !reply.files?.length && !reply.images?.length) return await fail("failed");
     const learn = t.input.scheduled ? undefined : learnFrom({ tools: steps.filter((s) => s.status === "done").map((s) => s.name).filter((n, i, all) => all.indexOf(n) === i), toolErrors: result.toolErrors, skillUsed: reply.skill, userText: "", paid: true });
     const done: TaskResult = {

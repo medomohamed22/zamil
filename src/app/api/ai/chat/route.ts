@@ -1,3 +1,4 @@
+import { tidyReply } from "@/lib/agent/tidy";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
@@ -407,12 +408,15 @@ export async function POST(req: NextRequest) {
     // The owner sees what each reply cost; nobody else gets these numbers.
     if (reply.usage && isAdminUsername(session.username)) reply.usage.cost = meter.bill();
     // Follow-up suggestions: the model ends with <<suggest: a | b>>.
-    const sug = /\n*<<suggest:\s*([^>]*)>>\s*$/.exec(reply.text);
+    const sug = /\n*<<suggest:\s*([^>]*)>>[\s"'»”.]*$/.exec(reply.text);
     if (sug) {
       reply.text = reply.text.slice(0, sug.index).trimEnd();
       const items = sug[1].split("|").map((x) => x.trim()).filter((x) => x && x.length <= 60).slice(0, 3);
       if (items.length) reply.suggestions = items;
     }
+    reply.text = tidyReply(reply.text, lastText);
+    // The Android app (up to 1.5.0) has no draft card: there the draft is part of the text.
+    if (reply.draft && body.client === "android") reply.text = `${[reply.draft.subject && `**${reply.draft.subject}**`, reply.draft.body, "---", reply.text].filter(Boolean).join("\n\n")}`;
     if (newSummary) reply.summary = newSummary;
     const learn = learnFrom({
       tools: result.toolsUsed,

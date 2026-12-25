@@ -27,6 +27,7 @@ import {
   HeadingLevel,
   ImageRun,
   Packer,
+  LineRuleType,
   PageBreak,
   PageNumber,
   Paragraph,
@@ -39,6 +40,7 @@ import {
 } from "docx";
 import ExcelJS from "exceljs";
 import PptxGenJS from "pptxgenjs";
+import { evaluate, type Grid } from "./formula";
 import { isArabicLine, linePieces, logicalLineWidth, wrapLines } from "./arabic";
 import { isArabicText } from "@/lib/i18n";
 import type { ProducedFile, ToolResult } from "@/lib/agent/types";
@@ -52,6 +54,9 @@ const MAX_SECTIONS = 20;
 const MAX_ITEMS = 40;
 const MAX_ROWS = 200;
 const MAX_COLS = 8;
+/** Sheets are wider and longer than tables on a page. */
+const SHEET_COLS = 26;
+const SHEET_ROWS = 1_000;
 const MAX_CELL = 500;
 const MAX_SLIDES = 20;
 
@@ -78,6 +83,7 @@ export interface DocSection {
   bullets: string[];
   /** Optional picture (upload_… or img_… id) shown under the section. */
   imageId?: string;
+  table?: DocTable;
 }
 
 /** Look-and-feel options shared by every document type. */
@@ -85,8 +91,15 @@ export interface DocOptions {
   /** Accent color as rrggbb (no #). */
   accent: string;
   cover: { subtitle: string; author: string; date: string } | null;
+  /** Shown under the title when there is no cover page. */
+  subtitle?: string;
   /** Resolves an image id to bytes (provided by the tool layer). */
   loadImage?: (id: string) => Promise<Buffer>;
+}
+
+const NO_COVER = /فاتور|سير[ةه] ذاتي|عقد|خطاب|قائم[ةه]|شهاد|إيصال|ايصال|عرض سعر|جدول|محضر|\b(invoice|cv|resume|contract|letter|price list|certificate|receipt|quotation|agenda|menu)\b/i;
+function longEnough(args: Record<string, unknown>): boolean {
+  return !NO_COVER.test(asStr(args.title, MAX_TITLE)) && JSON.stringify([args.sections ?? [], args.table ?? ""]).length > 3_500;
 }
 
 export function docOptions(args: Record<string, unknown>, loadImage?: (id: string) => Promise<Buffer>): DocOptions {
@@ -101,6 +114,8 @@ export function docOptions(args: Record<string, unknown>, loadImage?: (id: strin
           date: asStr((c as Record<string, unknown>)?.date, 60),
         }
       : null;
+  // A whole page with only a title suits a long report, not an invoice, a CV or one page of text.
+  if (cover && !Array.isArray(args.slides) && !longEnough(args)) return { accent, cover: null, subtitle: cover.subtitle, loadImage };
   return { accent, cover, loadImage };
 }
 
@@ -166,11 +181,13 @@ function asSections(value: unknown): DocSection[] {
   return value.slice(0, MAX_SECTIONS).map((raw) => {
     const s = (raw ?? {}) as Record<string, unknown>;
     const imageId = asStr(s.image_id, 64);
+    const table = asTable(s.table);
     return {
       heading: asStr(s.heading, MAX_TITLE),
       paragraphs: asStrArray(s.paragraphs, MAX_ITEMS, 2000),
       bullets: asStrArray(s.bullets, MAX_ITEMS, 500),
       ...(imageId ? { imageId } : {}),
+      ...(table ? { table } : {}),
     };
   });
 }
@@ -293,7 +310,7 @@ function toFile(name: string, mime: string, bytes: Uint8Array): ProducedFile {
 
 function hasContent(sections: DocSection[], table: DocTable | null): boolean {
   return (
-    sections.some((s) => s.heading || s.paragraphs.length > 0 || s.bullets.length > 0) ||
+    sections.some((s) => s.heading || s.paragraphs.length > 0 || s.bullets.length > 0 || s.table) ||
     table !== null
   );
 }
@@ -430,7 +447,8 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
   }
 
   function drawBullet(text: string, size: number): void {
-    const rtl = isArabicLine(text);
+    // An English item in an Arabic list stays on the list's side.
+    const rtl = docRtl || isArabicLine(text);
     const lineHeight = size * 1.75;
     const gutter = 18;
     const width = CONTENT_W - gutter;
@@ -442,7 +460,7 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
         cursor.page.drawCircle({ x: cx, y: baseline + size * 0.32, size: 2.6, color: accent });
       }
       const left = rtl ? MARGIN : MARGIN + gutter;
-      drawLine(logical, left, left + width, baseline, size, regular);
+      drawLine(logical, left, left + width, baseline, size, regular, body, rtl ? "right" : "auto");
       cursor.y -= lineHeight;
     });
   }
@@ -511,6 +529,41 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
     cursor.y -= 12;
   }
 
+  // A certificate: one page on its side, framed, everything centred.
+  const cert = args.certificate && typeof args.certificate === "object" ? (args.certificate as Record<string, unknown>) : null;
+  if (cert) {
+    const page = cursor.page;
+    const [cw, chh] = [PAGE_H, PAGE_W];
+    page.setSize(cw, chh);
+    page.drawRectangle({ x: 22, y: 22, width: cw - 44, height: chh - 44, borderColor: accent, borderWidth: 5 });
+    page.drawRectangle({ x: 33, y: 33, width: cw - 66, height: chh - 66, borderColor: accent, borderWidth: 1 });
+    for (const [x, y] of [[33, 33], [cw - 33, 33], [33, chh - 33], [cw - 33, chh - 33]]) page.drawCircle({ x, y, size: 9, color: accent });
+    let y = chh - 118;
+    const centre = (txt: string, size: number, face: PdfFace, color = body, gap = 1.6) => {
+      for (const l of wrapLines(txt, cw - 200, size, measureWith(face)).slice(0, 5)) {
+        drawLine(l, 100, cw - 100, y, size, face, color, "center");
+        y -= size * gap;
+      }
+    };
+    centre(title || (isArabicText(asStr(cert.name, 200)) ? "شهادة تقدير" : "Certificate"), 40, bold, accent, 1.5);
+    page.drawRectangle({ x: cw / 2 - 45, y: y + 22, width: 90, height: 3, color: accent });
+    y -= 14;
+    if (cert.intro) centre(asStr(cert.intro, 200), 16, regular, muted);
+    y -= 34;
+    centre(asStr(cert.name, 120), 34, bold, ink, 1.6);
+    y -= 2;
+    centre(asStr(cert.text, 500), 16, regular, body, 1.75);
+    const sides: [string, number][] = [[asStr(cert.date, 60), docRtl ? 90 : cw - 290], [asStr(cert.signed_by, 80), docRtl ? cw - 290 : 90]];
+    for (const [txt, x] of sides) {
+      page.drawLine({ start: { x, y: 104 }, end: { x: x + 200, y: 104 }, thickness: 0.8, color: muted });
+      if (txt) drawLine(txt, x, x + 200, 84, 13, regular, body, "center");
+    }
+    const bytes = await doc.save();
+    const name = `${slugify(title || "certificate")}.pdf`;
+    const file = { ...toFile(name, "application/pdf", bytes), outline: [title, asStr(cert.name, 120)].filter(Boolean) };
+    return { text: `Created the certificate "${name}" (one landscape page).`, files: [file] };
+  }
+
   // Cover page: full accent background, large white title, soft circles.
   if (opts.cover) {
     const page = cursor.page;
@@ -552,7 +605,9 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
     }
     const barX = docRtl ? PAGE_W - MARGIN - 56 : MARGIN;
     cursor.page.drawRectangle({ x: barX, y: cursor.y - 4, width: 56, height: 3.5, color: accent });
-    cursor.y -= 26;
+    cursor.y -= 20;
+    if (opts.subtitle) drawParagraph(opts.subtitle, 12.5, 20, regular, muted);
+    cursor.y -= 6;
   }
 
   for (const section of sections) {
@@ -572,6 +627,7 @@ export async function createPdf(args: Record<string, unknown>, opts: DocOptions 
       cursor.page.drawImage(img, { x: MARGIN + (CONTENT_W - w) / 2, y: cursor.y - h - 6, width: w, height: h });
       cursor.y -= h + 18;
     }
+    if (section.table) drawTable(section.table);
     cursor.y -= 6;
   }
   if (table) drawTable(table);
@@ -633,16 +689,16 @@ function docxRun(text: string, o: { size?: number; bold?: boolean; color?: strin
 
 function docxPara(
   text: string,
-  o: { size?: number; bold?: boolean; color?: string; heading?: boolean; bullet?: boolean; before?: number; after?: number; line?: number; center?: boolean; accent?: string } = {},
+  o: { size?: number; bold?: boolean; color?: string; heading?: boolean; bullet?: boolean; before?: number; after?: number; line?: number; center?: boolean; accent?: string; rtl?: boolean } = {},
 ): Paragraph {
-  const rtl = isArabicText(text);
+  const rtl = o.rtl || isArabicText(text);
   return new Paragraph({
     heading: o.heading ? HeadingLevel.HEADING_2 : undefined,
     alignment: o.center ? AlignmentType.CENTER : rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
     bidirectional: rtl,
     bullet: o.bullet ? { level: 0 } : undefined,
     keepNext: o.heading,
-    spacing: { before: o.before ?? 0, after: o.after ?? 140, line: o.line ?? 320 },
+    spacing: { before: o.before ?? 0, after: o.after ?? 140, line: o.line ?? 320, lineRule: LineRuleType.AUTO },
     border: o.heading && o.accent ? { bottom: { style: BorderStyle.SINGLE, size: 6, color: LINE, space: 4 } } : undefined,
     children: [docxRun(text, { size: o.size, bold: o.bold, color: o.color ?? BODY })],
   });
@@ -658,54 +714,7 @@ export async function createDocx(args: Record<string, unknown>, opts: DocOptions
 
   const children: (Paragraph | Table)[] = [];
   const rtlDoc = isArabicText([title, ...sections.map((s) => s.heading)].join(" "));
-  if (opts.cover) {
-    children.push(new Paragraph({ spacing: { before: 3000 }, children: [] }));
-    children.push(docxPara(title || "Document", { size: 60, bold: true, color: opts.accent, line: 360, after: 200 }));
-    children.push(
-      new Paragraph({
-        alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        bidirectional: rtlDoc,
-        border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: opts.accent, space: 1 } },
-        indent: { right: 7600 }, // in a bidi paragraph "right" is the visual left
-        children: [],
-      }),
-    );
-    if (opts.cover.subtitle) children.push(docxPara(opts.cover.subtitle, { size: 30, color: BODY, before: 300 }));
-    if (opts.cover.author) children.push(docxPara(opts.cover.author, { size: 24, bold: true, color: INK, before: 2400, after: 60 }));
-    if (opts.cover.date) children.push(docxPara(opts.cover.date, { size: 22, color: MUTED }));
-    children.push(new Paragraph({ children: [new PageBreak()] }));
-  } else if (title) {
-    children.push(docxPara(title, { size: 44, bold: true, color: INK, line: 360, after: 80 }));
-    children.push(
-      new Paragraph({
-        alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        bidirectional: rtlDoc,
-        border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: opts.accent, space: 1 } },
-        indent: { right: 8200 },
-        spacing: { after: 360 },
-        children: [],
-      }),
-    );
-  }
-  for (const section of sections) {
-    if (section.heading) {
-      children.push(docxPara(section.heading, { heading: true, size: 30, bold: true, color: opts.accent, before: 360, after: 160, accent: opts.accent }));
-    }
-    for (const p of section.paragraphs) children.push(docxPara(p, { after: 160 }));
-    for (const b of section.bullets) children.push(docxPara(b, { bullet: true, after: 80 }));
-    const pic = await pngOf(opts, section.imageId);
-    if (pic) {
-      const w = Math.min(600, pic.width);
-      children.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 160, after: 160 },
-          children: [new ImageRun({ type: "png", data: pic.png, transformation: { width: w, height: Math.round((pic.height * w) / pic.width) } })],
-        }),
-      );
-    }
-  }
-  if (table) {
+  const addTable = (table: DocTable) => {
     const cols = Math.max(table.headers.length, ...table.rows.map((r) => r.length));
     const cellWidth = Math.floor(9360 / Math.max(cols, 1));
     const rtlTable = isArabicText([...table.headers, ...table.rows.flat()].join(" "));
@@ -746,7 +755,58 @@ export async function createDocx(args: Record<string, unknown>, opts: DocOptions
     });
     children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
     children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, visuallyRightToLeft: rtlTable, rows }));
+    children.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
+  };
+  if (opts.cover) {
+    children.push(new Paragraph({ spacing: { before: 3000 }, children: [] }));
+    children.push(docxPara(title || "Document", { size: 60, bold: true, color: opts.accent, line: 360, after: 200 }));
+    children.push(
+      new Paragraph({
+        alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        bidirectional: rtlDoc,
+        border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: opts.accent, space: 1 } },
+        indent: { right: 7600 }, // in a bidi paragraph "right" is the visual left
+        children: [],
+      }),
+    );
+    if (opts.cover.subtitle) children.push(docxPara(opts.cover.subtitle, { size: 30, color: BODY, before: 300 }));
+    if (opts.cover.author) children.push(docxPara(opts.cover.author, { size: 24, bold: true, color: INK, before: 2400, after: 60 }));
+    if (opts.cover.date) children.push(docxPara(opts.cover.date, { size: 22, color: MUTED }));
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+  } else if (title) {
+    children.push(docxPara(title, { size: 44, bold: true, color: INK, line: 360, after: 80 }));
+    children.push(
+      new Paragraph({
+        alignment: rtlDoc ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        bidirectional: rtlDoc,
+        border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: opts.accent, space: 1 } },
+        indent: { right: 8200 },
+        spacing: { after: opts.subtitle ? 120 : 360 },
+        children: [],
+      }),
+    );
+    if (opts.subtitle) children.push(docxPara(opts.subtitle, { size: 24, color: MUTED, after: 280 }));
   }
+  for (const section of sections) {
+    if (section.heading) {
+      children.push(docxPara(section.heading, { heading: true, size: 30, bold: true, color: opts.accent, before: 360, after: 160, accent: opts.accent }));
+    }
+    for (const p of section.paragraphs) children.push(docxPara(p, { after: 160 }));
+    for (const b of section.bullets) children.push(docxPara(b, { bullet: true, after: 80, rtl: rtlDoc }));
+    const pic = await pngOf(opts, section.imageId);
+    if (pic) {
+      const w = Math.min(600, pic.width);
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 160, after: 160 },
+          children: [new ImageRun({ type: "png", data: pic.png, transformation: { width: w, height: Math.round((pic.height * w) / pic.width) } })],
+        }),
+      );
+    }
+    if (section.table) addTable(section.table);
+  }
+  if (table) addTable(table);
 
   const headerText = title.length > 80 ? `${title.slice(0, 79)}…` : title;
   const { CAIRO_REGULAR_BASE64, CAIRO_BOLD_BASE64 } = await import("./fonts/cairo");
@@ -840,7 +900,7 @@ function cellValue(v: string): { value: string | number; percent?: boolean } {
 
 function asRows(value: unknown): string[][] {
   return Array.isArray(value)
-    ? value.slice(0, MAX_ROWS).map((r) => (Array.isArray(r) ? r : []).slice(0, MAX_COLS).map((c) => asStr(c, MAX_CELL)))
+    ? value.slice(0, SHEET_ROWS).map((r) => (Array.isArray(r) ? r : []).slice(0, SHEET_COLS).map((c) => asStr(c, MAX_CELL)))
     : [];
 }
 
@@ -850,12 +910,12 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
   if (Array.isArray(args.sheets)) {
     for (const raw of args.sheets.slice(0, 10)) {
       const r = (raw ?? {}) as Record<string, unknown>;
-      sheets.push({ name: asStr(r.name, 31), headers: asStrArray(r.headers, MAX_COLS, 200), rows: asRows(r.rows), totals: r.totals === true });
+      sheets.push({ name: asStr(r.name, 31), headers: asStrArray(r.headers, SHEET_COLS, 200), rows: asRows(r.rows), totals: r.totals === true });
     }
   }
   if (sheets.length === 0) {
     const table = asTable(args.table);
-    const headers = table?.headers ?? asStrArray(args.headers, MAX_COLS, 200);
+    const headers = table?.headers ?? asStrArray(args.headers, SHEET_COLS, 200);
     const rows = table?.rows ?? asRows(args.rows);
     if (headers.length || rows.length) sheets.push({ name: "", headers, rows, totals: args.totals === true });
   }
@@ -863,18 +923,32 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "Zamil";
+  const list = sheets.length ? sheets : [{ name: "", headers: [], rows: [], totals: false }];
   const usedNames = new Set<string>();
-  for (const [si, sheet] of (sheets.length ? sheets : [{ name: "", headers: [], rows: [], totals: false }]).entries()) {
-    let sheetName = (sheet.name || (si === 0 ? title : `Sheet ${si + 1}`) || "Sheet1").replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || `Sheet${si + 1}`;
-    while (usedNames.has(sheetName)) sheetName = `${sheetName.slice(0, 28)} ${si + 1}`;
-    usedNames.add(sheetName);
+  const names = list.map((sheet, si) => {
+    let n = (sheet.name || (si === 0 ? title : `Sheet ${si + 1}`) || "Sheet1").replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || `Sheet${si + 1}`;
+    while (usedNames.has(n)) n = `${n.slice(0, 28)} ${si + 1}`;
+    usedNames.add(n);
+    return n;
+  });
+  // Formulas count rows from the header in row 1, so a title row above it would shift them all.
+  const isFormula = (v: string) => /^=./.test(v);
+  const withFormulas = list.some((sh) => sh.rows.some((row) => row.some(isFormula)));
+  // Adding up a price per piece, a rate or a phone number means nothing.
+  const summable = (h: string | undefined) => !/سعر|معدل|نسب[ةه]|متوسط|رقم|تليفون|هاتف|موبايل|كود|سن[ةه]|تاريخ|price|rate|average|percent|%|phone|\bid\b|\bno\b|code|year|date/i.test(h ?? "") || /إجمالي|اجمالي|total/i.test(h ?? "");
+  const letter = (c: number) => String.fromCharCode(64 + c);
+  const grids: Grid[] = list.map((sh, si) => ({ name: names[si], rows: [...(sh.headers.length ? [sh.headers] : []), ...sh.rows.map((row) => row.map((v) => (isFormula(v) ? v : cellValue(v).value)))] }));
+  const { values, problems } = withFormulas ? evaluate(grids) : { values: new Map<string, string | number | null>(), problems: [] };
+  wb.calcProperties.fullCalcOnLoad = true;
+  for (const [si, sheet] of list.entries()) {
+    const sheetName = names[si];
     const ws = wb.addWorksheet(sheetName, { properties: { tabColor: { argb: `FF${opts.accent}` } } });
     const allText = [title, ...sheet.headers, ...sheet.rows.flat()];
     const rtl = allText.some((v) => isArabicText(v));
     const cols = Math.max(sheet.headers.length, ...sheet.rows.map((r) => r.length), 1);
 
     let rowIdx = 1;
-    if (title && si === 0) {
+    if (title && si === 0 && !withFormulas) {
       ws.mergeCells(rowIdx, 1, rowIdx, cols);
       const cell = ws.getCell(rowIdx, 1);
       cell.value = title;
@@ -900,10 +974,20 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
     const firstData = rowIdx;
     const numericCols = new Set<number>();
     const percentCols = new Set<number>();
-    for (const row of sheet.rows) {
+    for (const [ri, row] of sheet.rows.entries()) {
       const r = ws.getRow(rowIdx);
       row.forEach((v, i) => {
         const cell = r.getCell(i + 1);
+        if (isFormula(v)) {
+          const result = values.get(`${sheetName}!${ri + (sheet.headers.length ? 1 : 0)}:${i}`);
+          cell.value = { formula: v.slice(1), ...(result === null || result === undefined ? {} : { result }) } as ExcelJS.CellFormulaValue;
+          if (typeof result !== "string") numericCols.add(i + 1);
+          const share = /نسب|هامش|%|margin|percent/i.test(`${sheet.headers[i] ?? ""} ${i ? row[0] : ""}`) && typeof result === "number" && Math.abs(result) <= 1.5;
+          if (share) percentCols.add(i + 1);
+          cell.numFmt = share ? "0.0%" : "#,##0.##";
+          cell.alignment = { horizontal: "right", vertical: "middle", indent: 1 };
+          return;
+        }
         const cv = cellValue(v);
         cell.value = cv.value;
         if (typeof cv.value === "number") {
@@ -929,13 +1013,14 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
       r.getCell(1).value = rtl ? "الإجمالي" : "Total";
       r.font = { bold: true };
       for (const c of numericCols) {
-        if (c === 1 || percentCols.has(c)) continue; // a sum of percentages means nothing
-        const col = ws.getColumn(c).letter;
+        if (c === 1 || percentCols.has(c) || !summable(sheet.headers[c - 1])) continue; // a sum of percentages means nothing
+        const col = letter(c);
         // Save the result too, so viewers that don't recalculate still show the total.
         let sum = 0;
         for (let rr = firstData; rr <= lastData; rr++) {
           const v = ws.getRow(rr).getCell(c).value;
           if (typeof v === "number") sum += v;
+          else if (v && typeof v === "object" && "result" in v && typeof v.result === "number") sum += v.result;
         }
         r.getCell(c).value = { formula: `SUM(${col}${firstData}:${col}${lastData})`, result: sum };
         r.getCell(c).numFmt = "#,##0.##";
@@ -958,7 +1043,7 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
       let max = 10;
       ws.eachRow({ includeEmpty: false }, (row) => {
         const v = row.getCell(i).value;
-        const len = typeof v === "string" ? v.length : typeof v === "number" ? String(v).length + 3 : 0;
+        const len = typeof v === "string" ? v.length : typeof v === "number" ? String(v).length + 3 : v ? 12 : 0;
         max = Math.max(max, Math.min(len + 2, 50));
       });
       ws.getColumn(i).width = max + 2;
@@ -980,7 +1065,7 @@ export async function createXlsx(args: Record<string, unknown>, opts: DocOptions
   };
   const check = await verifyText(file.base64, name, file.mime, sheets.flatMap((sh) => sh.headers).slice(0, 10));
   return {
-    text: `Created Excel spreadsheet "${name}" (${(file.size / 1024).toFixed(1)} KB, ${sheets.length || 1} sheet(s), ${sheets.reduce((n, sh) => n + sh.rows.length, 0)} rows). ${check}`,
+    text: `Created Excel spreadsheet "${name}" (${(file.size / 1024).toFixed(1)} KB, ${sheets.length || 1} sheet(s), ${sheets.reduce((n, sh) => n + sh.rows.length, 0)} rows). ${check}${problems.length ? `\nproblems_found: ${problems.slice(0, 6).join("; ")}. Row 1 is the header row, data starts at row 2, and each sheet starts again at row 1. Fix these and call create_xlsx again.` : ""}`,
     files: [file],
   };
 }
@@ -1070,7 +1155,26 @@ export async function createPptx(args: Record<string, unknown>, opts: DocOptions
     for (const b of bullets) {
       paras.push({ text: b, options: { ...base, fontSize: hasVisual ? 16 : 19, bullet: { indent: 22 }, breakLine: true, paraSpaceAfter: 8 } });
     }
-    if (paras.length > 0) {
+    // Bullets alone would leave most of the slide white: they become numbered cards that fill it.
+    const cards = !hasVisual && !text && bullets.length >= 2 && bullets.length <= 6 && bullets.every((b) => b.length <= 170);
+    if (cards) {
+      const across = bullets.length <= 3 ? 1 : 2;
+      const down = Math.ceil(bullets.length / across);
+      const gap = 0.28;
+      const cw = (W - 2 * PAD - gap * (across - 1)) / across;
+      const ch = Math.min((bodyH - gap * (down - 1)) / down, across === 1 ? 1.45 : 2);
+      bullets.forEach((b, i) => {
+        const col = i % across;
+        const x = PAD + (rtl ? across - 1 - col : col) * (cw + gap);
+        const y = top + 0.1 + Math.floor(i / across) * (ch + gap);
+        slide.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: ch, rectRadius: 0.12, fill: { color: tint(opts.accent, 0.92) }, line: { type: "none" } });
+        const d = 0.62;
+        const bx = rtl ? x + cw - 0.3 - d : x + 0.3;
+        slide.addShape(pptx.ShapeType.ellipse, { x: bx, y: y + (ch - d) / 2, w: d, h: d, fill: { color: opts.accent }, line: { type: "none" } });
+        slide.addText(String(i + 1), { x: bx, y: y + (ch - d) / 2, w: d, h: d, margin: 0, align: "center", valign: "middle", fontFace: DECK_FONT, fontSize: 18, bold: true, color: "FFFFFF" });
+        slide.addText(b, { x: rtl ? x + 0.2 : bx + d + 0.2, y, w: cw - d - 0.7, h: ch, margin: 0, fontFace: DECK_FONT, fontSize: 20, color: INK, align, valign: "middle", rtlMode: rtl, fit: "shrink" });
+      });
+    } else if (paras.length > 0) {
       slide.addText(paras, { x: textBox.x, y: top, w: textBox.w, h: bodyH, valign: "top", lineSpacingMultiple: 1.15, fit: "shrink" });
     }
     if (spec.chart) {

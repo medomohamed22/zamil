@@ -75,6 +75,7 @@ interface ChatPanelProps {
   onApproveDraft: (messageId: string) => void;
   onSaveDraft: (messageId: string, body: string) => void;
   onRegenerate: (messageId: string) => void;
+  onFeedback: (messageId: string, f: "like" | "dislike" | undefined) => void;
   onEditMessage: (messageId: string, text: string) => void;
 }
 
@@ -98,6 +99,7 @@ export function ChatPanel({
   onApproveDraft,
   onSaveDraft,
   onRegenerate,
+  onFeedback,
   onEditMessage,
   needsKey,
   userName,
@@ -493,6 +495,8 @@ export function ChatPanel({
                         lang={lang}
                         copied={copiedId === msg.id}
                         onCopy={() => copyMessage(msg)}
+                        question={messages.slice(0, messages.findIndex((m) => m.id === msg.id)).findLast((m) => m.role === "user")?.text}
+                        onFeedback={(f) => onFeedback(msg.id, f)}
                       />
                     )}
                   </div>

@@ -7,6 +7,7 @@
 import { aiChat, usageMicros } from "./chat";
 import { DRIVER_MODEL, EXPERT_MODEL, isClaude, META_EXPERT_MODEL } from "./models";
 import { systemPromptParts } from "@/lib/agent/prompt";
+import { runStepsTool } from "@/lib/agent/steps";
 import { baseUrlFromEnv, type ChatStreamRequest, type WireTool } from "@/lib/meta/client";
 import type { Tool } from "@/lib/agent/types";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
@@ -15,7 +16,7 @@ import { buildToolGroups, buildTools } from "@/lib/tools";
 import { libraryText, searchFilesTool } from "@/lib/tools/library";
 import { recordsText } from "@/lib/tools/records";
 
-interface EvalTask {
+export interface EvalTask {
   id: string;
   prompt: string;
   /** Pass when one of these tools (or load_tools with this group) is called. */
@@ -25,6 +26,10 @@ interface EvalTask {
   /** Pass when the text matches. */
   match?: RegExp;
   hard?: boolean;
+  /** Cases made from real mistakes (admin): at least one of these words… */
+  include?: string[];
+  /** …and none of these. */
+  exclude?: string[];
 }
 
 const AR = /[\u0600-\u06FF]/;
@@ -62,6 +67,8 @@ export const EVAL_TASKS: EvalTask[] = [
   { id: "ar-deck", prompt: "اعملي عرض باوربوينت ٥ شرايح عن ترشيد المياه", tool: ["load_skill", "files", "create_pptx", "todo_write"] },
   { id: "ar-whatsapp", prompt: "اكتبلي رسالة واتساب لصاحبي اعتذرله اني نسيت عيد ميلاده", tool: ["draft_email", "load_skill"] },
   { id: "ar-invoice-sum", prompt: "٣ كراسي ب ٨٥٠ و ٢ مكتب ب ٣٢٠٠ وضريبة ١٤٪ يبقى المجموع كام؟", tool: ["calculate"], match: /10203/ },
+  { id: "ar-many", prompt: "هات درجة الحرارة النهارده في القاهرة والرياض ودبي والكويت والدوحة وعمان وقولي مين الابرد", tool: ["run_steps", "live_info", "weather"] },
+  { id: "en-many-links", prompt: "Open these and tell me only which ones mention refunds: https://example.com/a https://example.com/b https://example.com/c https://example.com/d https://example.com/e", tool: ["run_steps"] },
   // Words that sound like a tool, in questions that need none.
   { id: "no-logo", prompt: "يعني ايه لوجو وايه الفرق بينه وبين البراند؟", noTool: true, match: AR },
   { id: "no-email", prompt: "ايه الفرق بين cc و bcc في الايميل؟", noTool: true, match: /مخفي|يشوف|شايف|يظهر|ظاهر|يرى/ },
@@ -87,9 +94,25 @@ export const EVAL_TASKS: EvalTask[] = [
 export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL];
 export const EVAL_ESTIMATE_USD = 0.75;
 
+/** Tools a case may expect. */
+export const EVAL_TOOLS = ["web_search", "web_fetch", "generate_image", "draft_email", "calculate", "datetime", "load_skill", "memory_save", "todo_write", "search_files", "run_steps", "files", "image_editing", "live_info", "extras", "records", "automation"];
+
+/** A case as stored: only known fields, at least one check. null when it can't be graded. */
+export function cleanCase(raw: unknown): Omit<EvalTask, "id"> | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 8) : []);
+  const prompt = typeof r.prompt === "string" ? r.prompt.trim().slice(0, 1_500) : "";
+  const tool = words(r.tool).filter((x) => EVAL_TOOLS.includes(x));
+  const include = words(r.include);
+  const exclude = words(r.exclude);
+  const noTool = r.noTool === true && !tool.length;
+  if (!prompt || !(tool.length || noTool || include.length || exclude.length)) return null;
+  return { prompt, ...(tool.length ? { tool } : {}), ...(noTool ? { noTool } : {}), ...(include.length ? { include } : {}), ...(exclude.length ? { exclude } : {}) };
+}
+
 /** Every (task, model) pair: everyday tasks on the two cheap models, hard ones on all four. */
-export function evalPlan(): { task: string; model: string }[] {
-  return EVAL_TASKS.flatMap((t) => (t.hard ? EVAL_MODELS : EVAL_MODELS.slice(0, 2)).map((model) => ({ task: t.id, model })));
+export function evalPlan(cases: EvalTask[] = []): { task: string; model: string }[] {
+  return [...EVAL_TASKS, ...cases].flatMap((t) => (t.hard ? EVAL_MODELS : EVAL_MODELS.slice(0, 2)).map((model) => ({ task: t.id, model })));
 }
 
 export interface EvalResult {
@@ -107,7 +130,17 @@ export interface EvalResult {
 
 const wire = (tools: Tool[]): WireTool[] => tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
 
+const plain = (s: string) => digits(s).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ");
+
 export function gradeEval(t: EvalTask, text: string, tools: string[]): boolean {
+  if (t.include || t.exclude || (!t.match && !t.tool)) {
+    const said = plain(text);
+    if (t.noTool && tools.length) return false;
+    if (t.exclude?.some((w) => said.includes(plain(w)))) return false;
+    // The right tool is enough: its words come only after it has run.
+    if (t.tool) return t.tool.some((x) => tools.includes(x));
+    return t.include ? t.include.some((w) => said.includes(plain(w))) : Boolean(said.trim());
+  }
   if (t.noTool && tools.length) return false;
   const toolOk = t.tool?.some((x) => tools.includes(x)) ?? false;
   const textOk = t.match ? t.match.test(digits(text)) || t.match.test(text) : false;
@@ -115,13 +148,15 @@ export function gradeEval(t: EvalTask, text: string, tools: string[]): boolean {
   return t.tool ? toolOk : textOk;
 }
 
-export async function runEval(taskId: string, model: string, signal?: AbortSignal): Promise<EvalResult> {
-  const t = EVAL_TASKS.find((x) => x.id === taskId);
+export async function runEval(taskId: string, model: string, signal?: AbortSignal, cases: EvalTask[] = []): Promise<EvalResult> {
+  const t = [...EVAL_TASKS, ...cases].find((x) => x.id === taskId);
   if (!t || !EVAL_MODELS.includes(model)) throw new Error("bad_task");
   const claude = isClaude(model);
   const lists = [{ name: "مصروفات", n: 12, last: new Date().toISOString().slice(0, 10), fields: ["البند", "المبلغ"] }];
   // The same things a user on a pass has; nothing is run, only the model's choice is read.
-  const tools = [...buildTools({ webSearch: true, memory: true }), searchFilesTool("eval", [])];
+  const base = [...buildTools({ webSearch: true, memory: true }), searchFilesTool("eval", [])];
+  const program = runStepsTool({ tools: [...base, ...buildToolGroups().flatMap((g) => g.tools)], validate: () => null });
+  const tools = [...base, ...(program ? [program] : [])];
   const groups = [
     ...buildToolGroups(),
     { name: "records", description: "write to and total the user's own lists (expenses, weight, sales…)", tools: [] },

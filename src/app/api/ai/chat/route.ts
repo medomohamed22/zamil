@@ -40,6 +40,7 @@ import { saveDetachedReply } from "@/lib/server/detached";
 import { agentDb, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate, piQuota } from "@/lib/server/pi";
 import { createHash } from "node:crypto";
 import { attachUploads } from "@/lib/server/uploads";
+import { noteFailure } from "@/lib/server/quality";
 import { track } from "@/lib/server/track";
 import { featuresOf } from "@/lib/events";
 import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
@@ -144,6 +145,7 @@ export async function POST(req: NextRequest) {
   // app mid-reply: when it disconnects, the run continues, is saved to the chat
   // and a notification says it's ready. A Stop in the app sets a flag that ends it.
   const runId = typeof body.runId === "string" && /^[\w-]{8,64}$/.test(body.runId) ? body.runId : null;
+  const client = body.client === "android" ? "android" : "web";
   const appClient = body.client === "android" && runId !== null;
   const runCtrl = new AbortController();
   let detached = false;
@@ -343,6 +345,7 @@ export async function POST(req: NextRequest) {
       signal: runSignal,
       imageRefs,
       serverKey: !userKey,
+      codeSteps: !trial,
       consumeQuota: kit.consumeQuota,
       clientId,
       memories,
@@ -414,6 +417,11 @@ export async function POST(req: NextRequest) {
       }),
     );
     const reply = result.reply;
+    if (!result.refused && !runSignal.aborted) {
+      // Nothing came out, or tools kept failing: worth a look (no content is kept).
+      if (!reply.text.trim() && !reply.files?.length && !reply.images?.length && !reply.draft && !reply.task) after(() => noteFailure(session.uid, "empty_reply", result.toolsUsed, client));
+      else if (result.toolErrors >= 2) after(() => noteFailure(session.uid, "tool_errors", result.toolsUsed, client));
+    }
     // The owner sees what each reply cost; nobody else gets these numbers.
     // Nor the names of the models behind Zamil.
     if (reply.usage) reply.usage = isAdminUsername(session.username) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined };
@@ -456,7 +464,7 @@ export async function POST(req: NextRequest) {
     work
       .catch(async (err: unknown) => {
         const { code } = errorInfo(err);
-        if (code !== "aborted" && !runSignal.aborted) await track(session.uid, [`err_${code}`]);
+        if (code !== "aborted" && !runSignal.aborted) await Promise.all([track(session.uid, [`err_${code}`]), noteFailure(session.uid, code, [], client)]);
         throw err;
       })
       .finally(() => meter.flush(session.uid));

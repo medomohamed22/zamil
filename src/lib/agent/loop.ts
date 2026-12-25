@@ -16,6 +16,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import Ajv, { type ValidateFunction } from "ajv";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
+import { runStepsTool } from "./steps";
 import { checkFiles } from "./verify";
 import type {
   AgentEvent,
@@ -97,6 +98,8 @@ export interface RunAgentInput {
   forceTool?: string;
   /** Stop working and answer once this turn has cost this much (micro-dollars). */
   maxTurnMicros?: number;
+  /** Offer run_steps: several reading tools called from one small program. */
+  codeSteps?: boolean;
   spend?: ToolContext["spend"];
   search?: ToolContext["search"];
   background?: boolean;
@@ -328,6 +331,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     };
     active.push(loadTools);
   }
+  /** Id of the running run_steps call, so its progress shows on its own line. */
+  let programCall = "";
+  if (input.codeSteps) {
+    const program = runStepsTool({
+      tools: [...active, ...groups.flatMap((g) => g.tools)],
+      validate: validateArgs,
+      progress: (detail) => input.emit({ type: "tool", step: { id: programCall, name: "run_steps", status: "running", detail } }),
+    });
+    if (program) active.push(program);
+  }
   // Background work is reviewed before delivery, so it never closes early.
   const closing = !input.background;
   const baseTools = toWireTools(active, closing);
@@ -556,6 +569,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       });
     }
     step.detail = clip(tool.preview?.(args));
+    if (tool.name === "run_steps") programCall = call.id;
     input.emit({ type: "tool", step: { ...step } });
     try {
       const own: ToolContext = { ...ctx };

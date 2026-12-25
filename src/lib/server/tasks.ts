@@ -268,6 +268,7 @@ export async function runTask(id?: string): Promise<boolean> {
       turns,
       tools: kit.tools,
       toolGroups: kit.groups,
+      codeSteps: true,
       preloadGroups: [...routeGroups(`${t.title} ${t.input.prompt}`, false), ...(kit.appsReady ? ["apps"] : [])],
       emit,
       signal: ctrl.signal,

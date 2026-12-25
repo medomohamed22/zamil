@@ -1521,6 +1521,9 @@ export default function ZamilApp() {
   }
 
   /** Like / dislike a reply (tap again to clear). Stored with the chat. */
+  function rateReply(messageId: string, feedback: "like" | "dislike" | undefined) {
+    if (activeChatId) updateChatMessages(activeChatId, (msgs) => msgs.map((m) => (m.id === messageId ? { ...m, feedback } : m)));
+  }
 
 
   function approveDraft(messageId: string) {
@@ -1698,6 +1701,7 @@ export default function ZamilApp() {
               }
               onApproveDraft={approveDraft}
               onSaveDraft={saveDraft}
+              onFeedback={rateReply}
               onRegenerate={(id) => void regenerateMessage(id)}
               onEditMessage={editMessage}
               needsKey={needsKey}

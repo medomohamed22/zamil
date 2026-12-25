@@ -2,13 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isAdminUsername } from "@/lib/admin";
 import { aiConfig, claudeEnded, claudeEnds, claudeReady, driverModel, saveAiConfig } from "@/lib/ai/config";
 import { aiChat, usageMicros } from "@/lib/ai/chat";
-import { EVAL_ESTIMATE_USD, evalPlan, runEval } from "@/lib/ai/eval";
+import { EVAL_ESTIMATE_USD, evalPlan, runEval, type EvalTask } from "@/lib/ai/eval";
 import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { SpendMeter } from "@/lib/ai/spend";
-import { authSession, piDb } from "@/lib/server/pi";
+import { agentDb, authSession, piDb } from "@/lib/server/pi";
 
 export const maxDuration = 120;
+
+/** Test cases the owner made from real mistakes. */
+const cases = (signal: AbortSignal) => agentDb<EvalTask[]>("quality_cases", {}, signal).catch(() => []);
 
 /**
  * POST /api/admin/ai — owner only.
@@ -45,12 +48,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ results });
     }
     if (body.action === "eval") {
-      const r = await runEval(String(body.task), String(body.model), req.signal);
+      const r = await runEval(String(body.task), String(body.model), req.signal, String(body.task).startsWith("c_") ? await cases(req.signal) : []);
       meter.add(`eval:${r.model}`, r.micros);
       return NextResponse.json({ result: r });
     }
-    const [config, spend] = await Promise.all([aiConfig(true), piDb("spend_report", { days: 14 }, req.signal)]);
-    return NextResponse.json({ config, claudeReady: claudeReady(), claudeEnds: claudeEnds(), claudeEnded: claudeEnded(), spend, plan: evalPlan(), estimateUsd: EVAL_ESTIMATE_USD }, { headers: { "Cache-Control": "no-store" } });
+    const [config, spend, extra] = await Promise.all([aiConfig(true), piDb("spend_report", { days: 14 }, req.signal), cases(req.signal)]);
+    return NextResponse.json({ config, claudeReady: claudeReady(), claudeEnds: claudeEnds(), claudeEnded: claudeEnded(), spend, plan: evalPlan(extra), estimateUsd: EVAL_ESTIMATE_USD }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "failed" }, { status: 502 });
   } finally {

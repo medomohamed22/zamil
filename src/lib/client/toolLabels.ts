@@ -67,6 +67,7 @@ export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string 
   chart: { icon: "image", en: "Drew a chart", ar: "رسم بياني" },
   qr_code: { icon: "image", en: "Made a QR code", ar: "رمز QR" },
   think: { icon: "brain", en: "Thought it through", ar: "تفكير" },
+  run_steps: { icon: "code", en: "Several steps at once", ar: "عدة خطوات معًا" },
   run_code: { icon: "code", en: "Ran code", ar: "تشغيل كود" },
   load_tools: { icon: "list", en: "Loaded tools", ar: "تحميل أدوات" },
   memory_save: { icon: "brain", en: "Saved to memory", ar: "حفظ في الذاكرة" },
@@ -87,6 +88,10 @@ export function toolLabel(name: string, lang: UILang, detail?: string): { icon: 
   // App actions: "Gmail · Send email" instead of the tool's name.
   if (name === APP_ACTION_TOOL && detail && /^[A-Z0-9_,]+$/.test(detail)) {
     return { icon: "link", label: detail.split(",").map((s) => appActionLabel(s, lang)).join(" + "), showDetail: false };
+  }
+  // A program's calls: "web_fetch ×4 · weather ×2" in words.
+  if (name === "run_steps" && detail) {
+    return { icon: "code", label: detail.replace(/\w+(?= ×)/g, (n) => toolLabel(n, lang).label), showDetail: false };
   }
   const meta = TOOL_META[name];
   // Unknown tools: a plain word instead of a long technical name.

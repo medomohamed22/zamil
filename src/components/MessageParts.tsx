@@ -13,6 +13,8 @@ import { t, type UILang } from "@/lib/i18n";
 import { sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { speak, stopSpeaking } from "@/lib/client/tts";
+import { track } from "@/lib/client/track";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { FilePreview } from "./FilePreview";
 import { fileBlob, fileExpired } from "@/lib/client/files";
 import { saveFromApp } from "@/lib/client/download";
@@ -309,14 +311,27 @@ export function MessageActions({
   lang,
   copied,
   onCopy,
+  question,
+  onFeedback,
 }: {
   message: ChatMessage;
+  /** What the user asked, for a report they choose to send. */
+  question?: string;
+  onFeedback?: (f: "like" | "dislike" | undefined) => void;
   lang: UILang;
   copied: boolean;
   onCopy: () => void;
 }) {
   const [voice, setVoice] = useState<"idle" | "loading" | "speaking">("idle");
   const [progress, setProgress] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
+  function rate(f: "like" | "dislike") {
+    const on = message.feedback !== f;
+    onFeedback?.(on ? f : undefined);
+    if (!on) return;
+    track(f === "like" ? "liked" : "disliked");
+    if (f === "dislike") setAsking(true);
+  }
   useEffect(() => () => stopSpeaking(), []);
   function toggleSpeak() {
     if (voice !== "idle") {
@@ -359,12 +374,27 @@ export function MessageActions({
           <Icon name={voice === "speaking" ? "stop" : "volume"} className="h-4 w-4" />
         )}
       </button>
+      {onFeedback &&
+        (["like", "dislike"] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => rate(f)}
+            aria-pressed={message.feedback === f}
+            title={t(lang, f)}
+            aria-label={t(lang, f)}
+            className={`${base} ${message.feedback === f ? "text-black dark:text-white" : idle}`}
+          >
+            <Icon name={f === "like" ? "thumb-up" : "thumb-down"} className={`h-4 w-4 ${message.feedback === f ? "fill-current" : ""}`} />
+          </button>
+        ))}
       {message.usage?.cost && engineLabel(message.usage.expert ?? message.usage.model) && (
         <span dir="ltr" className="ms-1 text-[11px] text-neutral-500 dark:text-neutral-400">
           {engineLabel(message.usage.expert ?? message.usage.model)}
         </span>
       )}
     </div>
+    {asking && <FeedbackSheet lang={lang} question={question ?? ""} answer={message.text ?? ""} tools={(message.steps ?? []).map((s) => s.name)} onClose={() => setAsking(false)} />}
     {message.usage?.cost && <ReplyCostLine cost={message.usage.cost} lang={lang} />}
     </>
   );

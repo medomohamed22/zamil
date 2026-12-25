@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { useLang, useT } from "~/lib/i18n";
+import { hasFile } from "~/lib/media";
 import { FileCard } from "~/chat/Media";
 import { useChats } from "~/store/chats";
 import { Press } from "~/ui/Press";
@@ -26,7 +27,7 @@ export default function Library() {
     const files: ProducedFile[] = [];
     for (const ch of chats) for (const m of ch.messages) {
       for (const i of m.images ?? []) if (i.url) images.push(i);
-      for (const f of m.files ?? []) if (f.url || f.base64) files.push(f);
+      for (const f of m.files ?? []) if (hasFile(f)) files.push(f);
     }
     return { images: images.reverse(), files: files.reverse() };
   }, [chats]);

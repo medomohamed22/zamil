@@ -179,7 +179,7 @@ export default function Settings() {
                 text: t("signOut"),
                 style: "destructive",
                 onPress: () => {
-                  router.back();
+                  router.dismissTo("/");
                   void useAuth.getState().signOut();
                 },
               },

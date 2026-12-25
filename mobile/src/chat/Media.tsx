@@ -9,6 +9,7 @@ import { miniAppId } from "@/lib/miniAppId";
 import { SPACE_TEXT } from "@/lib/spaceText";
 import { api, ApiError } from "~/lib/api";
 import { useLang, useT } from "~/lib/i18n";
+import { hasFile } from "~/lib/media";
 import { openFile, saveFile, shareFile } from "~/native/files";
 import { Icon } from "~/ui/Icon";
 import { Press } from "~/ui/Press";
@@ -81,7 +82,7 @@ export function FileCard({ file }: { file: ProducedFile }) {
   const c = useColors();
   const t = useT();
   const kind = KIND[file.mime] ?? file.name.split(".").pop()?.toUpperCase() ?? "FILE";
-  const gone = !file.base64 && !file.url;
+  const gone = !hasFile(file);
   const lang = useLang();
   const s = SPACE_TEXT[lang];
   const app = miniAppId(file);

@@ -6,7 +6,7 @@ import * as Sharing from "expo-sharing";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { kv } from "~/lib/kv";
 import { tr, useLangStore } from "~/lib/i18n";
-import { cacheFile } from "~/lib/media";
+import { cacheFile, keptUri } from "~/lib/media";
 import { haptic } from "./haptics";
 import { toast } from "~/ui/Toast";
 
@@ -21,6 +21,14 @@ const dlDir = () => {
 export async function localFileFor(f: ProducedFile): Promise<string | null> {
   try {
     if (f.base64) return cacheFile(f.name, f.base64);
+    const kept = keptUri(f);
+    if (kept && new File(kept).exists) {
+      // Under its own name, for the app that opens it.
+      const copy = new File(dlDir(), f.name.replace(/[/\\?%*:|"<>]/g, "_"));
+      if (copy.exists) copy.delete();
+      new File(kept).copySync(copy);
+      return copy.uri;
+    }
     if (f.url) {
       const dest = new File(dlDir(), f.name.replace(/[/\\?%*:|"<>]/g, "_"));
       if (dest.exists) dest.delete();

@@ -1,5 +1,5 @@
 import type React from "react";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, memo } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as DocumentPicker from "expo-document-picker";
@@ -47,7 +47,7 @@ export interface ComposerHandle {
 const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 
 /** The message box: text, photos/files, tool hint, dictation, voice mode, send/stop. */
-export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref) {
+export const Composer = memo(forwardRef<ComposerHandle>(function Composer(_props, ref) {
   const c = useColors();
   const t = useT();
   const lang = useLang();
@@ -373,4 +373,4 @@ export const Composer = forwardRef<ComposerHandle>(function Composer(_props, ref
       </Sheet>
     </View>
   );
-});
+}));

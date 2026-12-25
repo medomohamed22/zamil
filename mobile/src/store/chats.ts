@@ -4,7 +4,7 @@ import type { MemoryItem } from "@/lib/agent/types";
 import { newConversation } from "@/lib/client/chatState";
 import { deleteChats, loadChats, saveChats } from "~/lib/db";
 import { kv } from "~/lib/kv";
-import { persistDataUrl } from "~/lib/media";
+import { keepFile, persistDataUrl } from "~/lib/media";
 import type { Project } from "@/lib/client/projects";
 
 type Patch = Partial<ChatMessage> | ((m: ChatMessage) => Partial<ChatMessage>);
@@ -45,8 +45,8 @@ function localCopy(c: ChatConversation): ChatConversation {
       void _pv;
       return {
         ...rest,
-        // Inline bytes of generated files stay only if small; stored copies keep their link.
-        ...(rest.files ? { files: rest.files.map((f) => (f.url || f.base64.length < 1_500_000 ? f : { ...f, base64: "" })) } : {}),
+        // Bytes of generated files go to a file on the phone.
+        ...(rest.files ? { files: rest.files.map(keepFile) } : {}),
         // Attached photos are kept as files on the phone (converted back when sent again).
         ...(rest.attachments
           ? { attachments: rest.attachments.map((a) => (a.dataUrl?.startsWith("data:") ? { ...a, dataUrl: persistDataUrl(`att_${a.id}`, a.dataUrl) } : a)) }

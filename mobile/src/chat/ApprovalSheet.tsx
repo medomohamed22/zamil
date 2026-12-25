@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { PendingApproval } from "@/lib/agent/types";
+import { useShallow } from "zustand/react/shallow";
 import { api } from "~/lib/api";
 import { alignFor, textDir, useLang } from "~/lib/i18n";
 import { haptic } from "~/native/haptics";
@@ -18,13 +19,13 @@ const L = {
 const AR_LABELS: Record<string, string> = { To: "إلى", Cc: "نسخة", Bcc: "نسخة مخفية", Subject: "الموضوع", Message: "الرسالة", Text: "النص", Title: "العنوان", Details: "التفاصيل", Starts: "يبدأ", Ends: "ينتهي", Attendees: "الحضور", File: "الملف", Name: "الاسم", Channel: "القناة" };
 
 /** A connected-app action (send an email, add an event…) waiting for yes/no: runs on the server only after Approve. */
-export function ApprovalSheet() {
+export const ApprovalSheet = memo(function ApprovalSheet() {
   const c = useColors();
   const lang = useLang();
   const s = L[lang];
   const sheet = useRef<SheetRef>(null);
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
-  const pending = useChats((st) => {
+  const pending = useChats(useShallow((st) => {
     const chat = st.chats.find((x) => x.id === st.activeId);
     if (!chat) return null;
     for (const m of chat.messages) {
@@ -32,7 +33,7 @@ export function ApprovalSheet() {
       if (card) return { chatId: chat.id, msgId: m.id, card };
     }
     return null;
-  });
+  }));
   const shownId = useRef<string | null>(null);
   useEffect(() => {
     if (pending && shownId.current !== pending.card.id) {
@@ -110,4 +111,4 @@ export function ApprovalSheet() {
       )}
     </Sheet>
   );
-}
+});

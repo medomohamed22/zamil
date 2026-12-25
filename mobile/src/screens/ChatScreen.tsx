@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BackHandler, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Drawer } from "react-native-drawer-layout";
 import { router } from "expo-router";
@@ -32,6 +32,13 @@ import { useColors } from "~/ui/theme";
 import { Sidebar } from "./Sidebar";
 
 const WIDE = 840;
+const NOTHING = () => {};
+const LIST_PADDING = { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 };
+/** Far past the start of the last message: the phone stops at the real end. */
+const TO_THE_END = { viewOffset: 100_000 };
+const FROM_BOTTOM = { startRenderingFromBottom: true };
+const keyOf = (m: ChatMessage) => m.id;
+const roleOf = (m: ChatMessage) => m.role;
 
 /** The main screen: chat (messages + composer) with the history drawer; two panes on tablets. */
 export function ChatScreen() {
@@ -42,6 +49,13 @@ export function ChatScreen() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const [drawer, setDrawer] = useState(false);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  // The history list is built once the first screen is up, not together with it.
+  const [drawerSeen, setDrawerSeen] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setDrawerSeen(true), 1_200);
+    return () => clearTimeout(id);
+  }, []);
   const chat = useActiveChat();
   const sending = useChats((s) => s.sendingId !== null);
   const memories = useChats((s) => s.memories);
@@ -51,6 +65,9 @@ export function ChatScreen() {
   const projects = useChats((s) => s.projects);
   /** Who or what this chat belongs to, under its title. */
   const under = chat?.assistant?.name ?? projects.find((p) => p.id === chat?.projectId)?.name;
+  /** Stay at the newest words. Off the moment a finger scrolls up, on again back at the end. */
+  const follow = useRef(true);
+  const touched = useRef(false);
   const [showJump, setShowJump] = useState(false);
   const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(jumpTimer.current), []);
@@ -109,12 +126,47 @@ export function ChatScreen() {
   }, [welcomed, isEmpty, endWelcome]);
   const showWelcome = !welcomed && isEmpty && cloud !== "failed" && !chat?.assistant;
 
+  // Opening a chat or sending a message always starts at its end.
+  const count = messages.length;
+  const lastId = messages[count - 1]?.id;
+  const opened = useRef("");
+  const now = `${chat?.id}:${count}`;
+  useLayoutEffect(() => {
+    if (opened.current === now) return;
+    opened.current = now;
+    follow.current = true;
+    touched.current = false;
+  }, [now]);
+  const settle = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // The list also reports its own scrolling here; only a finger changes what the person wants.
+    if (!touched.current) return;
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    follow.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 60;
+  }, []);
+  const keepUp = useCallback(() => {
+    if (!follow.current) return;
+    const scroller = list.current?.getNativeScrollRef() as { scrollToEnd?: (o: { animated: boolean }) => void } | null | undefined;
+    scroller?.scrollToEnd?.({ animated: false });
+  }, []);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const away = contentSize.height - contentOffset.y - layoutMeasurement.height > 400;
+    // Gone 3 seconds after the last movement, so it never covers the text being read.
+    clearTimeout(jumpTimer.current);
+    setShowJump(away);
+    if (away) jumpTimer.current = setTimeout(() => setShowJump(false), 3_000);
+  }, []);
   const onEdit = useCallback((m: ChatMessage) => composer.current?.prefill(m.text ?? ""), []);
   const onSuggestion = useCallback((text: string) => void sendMessage(text), []);
 
+  const renderItem = useCallback(({ item }: { item: ChatMessage }) => <MessageRow message={item} isLast={item.id === lastId} onEdit={onEdit} onSuggestion={onSuggestion} />, [lastId, onEdit, onSuggestion]);
+
   const header = (
     <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
-      {!wide && <IconButton name="menu" label={t("menu")} onPress={() => setDrawer(true)} />}
+      {!wide && <IconButton name="menu" label={t("menu")} onPress={() => {
+            setDrawerSeen(true);
+            setDrawer(true);
+          }} />}
       <View style={{ flex: 1, alignItems: wide ? "flex-start" : "center", paddingHorizontal: 8 }}>
         {chat?.title && messages.length ? (
           <>
@@ -155,10 +207,25 @@ export function ChatScreen() {
             ref={list}
             key={chat?.id}
             data={messages}
-            keyExtractor={(m) => m.id}
-            renderItem={({ item, index }) => <MessageRow message={item} isLast={index === messages.length - 1} onEdit={onEdit} onSuggestion={onSuggestion} />}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}
-            maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+            keyExtractor={keyOf}
+            getItemType={roleOf}
+            renderItem={renderItem}
+            contentContainerStyle={LIST_PADDING}
+            // Its own "scroll to the end" would fight the finger: following is done here (see follow).
+            maintainVisibleContentPosition={FROM_BOTTOM}
+            initialScrollIndexParams={TO_THE_END}
+            // An opened chat starts at its last words; its rows find their real heights in the first moments.
+            onLoad={() => {
+              keepUp();
+              for (const ms of [60, 200, 500]) setTimeout(keepUp, ms);
+            }}
+            onContentSizeChange={keepUp}
+            onScrollBeginDrag={() => {
+              touched.current = true;
+              follow.current = false;
+            }}
+            onScrollEndDrag={settle}
+            onMomentumScrollEnd={settle}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             onScroll={(e) => {
@@ -169,13 +236,17 @@ export function ChatScreen() {
               setShowJump(away);
               if (away) jumpTimer.current = setTimeout(() => setShowJump(false), 3_000);
             }}
-            scrollEventThrottle={64}
+            scrollEventThrottle={100}
           />
         )}
         {showJump && messages.length > 0 && (
           <View style={{ position: "absolute", bottom: 16, alignSelf: "center" }}>
             <Press
-              onPress={() => list.current?.scrollToEnd({ animated: true })}
+              onPress={() => {
+                follow.current = true;
+                setShowJump(false);
+                list.current?.scrollToEnd({ animated: true });
+              }}
               accessibilityRole="button"
               accessibilityLabel={t("jumpToLatest")}
               style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: c.dark ? c.surface2 : c.bg, borderWidth: 1, borderColor: c.border, elevation: 5, shadowColor: "#000" }}
@@ -196,7 +267,7 @@ export function ChatScreen() {
     return (
       <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.bg }}>
         <View style={{ width: 320, borderEndWidth: 1, borderColor: c.border }}>
-          <Sidebar onClose={() => {}} />
+          <Sidebar visible onClose={NOTHING} />
         </View>
         <View style={{ flex: 1 }}>{body}</View>
       </View>
@@ -211,7 +282,7 @@ export function ChatScreen() {
       swipeEdgeWidth={48}
       drawerStyle={{ width: Math.min(width * 0.84, 360), backgroundColor: c.bg }}
       overlayStyle={{ backgroundColor: c.overlay }}
-      renderDrawerContent={() => <Sidebar onClose={() => setDrawer(false)} />}
+      renderDrawerContent={() => (drawerSeen ? <Sidebar visible={drawer} onClose={closeDrawer} /> : null)}
     >
       {body}
     </Drawer>

@@ -9,6 +9,7 @@ import { displayed } from "@/lib/client/chatState";
 import { alignFor, textDir, useLang, useT } from "~/lib/i18n";
 import { track } from "~/lib/track";
 import { haptic } from "~/native/haptics";
+import { useLive } from "~/store/live";
 import { regenerate } from "~/store/send";
 import { useChats } from "~/store/chats";
 import { Icon, type IconName } from "~/ui/Icon";
@@ -103,11 +104,19 @@ function UserBubble({ message, onEdit }: { message: ChatMessage; onEdit: (m: Cha
   );
 }
 
+/** The words of a reply. While it is written this is the only part of the app that listens to every word. */
+function ReplyText({ message: m }: { message: ChatMessage }) {
+  const now = useLive((s) => (s.id === m.id ? s.text : ""));
+  return <Markdown text={m.streaming && now ? now : (m.text ?? now)} sources={m.sources} live={!!m.streaming} />;
+}
+
 function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessage; isLast: boolean; onSuggestion: (text: string) => void }) {
   const c = useColors();
   const t = useT();
   const live = !!m.streaming;
-  const empty = live && !m.text && !m.pendingImages?.length && !m.images?.length;
+  // Whether words have started: changes once, not with every word.
+  const started = useLive((s) => s.id === m.id && s.text !== "");
+  const empty = live && !started && !m.text && !m.pendingImages?.length && !m.images?.length;
   return (
     <View style={{ marginVertical: 10 }}>
       {m.added?.map((a, i) => (
@@ -129,7 +138,7 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
       {m.steps?.length ? <ToolSteps steps={m.steps} live={live} /> : null}
       {m.todos?.length ? <TodoList todos={m.todos} /> : null}
       {empty && !m.steps?.length ? <TypingDots /> : null}
-      {m.text ? <Markdown text={m.text} sources={m.sources} /> : null}
+      {started || m.text ? <ReplyText message={m} /> : null}
       {m.draft ? <DraftCard draft={m.draft} /> : null}
       {m.pendingImages?.map((p) => <PendingImage key={p.id} width={p.width} height={p.height} />)}
       {m.images?.length ? <ImageGrid images={m.images.filter((i) => i.url)} /> : null}

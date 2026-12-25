@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -7,6 +7,7 @@ import { haptic } from "~/native/haptics";
 import { Icon } from "~/ui/Icon";
 import { Press } from "~/ui/Press";
 import { toast } from "~/ui/Toast";
+import { chunks } from "./chunks";
 import { StudioWeb } from "./StudioWeb";
 import { fonts, radius, useColors } from "~/ui/theme";
 
@@ -15,14 +16,30 @@ type Source = { title: string; url: string };
 /**
  * Markdown for replies, rendered with native text (same rules as the website:
  * one reading direction per message, wrapped long links, scrollable tables).
+ * live: still being written, so its text can't be selected yet (selectable text is slow to redraw).
  */
-export const Markdown = memo(function Markdown({ text, sources, size = 15.5 }: { text: string; sources?: Source[]; size?: number }) {
-  const c = useColors();
+export const Markdown = memo(function Markdown({ text, sources, size = 15.5, live = false }: { text: string; sources?: Source[]; size?: number; live?: boolean }) {
   const lang = useLang();
-  const dir = textDir(text, lang);
+  // One direction for the whole message, decided by its beginning: it must not flip while the reply grows.
+  const head = text.slice(0, 600);
+  const dir = textDir(head, lang);
   const arabic = isArabicText(text.slice(0, 400)) || (lang === "ar" && !/[a-z]{3}/i.test(text.slice(0, 60)));
-  const ctx: Ctx = { c, dir, arabic, size, sources };
-  return <View style={{ direction: dir, gap: 10 }}>{blocks(text, ctx)}</View>;
+  const parts = useMemo(() => chunks(text), [text]);
+  return (
+    <View style={{ direction: dir, gap: 10 }}>
+      {parts.map((p, i) => (
+        <Chunk key={i} src={p} dir={dir} arabic={arabic} size={size} sources={sources} live={live} />
+      ))}
+    </View>
+  );
+});
+
+/** One piece of a reply: drawn again only when its own text changes. */
+const Chunk = memo(function Chunk({ src, dir, arabic, size, sources, live }: { src: string; dir: "rtl" | "ltr"; arabic: boolean; size: number; sources?: Source[]; live: boolean }) {
+  const c = useColors();
+  // "**bold" whose end hasn't arrived yet is already shown bold, without the stars.
+  const made = blocks(live && !/^\s*```/.test(src) && (src.match(/\*\*/g)?.length ?? 0) % 2 === 1 ? (/\*\*\s*$/.test(src) ? src.replace(/\*\*\s*$/, "") : `${src}**`) : src, { c, dir, arabic, size, sources, live });
+  return made.length === 1 ? made[0] : <View style={{ gap: 10 }}>{made}</View>;
 });
 
 interface Ctx {
@@ -31,6 +48,7 @@ interface Ctx {
   arabic: boolean;
   size: number;
   sources?: Source[];
+  live: boolean;
 }
 
 function family(ctx: Ctx, weight: 400 | 500 | 600 | 700) {
@@ -58,7 +76,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
   const flushPara = () => {
     if (!para.length) return;
     out.push(
-      <Text key={key++} style={textStyle(ctx)} selectable>
+      <Text key={key++} style={textStyle(ctx)} selectable={!ctx.live}>
         {inline(para.join("\n"), ctx, `p${key}`)}
       </Text>,
     );
@@ -75,7 +93,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
       while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++]);
       const closed = i < lines.length;
       i++;
-      out.push(fence[1] === "mermaid" && closed ? <StudioWeb key={key++} card={{ what: "diagram", code: body.join("\n") }} open /> : <CodeBlock key={key++} code={body.join("\n")} lang={fence[1]} ctx={ctx} />);
+      out.push(fence[1] === "mermaid" && closed && !ctx.live ? <StudioWeb key={key++} card={{ what: "diagram", code: body.join("\n") }} open /> : <CodeBlock key={key++} code={body.join("\n")} lang={fence[1]} ctx={ctx} />);
       continue;
     }
     // Math block $$ … $$ (shown as text)
@@ -85,7 +103,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
       i++;
       while (i < lines.length && !/\$\$\s*$/.test(body[body.length - 1])) body.push(lines[i++]);
       out.push(
-        <Text key={key++} style={{ ...textStyle(ctx), fontFamily: fonts.mono, textAlign: "center" }} selectable>
+        <Text key={key++} style={{ ...textStyle(ctx), fontFamily: fonts.mono, textAlign: "center" }} selectable={!ctx.live}>
           {body.join("\n").replace(/\$\$\s*$/, "").trim()}
         </Text>,
       );
@@ -107,7 +125,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
       flushPara();
       const size = [0, 22, 19, 17, 16][h[1].length];
       out.push(
-        <Text key={key++} style={{ ...textStyle(ctx, 700, size), marginTop: 4 }} selectable accessibilityRole="header">
+        <Text key={key++} style={{ ...textStyle(ctx, 700, size), marginTop: 4 }} selectable={!ctx.live} accessibilityRole="header">
           {inline(h[2], ctx, `h${key}`)}
         </Text>,
       );
@@ -128,7 +146,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
       while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ""));
       out.push(
         <View key={key++} style={{ borderStartWidth: 3, borderColor: ctx.c.borderStrong, paddingStart: 12 }}>
-          <Text style={{ ...textStyle(ctx), color: ctx.c.muted }} selectable>
+          <Text style={{ ...textStyle(ctx), color: ctx.c.muted }} selectable={!ctx.live}>
             {inline(body.join("\n"), ctx, `q${key}`)}
           </Text>
         </View>,
@@ -157,7 +175,7 @@ function blocks(src: string, ctx: Ctx): ReactNode[] {
               <Text style={{ ...textStyle(ctx, it.marker === "•" ? 700 : 600), minWidth: it.marker === "•" ? 10 : 22, textAlign: "center" }}>
                 {it.marker}
               </Text>
-              <Text style={{ ...textStyle(ctx), flex: 1 }} selectable>
+              <Text style={{ ...textStyle(ctx), flex: 1 }} selectable={!ctx.live}>
                 {inline(it.text, ctx, `l${key}-${n}`)}
               </Text>
             </View>
@@ -264,7 +282,7 @@ function CodeBlock({ code, lang, ctx }: { code: string; lang?: string; ctx: Ctx 
         </Press>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 12 }}>
-        <Text style={{ fontFamily: fonts.mono, fontSize: 13, lineHeight: 20, color: ctx.c.text }} selectable>
+        <Text style={{ fontFamily: fonts.mono, fontSize: 13, lineHeight: 20, color: ctx.c.text }} selectable={!ctx.live}>
           {code}
         </Text>
       </ScrollView>
@@ -285,7 +303,7 @@ function Table({ rows, ctx }: { rows: string[][]; ctx: Ctx }) {
           <View key={ri} style={{ flexDirection: "row", backgroundColor: ri === 0 ? ctx.c.surface2 : ri % 2 ? ctx.c.bg : ctx.c.surface, borderTopWidth: ri ? 1 : 0, borderColor: ctx.c.border }}>
             {Array.from({ length: cols }, (_, ci) => (
               <View key={ci} style={{ width: colW, paddingHorizontal: 10, paddingVertical: 8, borderStartWidth: ci ? 1 : 0, borderColor: ctx.c.border }}>
-                <Text style={{ ...textStyle(ctx, ri === 0 ? 700 : 400, ctx.size - 1.5) }} selectable>
+                <Text style={{ ...textStyle(ctx, ri === 0 ? 700 : 400, ctx.size - 1.5) }} selectable={!ctx.live}>
                   {inline(r[ci] ?? "", ctx, `t${ri}-${ci}`)}
                 </Text>
               </View>

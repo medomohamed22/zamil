@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import * as Application from "expo-application";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { EncodingType, readAsStringAsync } from "expo-file-system/legacy";
@@ -20,6 +21,7 @@ import { useChats } from "~/store/chats";
 import { saveLocal } from "./files";
 
 const CAPS = "zamil-studio-caps";
+const CHECKED = "zamil-studio-checked";
 /** What this phone's web view can do, for the next message. */
 export const studioCaps = (): string[] => kv.getJSON<string[]>(CAPS, []);
 
@@ -122,6 +124,15 @@ function lost() {
   waiting.clear();
 }
 
+/** Close the hidden page now if nothing needs it. */
+function rest() {
+  if (waiting.size) return;
+  clearTimeout(off);
+  useHost.setState({ on: false });
+  sendToHost = null;
+  ready = null;
+}
+
 function wake(): Promise<void> {
   clearTimeout(off);
   off = setTimeout(() => {
@@ -175,9 +186,15 @@ export function StudioHost() {
   // Once per start, a little later: learn what this phone's web view can do.
   useEffect(() => {
     if (!signedIn) return;
-    // …and drop files of chats that are gone.
+    // Loading a whole web page slows the phone down, so not at every start: after an update, and once
+    // a week to drop files of chats that are gone.
+    const mark = `${Application.nativeBuildVersion}:${Math.floor(Date.now() / 604_800_000)}`;
+    if (kv.get(CHECKED) === mark) return;
     const keys = () => [...given, ...useChats.getState().chats.flatMap((x) => x.messages.flatMap((m) => (m.attachments ?? []).map((a) => a.id)))];
-    const t = setTimeout(() => void wake().then(() => ask({ op: "keep", keys: keys() }, 30_000)).catch(() => {}), 4_000);
+    const t = setTimeout(() => void wake().then(() => ask({ op: "keep", keys: keys() }, 30_000)).then(() => {
+      kv.set(CHECKED, mark);
+      rest();
+    }).catch(() => {}), 15_000);
     return () => clearTimeout(t);
   }, [signedIn]);
   if (!on || !signedIn) return null;

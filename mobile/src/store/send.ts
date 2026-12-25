@@ -24,6 +24,7 @@ import { authHeader } from "~/lib/session";
 import { haptic } from "~/native/haptics";
 import { replyFinished } from "~/native/notify";
 import { track } from "~/lib/track";
+import { endLive, setLive } from "./live";
 import { useChats } from "./chats";
 
 export type ToolHint = "image" | "search" | "file" | "study" | "video" | "code" | "deep";
@@ -218,6 +219,8 @@ async function executeTurn(
       pendingImages: undefined,
       steps: m.steps?.map((x) => (x.status === "running" ? { ...x, status: "error" as const } : x)),
     }));
+    // Only now: the finished text is already in the chat, so nothing blinks.
+    endLive();
     if (finished) {
       haptic.success();
       const m = s().chats.find((c) => c.id === chatId)?.messages.find((x) => x.id === agentId);
@@ -228,7 +231,7 @@ async function executeTurn(
   }
 }
 
-/** Read the server's event stream into the reply; text is revealed smoothly (~30 fps). */
+/** Read the server's event stream into the reply; text is revealed smoothly (~12 times a second: smooth to read, and light on the phone). */
 async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId: string): Promise<boolean> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -240,27 +243,22 @@ async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId
   let timer: ReturnType<typeof setInterval> | null = null;
   const pump = () => {
     const target = visibleText(text);
-    if (shown >= target.length) {
-      if (timer && done) clearInterval(timer);
-      return;
-    }
-    let next = Math.min(target.length, shown + Math.max(3, Math.ceil((target.length - shown) / 8)));
+    if (shown >= target.length) return;
+    let next = Math.min(target.length, shown + Math.max(4, Math.ceil((target.length - shown) / 4)));
     const code = target.charCodeAt(next - 1);
     if (code >= 0xd800 && code <= 0xdbff && next < target.length) next += 1;
     shown = next;
-    update({ text: target.slice(0, shown) });
+    setLive(agentId, target.slice(0, shown));
   };
-  const flush = () => {
+  const stop = () => {
     if (timer) clearInterval(timer);
     timer = null;
-    shown = visibleText(text).length;
-    update({ text: visibleText(text) });
   };
   const handle = (event: AgentEvent) => {
     switch (event.type) {
       case "delta":
         text += event.text;
-        if (!timer) timer = setInterval(pump, 33);
+        if (!timer) timer = setInterval(pump, 80);
         break;
       case "tool":
         update((m) => {
@@ -315,7 +313,7 @@ async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId
         }));
         break;
       case "done":
-        flush();
+        stop();
         applyDone(chatId, agentId, event.reply);
         done = true;
         break;
@@ -358,7 +356,7 @@ async function consume(body: ReadableStream<Uint8Array>, chatId: string, agentId
     throw err;
   } finally {
     if (!done) {
-      if (timer) clearInterval(timer);
+      stop();
       if (text) update({ text: visibleText(text) });
     }
   }

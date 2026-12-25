@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, SectionList, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,22 +15,28 @@ import { Txt } from "~/ui/Txt";
 import { fonts, radius, useColors } from "~/ui/theme";
 
 /** Chat history, grouped by date (like the website's sidebar), with search and long-press actions. */
-export function Sidebar({ onClose }: { onClose: () => void }) {
+export const Sidebar = memo(function Sidebar({ onClose, visible }: { onClose: () => void; visible: boolean }) {
   const c = useColors();
   const t = useT();
   const lang = useLang();
   const insets = useSafeAreaInsets();
-  const chats = useChats((s) => s.chats);
+  // While it is closed the list keeps what it had: nothing is worked out for a screen nobody sees.
+  const kept = useRef<ChatConversation[]>(useChats.getState().chats);
+  const chats = useChats((s) => (visible ? s.chats : kept.current));
+  useEffect(() => {
+    kept.current = chats;
+  }, [chats]);
   const activeId = useChats((s) => s.activeId);
   const account = useAuth((s) => s.account);
   const [query, setQuery] = useState("");
+  const wanted = useDeferredValue(query);
   const [target, setTarget] = useState<ChatConversation | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const sheet = useRef<SheetRef>(null);
 
   const sections = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = wanted.trim().toLowerCase();
     const list = chats.filter((ch) => !ch.temporary && ch.messages.length > 0 && (!q || ch.title.toLowerCase().includes(q) || ch.messages.some((m) => m.text?.toLowerCase().includes(q))));
     const day = 86_400_000;
     const start = new Date();
@@ -49,7 +55,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
       groups[g].data.push(ch);
     }
     return groups.filter((g) => g.data.length);
-  }, [chats, query, t]);
+  }, [chats, wanted, t]);
 
   const open = (id: string | null) => {
     useChats.getState().setActive(id);
@@ -91,6 +97,9 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         sections={sections}
         keyExtractor={(ch) => ch.id}
         stickySectionHeadersEnabled={false}
+        initialNumToRender={14}
+        maxToRenderPerBatch={10}
+        windowSize={7}
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12 }}
         ListEmptyComponent={
           <Txt muted size={14} style={{ textAlign: "center", marginTop: 32 }}>
@@ -180,4 +189,4 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
       </Sheet>
     </View>
   );
-}
+});

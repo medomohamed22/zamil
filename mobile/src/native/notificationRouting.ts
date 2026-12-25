@@ -10,7 +10,8 @@ export function useNotificationRouting() {
       const chatId = typeof data?.chatId === "string" ? data.chatId : null;
       if (chatId && useChats.getState().chats.some((c) => c.id === chatId)) {
         useChats.getState().setActive(chatId);
-        router.navigate("/");
+        // Back to the chat that is already there: "navigate" would put a second one on top of it.
+        router.dismissTo("/");
       }
     };
     const last = Notifications.getLastNotificationResponse();

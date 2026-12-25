@@ -1,38 +1,40 @@
+import { useState } from "react";
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { haptic } from "~/native/haptics";
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-/** A pressable that shrinks a little when pressed (like the website's button press) with a light tap. */
+/**
+ * A pressable that shrinks a little when pressed (like the website's button press) with a light tap.
+ * Plain on purpose: there are dozens on screen, and an animation engine behind each one made lists heavy.
+ */
 export function Press({
   style,
   scaleTo = 0.96,
   haptics = true,
   onPress,
+  onPressIn,
+  onPressOut,
   children,
   ...rest
 }: Omit<PressableProps, "style"> & { style?: StyleProp<ViewStyle>; scaleTo?: number; haptics?: boolean }) {
-  const scale = useSharedValue(1);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const [down, setDown] = useState(false);
   return (
-    <AnimatedPressable
+    <Pressable
       {...rest}
       onPressIn={(e) => {
-        scale.value = withSpring(scaleTo, { damping: 20, stiffness: 400 });
-        rest.onPressIn?.(e);
+        setDown(true);
+        onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, { damping: 15, stiffness: 300 });
-        rest.onPressOut?.(e);
+        setDown(false);
+        onPressOut?.(e);
       }}
       onPress={(e) => {
         if (haptics) haptic.tap();
         onPress?.(e);
       }}
-      style={[style, anim]}
+      style={down ? [style, { transform: [{ scale: scaleTo }], opacity: 0.75 }] : style}
     >
       {children}
-    </AnimatedPressable>
+    </Pressable>
   );
 }

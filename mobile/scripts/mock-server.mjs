@@ -32,7 +32,12 @@ let lastMedia = "";
 const studio = (name, job) => ({ name: `${name}.studio`, mime: "application/x-zamil-studio", base64: b64(job), size: 1, spec: '{"id":"scn_0123456789ab"}' });
 const L7 = (message, image, search, smart, app) => ({ message, image, code: 5, smart, app, search, deep: 0 });
 const PLANS = { items: [{ id: "weekly", days: 7, pi: 26.17 }, { id: "plus", days: 30, pi: 78.86 }, { id: "pro", days: 30, pi: 175.45 }], limits: { free: L7(10, 0, 0, 0, 0), weekly: L7(25, 2, 3, 1, 8), plus: L7(30, 2, 4, 1, 12), pro: L7(50, 4, 6, 3, 25) } };
+/** A long answer with every kind of block, to watch scrolling and drawing while it is written. */
+const LONG = Array.from({ length: 14 }, (_, i) => `## ${i + 1}. عنوان الجزء\n\nهذه **فقرة طويلة** تشرح الفكرة بالتفصيل مع كلمات إنجليزية مثل API و Dashboard، ثم تكمل الشرح حتى تملأ عدة أسطر على شاشة الهاتف ويصبح الرد طويلًا فعلًا.\n\n- نقطة أولى فيها \`code\` ورابط [موقع](https://example.com)\n- نقطة ثانية أطول قليلًا من الأولى\n- **نقطة ثالثة** مهمة\n${i % 4 === 1 ? "\n| البند | القيمة | ملاحظة |\n|---|---|---|\n| أ | 120 | جيد |\n| ب | 80 | متوسط |\n" : ""}${i % 5 === 2 ? "\n```js\nconst total = items.reduce((a, b) => a + b.price, 0);\nconsole.log(total);\n```\n" : ""}`).join("\n");
+/** ZAMIL_HISTORY=80: an account with that many chats. */
+const HISTORY = Array.from({ length: Number(process.env.ZAMIL_HISTORY ?? 0) }, (_, i) => ({ id: `h${i}`, title: `محادثة قديمة رقم ${i}`, createdAt: Date.now() - (i + 1) * 9e6, updatedAt: Date.now() - (i + 1) * 9e6, messages: Array.from({ length: 12 }, (_, k) => ({ id: `h${i}m${k}`, role: k % 2 ? "agent" : "user", text: k % 2 ? LONG.slice(0, 2500) : "سؤال قديم", createdAt: 1 })) }));
 function reply(text) {
+  if (/طويل/.test(text)) return { text: /نص/.test(text) ? LONG.slice(0, 2600) : LONG, steps: [] };
   if (/ايميل/.test(text)) return { text: "تحب أخليه أقصر؟", steps: [{ id: "s1", name: "run_steps", detail: "web_fetch ×3 · weather ×2", status: "done", startedAt: 1, endedAt: 2100 }], draft: { subject: "اعتذار عن الغياب غدًا", body: "حضرة الأستاذ أحمد،\n\nأعتذر عن الحضور غدًا لوجود موعد طبي.\n\nمع خالص التحية،" } };
   if (/فيديو/.test(text)) return { text: "الفيديو جاهز.", steps: [], files: [studio("عرض الجمعة", SCENE)], call: { kind: "studio", job: SCENE, code: "" } };
   if (/مونتاج/.test(text)) return { text: "قصصت أول ثانية.", steps: [], files: [studio("قص", { title: "قص", recipe: { parts: [{ file: lastMedia, from: 0, to: 1 }] } })] };
@@ -93,7 +98,7 @@ http
       }
       for (const w of r.text.split(/(?<= )/)) {
         res.write(`data: ${JSON.stringify({ type: "delta", text: w })}\n\n`);
-        await new Promise((s) => setTimeout(s, 40));
+        await new Promise((s) => setTimeout(s, Number(process.env.ZAMIL_WORD_MS ?? 40)));
       }
       return res.end(`data: ${JSON.stringify({ type: "done", reply: r })}\n\n`);
     }
@@ -101,7 +106,7 @@ http
     if (path === "/api/space") return json(space[q.do]?.() ?? { ok: true });
     if (path === "/api/pi/me")
       return json({ user: { uid: "test", username: "tester", tier: "pro", plan: "pro", plan_until: "2099-01-01", extra_images: 0 }, used: { message: 12 }, limits: LIMITS, allLimits: { free: LIMITS, weekly: LIMITS, plus: LIMITS, pro: LIMITS }, catalog: [], trialInputChars: 2000, payments: [] });
-    if (path === "/api/sync") return json({ chats: [], state: null, now: Date.now() });
+    if (path === "/api/sync") return json({ chats: q.op === "pull" && !q.since ? HISTORY : [], state: null, now: Date.now() });
     if (path === "/api/studio") return json({ assistants: [], files: [], skills: [], limits: { tasks: true, assistants: 20, files: 100, fileChars: 5e6 }, ok: true });
     if (path === "/api/connectors") return json({ enabled: true, locked: false, apps: [] });
     if (path === "/api/ai/memory") return json({ add: [], update: [], remove: [] });

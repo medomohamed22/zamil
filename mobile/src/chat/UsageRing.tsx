@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import Svg, { Circle } from "react-native-svg";
@@ -20,7 +20,7 @@ const KINDS: { key: string; en: string; ar: string }[] = [
 ];
 
 /** Header ring: how much of today's messages (or the free trial) is used; tap for details. */
-export function UsageRing() {
+export const UsageRing = memo(function UsageRing() {
   const c = useColors();
   const t = useT();
   const lang = useLang();
@@ -109,4 +109,4 @@ export function UsageRing() {
       </Sheet>
     </>
   );
-}
+});

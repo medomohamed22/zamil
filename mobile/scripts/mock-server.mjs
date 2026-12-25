@@ -1,9 +1,10 @@
 // A stand-in for the website while testing the app in the emulator: made-up data, no accounts, no AI cost.
 //   node scripts/mock-server.mjs        (the app reaches it at http://localhost:3999: adb reverse tcp:3999 tcp:3999)
 // Its web parts (/embed and what it loads) come from `next start -p 3118` of this repository.
-// The words of a message pick the reply: "سجل" → record + deck + page cards, "صفحة" → a mini app, "ايميل" → a draft card,
+// The words of a message pick the reply: "سجل" → record + deck + page cards, "صفحة" → a mini app, "ايميل" → a draft card, "صورة" or "صورتين" → picture(s) after a wait,
 // "جدول" → a table, "خطأ" → an error, "فيديو" → a scene (checked on the phone first), "مشروع" → a code project,
 // "مخطط" → a diagram, "بايثون" → Python on the phone, "مونتاج" → an edit of the last attached video, anything else → a normal streamed answer.
+import { readFileSync } from "node:fs";
 import http from "node:http";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -92,6 +93,18 @@ http
       lastMedia = /\[Attached [^\]]*?: "([^"]+)"/.exec(text)?.[1] ?? lastMedia;
       const { call, ...r } = reply(text);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
+      if (/صورة|صورتين/.test(text)) {
+        // ZAMIL_IMAGE_MS: how long the waiting square stays.
+        const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+        const ids = /صورتين/.test(text) ? ["img_a", "img_b"] : ["img_a"];
+        send({ type: "tool", step: { id: "t1", name: "generate_image", status: "running", detail: "A cat on the moon" } });
+        for (const id of ids) send({ type: "image_pending", id, width: 1536, height: 1024 });
+        await new Promise((s) => setTimeout(s, Number(process.env.ZAMIL_IMAGE_MS ?? 15_000)));
+        const url = `data:image/png;base64,${readFileSync(new URL("../assets/icon.png", import.meta.url)).toString("base64")}`;
+        r.images = ids.map((id) => ({ id, url, prompt: "test", width: 1536, height: 1024 }));
+        send({ type: "tool", step: { id: "t1", name: "generate_image", status: "done", detail: "A cat on the moon" } });
+        for (const image of r.images) send({ type: "image", image });
+      }
       if (call) {
         res.write(`data: ${JSON.stringify({ type: "client_tool", id: "tool_test_1", ...call })}\n\n`);
         await new Promise((s) => setTimeout(s, 4_000));

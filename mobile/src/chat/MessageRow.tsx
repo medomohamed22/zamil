@@ -21,7 +21,8 @@ import { DraftCard } from "./DraftCard";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { Markdown } from "./Markdown";
 import { kindOf, StudioWeb } from "./StudioWeb";
-import { FileCard, ImageGrid, PendingImage } from "./Media";
+import { FileCard, ImageGrid } from "./Media";
+import { PendingImage } from "./PendingImage";
 import { SpaceCards } from "./SpaceCards";
 import { TodoList, ToolSteps } from "./ToolSteps";
 
@@ -140,7 +141,13 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
       {empty && !m.steps?.length ? <TypingDots /> : null}
       {started || m.text ? <ReplyText message={m} /> : null}
       {m.draft ? <DraftCard draft={m.draft} /> : null}
-      {m.pendingImages?.map((p) => <PendingImage key={p.id} width={p.width} height={p.height} />)}
+      {m.pendingImages?.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+          {m.pendingImages.map((p, _i, all) => (
+            <PendingImage key={p.id} half={all.length > 1} />
+          ))}
+        </View>
+      ) : null}
       {m.images?.length ? <ImageGrid images={m.images.filter((i) => i.url)} /> : null}
       {m.files?.map((f) => {
         const kind = kindOf(f);

@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Share, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, interpolate } from "react-native-reanimated";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { sizeText } from "@/lib/client/chatUtils";
 import { miniAppId } from "@/lib/miniAppId";
@@ -39,31 +38,12 @@ export function ImageGrid({ images }: { images: ProducedImage[] }) {
               source={{ uri: img.url }}
               style={{ width: w, height: one ? Math.min(w / ratio, 520) : w, borderRadius: radius.xl }}
               contentFit="cover"
-              transition={250}
+              transition={600}
               recyclingKey={img.id}
             />
           </Press>
         );
       })}
-    </View>
-  );
-}
-
-/** Placeholder while an image is being made: a soft moving shimmer (like the website's aurora). */
-export function PendingImage({ width: w0, height: h0 }: { width: number; height: number }) {
-  const c = useColors();
-  const { width } = useWindowDimensions();
-  const w = Math.min(width - 40, 420);
-  const h = Math.min(w * (h0 / Math.max(1, w0)), 420);
-  const p = useSharedValue(0);
-  useEffect(() => {
-    p.value = withRepeat(withTiming(1, { duration: 1600 }), -1, true);
-  }, [p]);
-  const shimmer = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 1], [0.35, 0.85]), transform: [{ scale: interpolate(p.value, [0, 1], [0.98, 1.02]) }] }));
-  return (
-    <View style={{ width: w, height: h, borderRadius: radius.xl, backgroundColor: c.surface2, overflow: "hidden", marginTop: 6, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={[{ position: "absolute", width: w * 0.9, height: h * 0.9, borderRadius: w, backgroundColor: c.dark ? "#262626" : "#e5e5e5" }, shimmer]} />
-      <Icon name="sparkle" size={26} color={c.muted} />
     </View>
   );
 }

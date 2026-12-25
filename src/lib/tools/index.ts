@@ -179,8 +179,18 @@ export type Difficulty = "easy" | "medium" | "hard";
  * Used to pick the reasoning effort (minimal by default) and, for hard
  * requests on paid plans, the stronger model.
  */
+/** Words of really hard work: proofs, architecture, feasibility studies, detailed analysis. */
+const HARD_WORDS = /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|\bproof\b|\bprove\b|اثبت|أثبت|\bdebug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/;
+
 /** The user asks in so many words for real analysis: the stronger model answers. */
 export const asksDepth = (text: string) => /(حلل|حللي|فكر|فكّر|ادرس|قارن|راجع).{0,60}(بعمق|بالارقام|بالأرقام|بالتفصيل الممل)|think (hard|deeply)|in-depth analysis/i.test(typedText(text));
+
+/** Hard enough that the strong model must answer it, when the answer is text (files and pages are made by the everyday model, which asks for help). */
+export function needsExpert(raw: string): boolean {
+  const text = typedText(raw);
+  const makes = routeGroups(text, false).some((g) => ["files", "edit_files", "code_projects", "mini_apps", "studio", "image_editing", "automation", "research"].includes(g));
+  return !makes && (asksDepth(text) || HARD_WORDS.test(text.toLowerCase()));
+}
 
 export function assessDifficulty(raw: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
   // Judge what the user typed, not the attached documents (opts.docChars covers those).
@@ -190,7 +200,8 @@ export function assessDifficulty(raw: string, opts: { docChars?: number; images?
   if (
     docChars > 60_000 ||
     text.length > 2_500 ||
-    /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|\bproof\b|\bprove\b|اثبت|أثبت|\bdebug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/.test(t)
+    HARD_WORDS.test(t) ||
+    asksDepth(text)
   ) {
     return "hard";
   }
@@ -205,9 +216,9 @@ export function assessDifficulty(raw: string, opts: { docChars?: number; images?
   return "easy";
 }
 
-/** Reasoning effort per difficulty: as little thinking as the request allows. */
-export function effortFor(d: Difficulty): "minimal" | "low" | "medium" {
-  return d === "hard" ? "medium" : d === "medium" ? "low" : "minimal";
+/** Reasoning effort of the everyday model: normal, or medium when the request is harder. */
+export function effortFor(d: Difficulty): "low" | "medium" {
+  return d === "easy" ? "low" : "medium";
 }
 
 /** The user's own words: attached document bodies removed. */

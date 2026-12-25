@@ -26,7 +26,7 @@ import { miniAppId } from "@/lib/miniAppId";
 import { extractFile } from "@/lib/extract";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { loadSkills } from "@/lib/skills/loader";
-import { routeGroups } from "@/lib/tools";
+import { assessDifficulty, effortFor, routeGroups } from "@/lib/tools";
 import { validTz, type TaskInput } from "@/lib/tools/automation";
 import { buildKit } from "./agentKit";
 import { agentDb, notifyPi, piAppForHost, piQuota, sameSecret, type Tier } from "./pi";
@@ -262,7 +262,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const result = await runAgent({
       auth,
       model,
-      thinking: onClaude ? cfg.effort : "low",
+      thinking: effortFor(assessDifficulty(t.input.prompt)),
       systemPrompt: system.fixed,
       systemVolatile: kit.roleNote + system.volatile + known + kit.skillsNote + BACKGROUND_NOTE,
       turns,
@@ -280,7 +280,8 @@ export async function runTask(id?: string): Promise<boolean> {
       spend: meter.add,
       search: { provider: cfg.search },
       background: true,
-      fallbackModel: onClaude ? driverModel(false) : undefined,
+      // Also for a job that began on Claude and goes on after the credit ended.
+      fallbackModel: driverModel(false),
       promptCacheKey: `zamil-task-${t.id}`,
       resume: t.state?.cp,
       onStep: async (cp) => {

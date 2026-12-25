@@ -8,7 +8,6 @@ import { engineLabel } from "@/lib/ai/models";
 interface Config {
   mode: "meta" | "admin" | "percent" | "all";
   percent: number;
-  effort: "low" | "medium";
   dailyUsd: number;
   search: "meta" | "claude";
 }
@@ -31,6 +30,8 @@ interface EvalRow {
 interface Data {
   config: Config;
   claudeReady: boolean;
+  claudeEnded: boolean;
+  claudeEnds: number | null;
   spend: Row[];
   plan: { task: string; model: string }[];
   estimateUsd: number;
@@ -47,7 +48,9 @@ const L = {
     cap: "Daily spending cap ($)",
     save: "Save",
     noKey: "ANTHROPIC_API_KEY is missing in Vercel, so everyone is on Meta.",
-    test: "Test the key",
+    until: "Claude is used until {d}. After that everything moves to Muse by itself: Ember, and Spark for hard work.",
+    ended: "The Claude period ended on {d}. Everyone is on Muse: Ember, and Spark for hard work.",
+    test: "Test the models",
     measure: "Measure the models",
     measureNote: "Runs {n} short tasks and spends about ${usd} of API credit.",
     running: "Running {i} / {n}…",
@@ -73,7 +76,9 @@ const L = {
     cap: "أقصى صرف في اليوم ($)",
     save: "حفظ",
     noKey: "المفتاح ANTHROPIC_API_KEY مش موجود في Vercel، فالكل على Meta.",
-    test: "اختبار المفتاح",
+    until: "Claude شغال لحد {d}. بعدها كل حاجة بتتحول لوحدها على Muse: Ember للعادي وSpark للصعب.",
+    ended: "فترة Claude خلصت يوم {d}. الكل على Muse: Ember للعادي وSpark للصعب.",
+    test: "اختبار النماذج",
     measure: "قياس النماذج",
     measureNote: "بيشغّل {n} مهمة قصيرة ويصرف حوالي ${usd} من رصيد الـ API.",
     running: "شغال {i} / {n}…",
@@ -183,7 +188,12 @@ export function AdminAi({ lang }: { lang: UILang }) {
   return (
     <section className={card}>
       <h2 className="text-sm font-bold">{s.title}</h2>
-      {!data.claudeReady && <p className="mt-2 text-sm text-red-600">{s.noKey}</p>}
+      {data.claudeEnds !== null && (
+        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+          {(data.claudeEnded ? s.ended : s.until).replace("{d}", new Date(data.claudeEnds - 1).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" }))}
+        </p>
+      )}
+      {!data.claudeReady && !data.claudeEnded && <p className="mt-2 text-sm text-red-600">{s.noKey}</p>}
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs font-semibold">
           {s.who}

@@ -4,7 +4,7 @@
  * check, so the score isn't a matter of taste.
  */
 import { aiChat, usageMicros } from "./chat";
-import { DEEP_MODEL, DRIVER_MODEL, EXPERT_MODEL, isClaude } from "./models";
+import { DRIVER_MODEL, EXPERT_MODEL, isClaude, META_EXPERT_MODEL } from "./models";
 import { systemPromptParts } from "@/lib/agent/prompt";
 import { baseUrlFromEnv, type ChatStreamRequest, type WireTool } from "@/lib/meta/client";
 import type { Tool } from "@/lib/agent/types";
@@ -59,7 +59,7 @@ export const EVAL_TASKS: EvalTask[] = [
   { id: "h-concurrency", hard: true, prompt: "Two requests each run: SELECT balance; if balance>=100 then UPDATE accounts SET balance=balance-100. Balance is 100. What can go wrong under READ COMMITTED and what is the smallest correct SQL fix (one statement)?", match: /WHERE[\s\S]*balance\s*>=\s*100/i },
 ];
 
-export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL, EXPERT_MODEL, DEEP_MODEL];
+export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL];
 export const EVAL_ESTIMATE_USD = 0.75;
 
 /** Every (task, model) pair: everyday tasks on the two cheap models, hard ones on all four. */

@@ -83,9 +83,36 @@ export async function countPdfPages(bytes: Uint8Array): Promise<number> {
   return (await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })).getPageCount();
 }
 
+/** Without Claude (which takes PDF pages as they are) each page is drawn as a picture first. */
+async function readRendered(bytes: Uint8Array, max: number, meter: Pick<SpendMeter, "add">, signal?: AbortSignal): Promise<{ text: string; info: string } | null> {
+  const { getDocumentProxy, renderPageAsImage } = await import("unpdf");
+  const sharp = (await import("sharp")).default;
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const total = pdf.numPages;
+  const n = Math.min(total, max, MAX_READ_PAGES);
+  const pictures: string[] = [];
+  // One after another: a page is a large bitmap while it is drawn.
+  for (let p = 1; p <= n; p++) {
+    const png = await renderPageAsImage(pdf, p, { canvasImport: () => import("@napi-rs/canvas"), width: 1_400 });
+    pictures.push(`data:image/jpeg;base64,${(await sharp(Buffer.from(png)).jpeg({ quality: 82 }).toBuffer()).toString("base64")}`);
+  }
+  const groups = Array.from({ length: Math.ceil(n / PER_CALL) }, (_, i) => pictures.slice(i * PER_CALL, (i + 1) * PER_CALL));
+  const read = await Promise.all(
+    groups.map((g, i) =>
+      readPart(g, i * PER_CALL + 1, g.length, meter, signal).catch((e) => {
+        console.error(JSON.stringify({ event: "read_pages_failed", first: i * PER_CALL + 1, error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+        return "";
+      }),
+    ),
+  );
+  const text = read.filter(Boolean).join("\n\n");
+  if (!text.replace(/--- page \d+ ---/g, "").trim()) return null;
+  return { text, info: `scanned PDF, ${n < total ? `first ${n} of ${total} pages` : `${n} page${n === 1 ? "" : "s"}`}, read from the pictures` };
+}
+
 /** A scanned PDF → text, a few pages per call, all at the same time. null when nothing could be read. */
 export async function readScannedPdf(bytes: Uint8Array, max: number, meter: Pick<SpendMeter, "add">, signal?: AbortSignal): Promise<{ text: string; info: string } | null> {
-  if (!claudeReady()) return null;
+  if (!claudeReady()) return !process.env.META_API_KEY?.trim() ? null : readRendered(bytes, max, meter, signal);
   const { PDFDocument } = await import("pdf-lib");
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const total = src.getPageCount();

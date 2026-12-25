@@ -49,8 +49,17 @@ describe("pages that are pictures", () => {
     expect(req).toContain('"type":"document"');
     expect(req).toContain('"media_type":"application/pdf"');
   });
+  it("are drawn as pictures for Meta once Claude has ended", async () => {
+    vi.stubEnv("ZAMIL_CLAUDE_UNTIL", "2020-01-01T00:00:00Z");
+    vi.stubEnv("META_API_KEY", "m");
+    const r = await readScannedPdf(menu, 20, { add: () => {} });
+    expect(r!.info).toContain("2 pages");
+    expect(seen.every((q) => q.model === "muse-ember-1.1")).toBe(true);
+    expect(JSON.stringify(seen[0].messages)).toContain("data:image/jpeg;base64,");
+  });
   it("are left to the device when no reader is available", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("META_API_KEY", "");
     expect(await readScannedPdf(menu, 20, { add: () => {} })).toBeNull();
   });
 });

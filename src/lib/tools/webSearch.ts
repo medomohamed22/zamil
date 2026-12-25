@@ -9,6 +9,7 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/meta/models";
 import type { Source, Tool } from "@/lib/agent/types";
 import { createHash } from "node:crypto";
 import { billed, usageMicros } from "@/lib/ai/chat";
+import { claudeReady } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { CLAUDE_SEARCH_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 import { claudeSearch } from "@/lib/claude/client";
@@ -154,8 +155,8 @@ export const webSearchTool: Tool = {
       return r;
     };
     // The chosen provider first; the other one if it fails (Claude only when its key is set).
-    const claudeReady = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
-    const order = ctx.search?.provider === "claude" ? [viaClaude, viaMeta] : claudeReady ? [viaMeta, viaClaude] : [viaMeta];
+    const claude = claudeReady();
+    const order = claude && ctx.search?.provider === "claude" ? [viaClaude, viaMeta] : claude ? [viaMeta, viaClaude] : [viaMeta];
     let found: { text: string; sources: Source[] } | null = null;
     let lastError: unknown;
     for (const run of order) {

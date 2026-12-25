@@ -4,6 +4,7 @@
  *   admin   – only the owner's account on Claude
  *   percent – that share of users on Claude (a user always gets the same side)
  *   all     – everyone on Claude
+ * Claude stops by itself at CLAUDE_UNTIL (env ZAMIL_CLAUDE_UNTIL: another date, or "never").
  * Claude is used only when ANTHROPIC_API_KEY is set, and Zamil falls back to
  * Meta by itself when Claude fails or the day's spending cap is reached.
  */
@@ -11,22 +12,20 @@ import { createHash } from "node:crypto";
 import { piDb } from "@/lib/server/pi";
 import { isAdminUsername } from "@/lib/admin";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
-import { DRIVER_MODEL } from "./models";
+import { CLAUDE_UNTIL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "./models";
 
 export type AiMode = "meta" | "admin" | "percent" | "all";
 
 export interface AiConfig {
   mode: AiMode;
   percent: number;
-  /** How hard the driver thinks. Fixed per deployment: changing it per message would reset the cache. */
-  effort: "low" | "medium";
   /** Whole-site spending per day (USD); past it, everyone uses the cheapest model. */
   dailyUsd: number;
   /** Meta's search is four times cheaper; Claude's is the backup. */
   search: "meta" | "claude";
 }
 
-export const DEFAULT_AI_CONFIG: AiConfig = { mode: "meta", percent: 10, effort: "low", dailyUsd: 10, search: "meta" };
+export const DEFAULT_AI_CONFIG: AiConfig = { mode: "meta", percent: 10, dailyUsd: 10, search: "meta" };
 const KEY = "ai:config";
 
 export function parseAiConfig(raw: unknown): AiConfig {
@@ -36,7 +35,6 @@ export function parseAiConfig(raw: unknown): AiConfig {
   return {
     mode: (["meta", "admin", "percent", "all"] as const).find((m) => m === r.mode) ?? d.mode,
     percent: Math.round(n(r.percent, d.percent, 0, 100)),
-    effort: r.effort === "medium" ? "medium" : "low",
     dailyUsd: n(r.dailyUsd, d.dailyUsd, 0.1, 1000),
     search: r.search === "claude" ? "claude" : "meta",
   };
@@ -62,7 +60,18 @@ export async function saveAiConfig(patch: Record<string, unknown>): Promise<AiCo
   return cfg;
 }
 
-export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+/** When Claude stops being used; null = no end. A date that can't be read counts as the default. */
+export function claudeEnds(env = process.env.ZAMIL_CLAUDE_UNTIL): number | null {
+  const v = env?.trim();
+  if (v?.toLowerCase() === "never") return null;
+  const t = v ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? Date.parse(CLAUDE_UNTIL) : t;
+}
+export const claudeEnded = (now = Date.now()): boolean => {
+  const end = claudeEnds();
+  return end !== null && now >= end;
+};
+export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim()) && !claudeEnded();
 
 export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string | null }): boolean {
   if (!claudeReady()) return false;
@@ -77,3 +86,6 @@ export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string
 export function driverModel(claude: boolean): string {
   return claude ? DRIVER_MODEL : resolveChatModel(process.env.META_MODEL, DEFAULT_CHAT_MODEL);
 }
+
+/** The strong model for hard work, on the same side as the chat. */
+export const expertModel = (claude: boolean): string => (claude ? EXPERT_MODEL : META_EXPERT_MODEL);

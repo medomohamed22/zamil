@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdminUsername } from "@/lib/admin";
-import { aiConfig, claudeReady, saveAiConfig } from "@/lib/ai/config";
+import { aiConfig, claudeEnded, claudeEnds, claudeReady, driverModel, saveAiConfig } from "@/lib/ai/config";
 import { aiChat, usageMicros } from "@/lib/ai/chat";
 import { EVAL_ESTIMATE_USD, evalPlan, runEval } from "@/lib/ai/eval";
-import { DEEP_MODEL, DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
+import { baseUrlFromEnv } from "@/lib/meta/client";
 import { SpendMeter } from "@/lib/ai/spend";
 import { authSession, piDb } from "@/lib/server/pi";
 
@@ -29,10 +30,10 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === "test") {
       const results = await Promise.all(
-        [DRIVER_MODEL, EXPERT_MODEL, DEEP_MODEL].map(async (model) => {
+        [...(claudeEnded() ? [] : [DRIVER_MODEL, EXPERT_MODEL]), driverModel(false), META_EXPERT_MODEL].map(async (model) => {
           const started = Date.now();
           try {
-            const r = await aiChat({ apiKey: "" }, { model, reasoningEffort: "low", maxTokens: 50, signal: req.signal, messages: [{ role: "user", content: "Reply with the single word: ready" }] });
+            const r = await aiChat({ apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() }, { model, reasoningEffort: "low", maxTokens: 50, signal: req.signal, messages: [{ role: "user", content: "Reply with the single word: ready" }] });
             meter.add(`test:${model}`, usageMicros(r.model ?? model, r.usage));
             return { model, ok: Boolean(r.content.trim()), ms: Date.now() - started };
           } catch (e) {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ result: r });
     }
     const [config, spend] = await Promise.all([aiConfig(true), piDb("spend_report", { days: 14 }, req.signal)]);
-    return NextResponse.json({ config, claudeReady: claudeReady(), spend, plan: evalPlan(), estimateUsd: EVAL_ESTIMATE_USD }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ config, claudeReady: claudeReady(), claudeEnds: claudeEnds(), claudeEnded: claudeEnded(), spend, plan: evalPlan(), estimateUsd: EVAL_ESTIMATE_USD }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "failed" }, { status: 502 });
   } finally {

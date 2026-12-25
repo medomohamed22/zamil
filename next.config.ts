@@ -18,11 +18,12 @@ const nextConfig: NextConfig = {
       "./node_modules/@img/sharp-libvips-linuxmusl-*/**/*",
       "./node_modules/@img/sharp-linuxmusl-*/**/*",
       "./node_modules/@img/sharp-wasm32/**/*",
+      "./node_modules/@napi-rs/canvas-linux-x64-musl/**/*",
       "./node_modules/@img/sharp-*-arm64/**/*",
       "./node_modules/@img/sharp-*-arm/**/*",
     ],
   },
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "@napi-rs/canvas"],
   // Safe headers only. No X-Frame-Options / frame-ancestors / COOP / COEP:
   // Pi Browser shows the app inside an iframe and opens SDK popups.
   async headers() {

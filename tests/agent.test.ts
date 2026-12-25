@@ -5,7 +5,7 @@ import type { Tool } from "@/lib/agent/types";
 import { checkFile, scriptErrors } from "@/lib/agent/verify";
 import { AGENT_LIMITS, RESEARCH_UNITS, SCHEDULED_CAP_MICROS, SCHEDULED_UNITS, TASK_CAP_MICROS, TASK_UNITS } from "@/lib/agentLimits";
 import { costMicros } from "@/lib/ai/pricing";
-import { DRIVER_MODEL, EXPERT_MODEL, DEEP_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
 import type { ChatStreamRequest, ChatStreamResult } from "@/lib/meta/client";
 import { parsePlan, parseReview, plainTurns, taskTurns, validTick } from "@/lib/server/tasks";
 import { automationTools, localToUtc, validTz } from "@/lib/tools/automation";
@@ -213,11 +213,11 @@ describe("agent work costs no more than the messages it uses", () => {
     expect(TASK_CAP_MICROS).toBeLessThanOrEqual(TASK_UNITS * message * 1.15);
     expect(SCHEDULED_CAP_MICROS).toBeLessThanOrEqual(SCHEDULED_UNITS * message * 1.15);
   });
-  it("deep research (it also uses the day's deep answer)", () => {
-    const deep = costMicros(DEEP_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 });
+  it("deep research (it also uses two expert answers)", () => {
+    const deep = costMicros(EXPERT_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 });
     // Four searches at the most we measured for one (Meta decides how deep it looks).
     const cost = 4 * 9_000 + costMicros(DRIVER_MODEL, { prompt: 4_000, cached: 0, completion: 300 }) + costMicros(EXPERT_MODEL, { prompt: 5_500, cached: 0, completion: 1_800 });
-    expect(cost).toBeLessThan(deep + RESEARCH_UNITS * message);
+    expect(cost).toBeLessThan(2 * deep + RESEARCH_UNITS * message);
   });
   it("is only for paid passes, research only for Pro", () => {
     expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false, assistants: 0, files: 0, fileChars: 0, records: 0, cards: 0, pages: 0 });

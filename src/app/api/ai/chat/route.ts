@@ -26,10 +26,10 @@ import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/age
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { budgetState, turnCapMicros } from "@/lib/ai/budget";
 import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
-import { DRIVER_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { asksDepth, assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
+import { assessDifficulty, needsExpert, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { buildKit } from "@/lib/server/agentKit";
 import { kickTask, uploadsIn } from "@/lib/server/tasks";
@@ -54,7 +54,7 @@ const SERVER_KEY_LIMIT = 30;
 const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
 /** Retry model when the main one fails twice in a turn. */
-const FALLBACK_MODEL = "muse-spark-1.3";
+const FALLBACK_MODEL = META_EXPERT_MODEL;
 const HISTORY_BUDGET = 32_000;
 
 function errorInfo(err: unknown): { code: AgentErrorCode; message: string } {
@@ -260,7 +260,6 @@ export async function POST(req: NextRequest) {
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),
     appsContext: body.appsContext === true,
-    askedDeep,
     chatId: nonEmptyString(body.chatId)?.slice(0, 80),
     assistantId: nonEmptyString(body.assistantId)?.slice(0, 40),
     clientPython: wantsStream && Array.isArray(body.caps) && body.caps.includes("python"),
@@ -303,7 +302,7 @@ export async function POST(req: NextRequest) {
       auth,
       model,
       // Claude's thinking level is part of its cache, so it stays the same all chat; the expert does the hard thinking.
-      thinking: onClaude ? cfg.effort : thinking,
+      thinking: smart ? "medium" : thinking,
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
       maxTurnMicros: turnCapMicros(msgQuota.tier),
@@ -320,7 +319,7 @@ export async function POST(req: NextRequest) {
             },
           }
         : {}),
-      ...(expert && (askedDeep || (asksDepth(typedText(lastText)) && !docChars && !hasUpload)) ? { forceTool: "ask_expert" } : {}),
+      ...(expert && (askedDeep || (needsExpert(lastText) && !docChars && !hasUpload)) ? { forceTool: "ask_expert" } : {}),
       systemPrompt: system.fixed,
       systemVolatile:
         kit.roleNote +

@@ -3,6 +3,7 @@
  * background task: core tools, groups to load on demand, connected apps, the
  * expert, and the daily limits behind them.
  */
+import { driverModel, expertModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
 import type { ChatTurn, MemoryItem, Tool, ToolContext } from "@/lib/agent/types";
 import type { ToolGroup } from "@/lib/agent/loop";
@@ -48,7 +49,6 @@ export interface KitOptions {
   typed: string;
   /** This chat just used connected apps. */
   appsContext?: boolean;
-  askedDeep?: boolean;
   chatId?: string;
   /** The user's browser can run Python for us. */
   clientPython?: boolean;
@@ -190,17 +190,18 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, files: o.files, kick: o.kick, assistantId: assistant?.id }),
       });
     }
-    if (abilities.research && o.onClaude) {
+    if (abilities.research) {
       groups.push({
         name: "research",
         description: "deep_research: many searches at once and a sourced report",
         tools: [
           researchTool(async () => {
-            const deep = await piQuota(o.uid, "deep", 1, o.signal);
-            if (!deep.ok) throw new Error("Today's deep answer is already used (deep research shares it). Do a normal web_search instead and say so.");
+            // Four searches and a long report cost about two expert answers.
+            const strong = await piQuota(o.uid, "smart", 2, o.signal);
+            if (!strong.ok) throw new Error("Deep research uses 2 expert answers and fewer are left today. Do a normal web_search instead and say so.");
             const m = await piQuota(o.uid, "message", RESEARCH_UNITS, o.signal);
             if (!m.ok) throw new Error(`Deep research uses ${RESEARCH_UNITS} messages and fewer are left today. Do a normal web_search instead and say so.`);
-          }),
+          }, { driver: driverModel(o.onClaude), writer: expertModel(o.onClaude) }),
         ],
       });
     }
@@ -215,12 +216,14 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     }
   }
 
-  const expert = o.onClaude && !trial && limits.smart + limits.deep > 0;
+  // On Meta a hard chat message is answered by the strong model from the start (chat route);
+  // background jobs ask it for the hard part, like on Claude.
+  const expert = (o.onClaude || o.background === true) && !trial && limits.smart > 0;
   if (expert) {
     tools.push(
       expertTool({
-        deep: Boolean(o.askedDeep) && limits.deep > 0,
-        use: async (kind) => (await piQuota(o.uid, kind, 1, o.signal)).ok,
+        model: expertModel(o.onClaude),
+        use: async () => (await piQuota(o.uid, "smart", 1, o.signal)).ok,
         message: o.message,
       }),
     );

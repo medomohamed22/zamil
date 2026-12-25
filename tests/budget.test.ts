@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { assessDifficulty, effortFor, needsExpert } from "@/lib/tools";
 import { budgetState } from "@/lib/ai/budget";
-import { parseAiConfig, usesClaude, DEFAULT_AI_CONFIG } from "@/lib/ai/config";
+import { claudeEnded, claudeEnds, claudeReady, driverModel, expertModel, parseAiConfig, usesClaude, DEFAULT_AI_CONFIG } from "@/lib/ai/config";
 import { costMicros, IMAGE_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 import { EVAL_TASKS, evalPlan, gradeEval } from "@/lib/ai/eval";
-import { DEEP_MODEL, DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { catalog, tierLimits, type Tier } from "@/lib/server/pi";
 
 /** One of each, on the generous side of what we measured (17K-token prompts, 650-token replies). */
@@ -12,7 +13,6 @@ const COST = {
   message: costMicros(DRIVER_MODEL, { prompt: 24_000, cached: 14_000, cacheWrite: 7_000, completion: 1_000 }),
   image: IMAGE_MICROS,
   smart: costMicros(EXPERT_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 }),
-  deep: costMicros(DEEP_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 }),
   search: META_SEARCH_MICROS * 2 + 500,
   code: 1_000,
   app: 0,
@@ -104,6 +104,44 @@ describe("measurement set", () => {
     expect(gradeEval(task("h-logic"), "ANSWER: Mixed", [])).toBe(true);
   });
   it("runs the expensive models on hard tasks only", () => {
-    expect(evalPlan().filter((p) => p.model === DEEP_MODEL).every((p) => p.task.startsWith("h-"))).toBe(true);
+    expect(evalPlan().filter((p) => p.model === META_EXPERT_MODEL).every((p) => p.task.startsWith("h-"))).toBe(true);
+  });
+});
+
+describe("the end of the Claude credit", () => {
+  const all = { ...DEFAULT_AI_CONFIG, mode: "all" as const };
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+  it("moves everyone to Meta after 11 January, Cairo time, with no deploy", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "k");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-11T23:59:00+02:00"));
+    expect(usesClaude(all, { uid: "u" })).toBe(true);
+    vi.setSystemTime(new Date("2027-01-12T00:00:00+02:00"));
+    expect(claudeReady()).toBe(false);
+    expect(usesClaude(all, { uid: "u" })).toBe(false);
+    expect([driverModel(false), expertModel(false)]).toEqual(["muse-ember-1.1", "muse-spark-1.3"]);
+    expect([driverModel(true), expertModel(true)]).toEqual(["claude-haiku-5-5", "claude-sonnet-5-6"]);
+  });
+  it("can be moved or switched off", () => {
+    expect(claudeEnds("never")).toBeNull();
+    expect(claudeEnds("2027-02-01T00:00:00Z")).toBe(Date.parse("2027-02-01T00:00:00Z"));
+    expect(claudeEnds("nonsense")).toBe(claudeEnds(undefined));
+    vi.stubEnv("ZAMIL_CLAUDE_UNTIL", "never");
+    expect(claudeEnded(Date.parse("2030-01-01"))).toBe(false);
+  });
+});
+
+describe("how hard a request is", () => {
+  it("sets the effort: normal or medium", () => {
+    expect(effortFor(assessDifficulty("صباح الخير"))).toBe("low");
+    expect(effortFor(assessDifficulty("اشرحلي قانون نيوتن"))).toBe("medium");
+  });
+  it("sends only really hard questions to the strong model", () => {
+    expect(needsExpert("حلل العرضين دول بعمق وبالارقام")).toBe(true);
+    expect(needsExpert("اثبت ان جذر 2 عدد غير نسبي")).toBe(true);
+    for (const q of ["ازيك", "اشرحلي قانون نيوتن", "ترجم الجملة دي", "اعمل دراسة جدوى في ملف وورد", "اعملي لعبة"]) expect(needsExpert(q), q).toBe(false);
   });
 });

@@ -176,14 +176,13 @@ describe("over the wire (real SDK, local server)", () => {
 
   it("the expert writes straight to the user and ends the turn", async () => {
     const used: string[] = [];
-    const expert = expertTool({ deep: true, message: { role: "user", content: "سؤال صعب" }, use: async (k) => (used.push(k), k === "smart") });
+    const expert = expertTool({ model: "claude-sonnet-5-6", message: { role: "user", content: "سؤال صعب" }, use: async () => (used.push("smart"), true) });
     const { result, requests, spent } = run(() => ({ content: "", toolCalls: [call("ask_expert", '{"task":"solve"}')], finishReason: "tool_calls" }), { tools: [expert], forceTool: "ask_expert" });
     const r = await result;
     expect(r.reply.text).toBe("الحل 42");
     expect(requests).toHaveLength(1);
     expect(requests[0].toolChoice).toEqual({ name: "ask_expert" });
-    // Deep was used up, so the regular expert answered.
-    expect(used).toEqual(["deep", "smart"]);
+    expect(used).toEqual(["smart"]);
     expect(r.reply.usage?.expert).toBe("claude-sonnet-5-6");
     expect(spent.some(([k, m]) => k === "expert:claude-sonnet-5-6" && m > 0)).toBe(true);
     expect(headers.at(-1)).toContain("server-side-fallback");

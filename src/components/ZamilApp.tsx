@@ -63,11 +63,11 @@ import {
   unionById,
   type Account,
 } from "@/lib/client/sync";
+import { saveLang } from "@/lib/client/saveLang";
 import { inPiBrowser, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
 import { Icon } from "@/components/icons";
 import {
   detectInitialLang,
-  LANG_STORAGE_KEY,
   t,
   type UILang,
 } from "@/lib/i18n";
@@ -393,11 +393,7 @@ export default function ZamilApp() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, lang);
-    } catch {
-      // Storage unavailable — the setting still applies in memory.
-    }
+    saveLang(lang);
   }, [lang]);
 
   // Theme: toggle the .dark class on <html> + persistence.

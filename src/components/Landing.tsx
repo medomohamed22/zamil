@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
 import { FREE_TRIAL, tierLimits } from "@/lib/server/pi";
 import { LandingStart } from "./LandingStart";
+import { LangSwitch } from "./LangSwitch";
 
 type Lang = "en" | "ar";
 
@@ -36,7 +37,7 @@ const COPY = {
     privacy: "الخصوصية",
     terms: "الشروط",
     switchTo: "English",
-    switchHref: "/",
+    switchHref: "/?lang=en",
   },
 } as const;
 
@@ -56,10 +57,7 @@ export function Landing({ lang }: { lang: Lang }) {
     >
       <header className="mx-auto flex h-14 w-full max-w-6xl shrink-0 items-center justify-between px-5 sm:h-16">
         <span className="font-display text-3xl font-semibold">Zamil</span>
-        <Link href={c.switchHref} className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-900">
-          <Icon name="globe" className="h-4 w-4" />
-          {c.switchTo}
-        </Link>
+        <LangSwitch to={lang === "ar" ? "en" : "ar"} href={c.switchHref} label={c.switchTo} />
       </header>
 
       <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 items-center gap-16 px-6 lg:grid-cols-[1.1fr_1fr]">

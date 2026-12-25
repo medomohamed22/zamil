@@ -20,8 +20,8 @@ export function detectInitialLang(): UILang {
       // Ignore storage errors.
     }
   }
-  // English is the default; Arabic is one tap away (Settings, or /ar).
-  return "en";
+  // Nothing chosen yet: Arabic for a phone in Arabic, English for the rest.
+  return typeof navigator !== "undefined" && /^ar(-|$)/i.test(navigator.language) ? "ar" : "en";
 }
 
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;

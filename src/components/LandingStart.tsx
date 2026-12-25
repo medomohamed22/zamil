@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { buyWithPi, getQuote, inPiBrowser, readSession, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
 import { copyText } from "@/lib/client/chatUtils";
+import { saveLang } from "@/lib/client/saveLang";
 import { track } from "@/lib/client/track";
 import { t } from "@/lib/i18n";
 import { passFeatures, PASSES, type Limits, type Pass } from "@/lib/planFeatures";
@@ -125,6 +126,8 @@ export function LandingStart({ lang, limits, trial }: { lang: "en" | "ar"; limit
   }, [wanted]);
 
   const go = (to: Step) => {
+    // The chat opens in the language of the page someone started from.
+    if (to && !signedIn) saveLang(lang);
     setBuying(null);
     if (to) window.location.hash = to;
     else {

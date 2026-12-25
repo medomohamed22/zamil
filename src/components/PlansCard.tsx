@@ -4,7 +4,7 @@ import { fetchMe } from "@/lib/client/me";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { track } from "@/lib/client/track";
 import { buyWithPi, getQuote, inPiBrowser } from "@/lib/client/pi";
-import { AGENT_LIMITS } from "@/lib/agentLimits";
+import { passFeatures, type Pass } from "@/lib/planFeatures";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
@@ -156,19 +156,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
               </p>
               <ul className="mt-3 flex-1 space-y-1 text-[13px] text-neutral-600 dark:text-neutral-300">
                 {lim ? (
-                  <>
-                    <li>{t(lang, "featMessages").replace("{n}", String(lim.message))}</li>
-                    <li>{t(lang, "featImages").replace("{n}", String(lim.image))}</li>
-                    <li>{t(lang, "featSearch").replace("{n}", String(lim.search))}</li>
-                    <li>{t(lang, "featSmart").replace("{n}", String(lim.smart))}</li>
-                    {lim.deep > 0 && <li>{t(lang, "featDeep").replace("{n}", String(lim.deep))}</li>}
-                    <li>{t(lang, "featAgent").replace("{s}", String(AGENT_LIMITS[it.id as Tier].schedules)).replace("{r}", String(AGENT_LIMITS[it.id as Tier].reminders))}</li>
-                    <li>{t(lang, "featStudio").replace("{a}", String(AGENT_LIMITS[it.id as Tier].assistants)).replace("{f}", String(AGENT_LIMITS[it.id as Tier].files))}</li>
-                    <li>{t(lang, "featSpace").replace("{r}", AGENT_LIMITS[it.id as Tier].records.toLocaleString("en-US")).replace("{c}", AGENT_LIMITS[it.id as Tier].cards.toLocaleString("en-US")).replace("{p}", String(AGENT_LIMITS[it.id as Tier].pages))}</li>
-                    {AGENT_LIMITS[it.id as Tier].research && <li>{t(lang, "featResearch")}</li>}
-                    {lim.app > 0 && <li>{t(lang, "featApps").replace("{n}", String(lim.app))}</li>}
-                    {it.id === "pro" && <li className="font-semibold text-black dark:text-white">{t(lang, "featVideoSoon")}</li>}
-                  </>
+                  passFeatures(lang, it.id as Pass, lim).map((f) => <li key={f}>{f}</li>)
                 ) : (
                   <li>{t(lang, "featImagePack")}</li>
                 )}

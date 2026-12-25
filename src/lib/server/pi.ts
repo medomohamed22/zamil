@@ -227,7 +227,7 @@ export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
     // Free = a one-time trial of a few short messages (lifetime, not daily): no images, web search, code or apps.
-    free: { message: t("FREE", "MESSAGE", 5), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0), search: t("FREE", "SEARCH", 0), deep: t("FREE", "DEEP", 0) },
+    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0), search: t("FREE", "SEARCH", 0), deep: t("FREE", "DEEP", 0) },
     weekly: { message: t("WEEKLY", "MESSAGE", 25), image: t("WEEKLY", "IMAGE", 2), code: t("WEEKLY", "CODE", 5), smart: t("WEEKLY", "SMART", 1), app: t("WEEKLY", "APP", 8), search: t("WEEKLY", "SEARCH", 3), deep: t("WEEKLY", "DEEP", 0) },
     plus: { message: t("PLUS", "MESSAGE", 30), image: t("PLUS", "IMAGE", 2), code: t("PLUS", "CODE", 5), smart: t("PLUS", "SMART", 1), app: t("PLUS", "APP", 12), search: t("PLUS", "SEARCH", 4), deep: t("PLUS", "DEEP", 0) },
     pro: { message: t("PRO", "MESSAGE", 50), image: t("PRO", "IMAGE", 4), code: t("PRO", "CODE", 15), smart: t("PRO", "SMART", 3), app: t("PRO", "APP", 25), search: t("PRO", "SEARCH", 6), deep: t("PRO", "DEEP", 0) },

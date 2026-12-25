@@ -505,3 +505,12 @@ a[role="button"]:active {
 .zamil-docx section.docx * {
   overflow-wrap: anywhere;
 }
+
+/* The start sheet of the first page: up from the bottom on phones, a soft fade on wide screens. */
+@keyframes zamil-sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+.zamil-sheet[open] { animation: zamil-sheet-up 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .zamil-sheet[open] { animation: none; }
+}

@@ -56,7 +56,7 @@ describe("pricing", () => {
       ["images", 0.99, 30],
     ]);
     const l = tierLimits();
-    expect(l.free).toEqual({ message: 5, image: 0, code: 0, smart: 0, app: 0, search: 0, deep: 0 });
+    expect(l.free).toEqual({ message: 10, image: 0, code: 0, smart: 0, app: 0, search: 0, deep: 0 });
     expect(l.pro.message).toBe(50);
     expect([l.free.deep, l.weekly.deep, l.plus.deep, l.pro.deep]).toEqual([0, 0, 0, 0]);
     expect([l.free.smart, l.weekly.smart, l.plus.smart, l.pro.smart]).toEqual([0, 1, 1, 3]);

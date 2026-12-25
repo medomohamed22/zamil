@@ -1,7 +1,7 @@
 // A stand-in for the website while testing the app in the emulator: made-up data, no accounts, no AI cost.
 //   node scripts/mock-server.mjs        (the app reaches it at http://localhost:3999: adb reverse tcp:3999 tcp:3999)
 // Its web parts (/embed and what it loads) come from `next start -p 3118` of this repository.
-// The words of a message pick the reply: "سجل" → record + deck + page cards, "صفحة" → a mini app,
+// The words of a message pick the reply: "سجل" → record + deck + page cards, "صفحة" → a mini app, "ايميل" → a draft card,
 // "جدول" → a table, "خطأ" → an error, "فيديو" → a scene (checked on the phone first), "مشروع" → a code project,
 // "مخطط" → a diagram, "بايثون" → Python on the phone, "مونتاج" → an edit of the last attached video, anything else → a normal streamed answer.
 import http from "node:http";
@@ -30,7 +30,10 @@ const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64");
 const SCENE = { title: "عرض الجمعة", code: "const config={width:540,height:540,duration:2,fps:15};\nfunction draw(k){k.bg('#0f172a');k.circle(k.cx,k.cy+Math.sin(k.t*4)*60,70,{fill:'#38bdf8'});k.text('زميل',{x:k.cx,y:90,size:54,weight:700,color:'#fff'});}" };
 let lastMedia = "";
 const studio = (name, job) => ({ name: `${name}.studio`, mime: "application/x-zamil-studio", base64: b64(job), size: 1, spec: '{"id":"scn_0123456789ab"}' });
+const L7 = (message, image, search, smart, app) => ({ message, image, code: 5, smart, app, search, deep: 0 });
+const PLANS = { items: [{ id: "weekly", days: 7, pi: 26.17 }, { id: "plus", days: 30, pi: 78.86 }, { id: "pro", days: 30, pi: 175.45 }], limits: { free: L7(10, 0, 0, 0, 0), weekly: L7(25, 2, 3, 1, 8), plus: L7(30, 2, 4, 1, 12), pro: L7(50, 4, 6, 3, 25) } };
 function reply(text) {
+  if (/ايميل/.test(text)) return { text: "تحب أخليه أقصر؟", steps: [{ id: "s1", name: "run_steps", detail: "web_fetch ×3 · weather ×2", status: "done", startedAt: 1, endedAt: 2100 }], draft: { subject: "اعتذار عن الغياب غدًا", body: "حضرة الأستاذ أحمد،\n\nأعتذر عن الحضور غدًا لوجود موعد طبي.\n\nمع خالص التحية،" } };
   if (/فيديو/.test(text)) return { text: "الفيديو جاهز.", steps: [], files: [studio("عرض الجمعة", SCENE)], call: { kind: "studio", job: SCENE, code: "" } };
   if (/مونتاج/.test(text)) return { text: "قصصت أول ثانية.", steps: [], files: [studio("قص", { title: "قص", recipe: { parts: [{ file: lastMedia, from: 0, to: 1 }] } })] };
   if (/بايثون/.test(text)) return { text: "حسبتها على جهازك.", steps: [], call: { kind: "python", code: "print(sum(range(101)))" } };
@@ -94,6 +97,7 @@ http
       }
       return res.end(`data: ${JSON.stringify({ type: "done", reply: r })}\n\n`);
     }
+    if (path === "/api/pi/plans") return json(PLANS);
     if (path === "/api/space") return json(space[q.do]?.() ?? { ok: true });
     if (path === "/api/pi/me")
       return json({ user: { uid: "test", username: "tester", tier: "pro", plan: "pro", plan_until: "2099-01-01", extra_images: 0 }, used: { message: 12 }, limits: LIMITS, allLimits: { free: LIMITS, weekly: LIMITS, plus: LIMITS, pro: LIMITS }, catalog: [], trialInputChars: 2000, payments: [] });

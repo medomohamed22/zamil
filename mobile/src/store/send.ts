@@ -177,7 +177,7 @@ async function executeTurn(
         client: "android",
         runId,
         steer: true,
-        caps: studioCaps(),
+        caps: [...studioCaps(), "draft"],
         ...(chat.assistant ? { assistantId: chat.assistant.id } : {}),
         tz: deviceTz(),
       }),

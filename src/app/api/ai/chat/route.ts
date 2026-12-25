@@ -433,8 +433,8 @@ export async function POST(req: NextRequest) {
       if (items.length) reply.suggestions = items;
     }
     reply.text = tidyReply(reply.text, lastText);
-    // The Android app (up to 1.5.0) has no draft card: there the draft is part of the text.
-    if (reply.draft && body.client === "android") reply.text = `${[reply.draft.subject && `**${reply.draft.subject}**`, reply.draft.body, "---", reply.text].filter(Boolean).join("\n\n")}`;
+    // The Android app up to 1.5.0 has no draft card: there the draft is part of the text.
+    if (reply.draft && body.client === "android" && !(Array.isArray(body.caps) && body.caps.includes("draft"))) reply.text = `${[reply.draft.subject && `**${reply.draft.subject}**`, reply.draft.body, "---", reply.text].filter(Boolean).join("\n\n")}`;
     if (newSummary) reply.summary = newSummary;
     const learn = learnFrom({
       tools: result.toolsUsed,

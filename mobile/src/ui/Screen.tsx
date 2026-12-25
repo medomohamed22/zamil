@@ -38,7 +38,7 @@ export function Screen({ title, children, right, scroll = true }: { title: strin
   );
 }
 
-export function Section({ title, children }: { title?: string; children: ReactNode }) {
+export function Section({ title, bare, children }: { title?: string; /** No box around it: the content has its own. */ bare?: boolean; children: ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: 6 }}>
@@ -47,7 +47,7 @@ export function Section({ title, children }: { title?: string; children: ReactNo
           {title}
         </Txt>
       ) : null}
-      <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.xl, overflow: "hidden" }}>{children}</View>
+      <View style={bare ? undefined : { borderWidth: 1, borderColor: c.border, borderRadius: radius.xl, overflow: "hidden" }}>{children}</View>
     </View>
   );
 }

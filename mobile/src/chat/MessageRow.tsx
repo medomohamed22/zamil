@@ -16,6 +16,8 @@ import { Press } from "~/ui/Press";
 import { toast } from "~/ui/Toast";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
+import { DraftCard } from "./DraftCard";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { Markdown } from "./Markdown";
 import { kindOf, StudioWeb } from "./StudioWeb";
 import { FileCard, ImageGrid, PendingImage } from "./Media";
@@ -128,6 +130,7 @@ function AgentMessage({ message: m, isLast, onSuggestion }: { message: ChatMessa
       {m.todos?.length ? <TodoList todos={m.todos} /> : null}
       {empty && !m.steps?.length ? <TypingDots /> : null}
       {m.text ? <Markdown text={m.text} sources={m.sources} /> : null}
+      {m.draft ? <DraftCard draft={m.draft} /> : null}
       {m.pendingImages?.map((p) => <PendingImage key={p.id} width={p.width} height={p.height} />)}
       {m.images?.length ? <ImageGrid images={m.images.filter((i) => i.url)} /> : null}
       {m.files?.map((f) => {
@@ -191,6 +194,7 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
   const chatId = useChats((s) => s.activeId);
   const updateMessage = useChats((s) => s.updateMessage);
   const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
   const act = (icon: IconName, label: string, run: () => void, active?: boolean) => (
     <Press key={label} onPress={run} accessibilityLabel={label} hitSlop={6} style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17 }}>
       <Icon name={icon} size={17} color={active ? c.text : c.muted} strokeWidth={active ? 2.2 : 1.8} />
@@ -198,6 +202,7 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
   );
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 6, marginStart: -8 }}>
+      {asking ? <FeedbackSheet message={m} onClose={() => setAsking(false)} /> : null}
       {act(copied ? "check" : "copy", t("copy"), async () => {
         await Clipboard.setStringAsync(m.text ?? "");
         setCopied(true);
@@ -210,7 +215,10 @@ function ReplyActions({ message: m, canRegenerate }: { message: ChatMessage; can
       }, m.feedback === "like")}
       {act("thumb-down", t("dislike"), () => {
         if (!chatId) return;
-        if (m.feedback !== "dislike") track("disliked");
+        if (m.feedback !== "dislike") {
+          track("disliked");
+          setAsking(true);
+        }
         updateMessage(chatId, m.id, { feedback: m.feedback === "dislike" ? undefined : "dislike" });
       }, m.feedback === "dislike")}
       {act("share", t("share"), () => void Share.share({ message: m.text ?? "" }))}

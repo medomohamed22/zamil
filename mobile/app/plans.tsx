@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Linking, View } from "react-native";
 import { useLang, useT } from "~/lib/i18n";
 import { useMe } from "~/store/me";
-import { Button } from "~/ui/Button";
+import { Passes } from "~/screens/Passes";
 import { Row, Screen, Section } from "~/ui/Screen";
 import { Txt } from "~/ui/Txt";
 import { radius, useColors } from "~/ui/theme";
@@ -77,10 +77,17 @@ export default function Plans() {
             })
         )}
       </Section>
-      <Txt size={13.5} muted>
+      {tier === "free" ? (
+        <Txt size={13.5} muted>
+          {lang === "ar" ? `التجربة المجانية ${me?.limits.message ?? 10} رسائل، مرة واحدة لكل حساب.` : `The free trial is ${me?.limits.message ?? 10} messages, one time per account.`}
+        </Txt>
+      ) : null}
+      <Section title={lang === "ar" ? "الباقات" : "Passes"} bare>
+        <Passes onBuy={buy} />
+      </Section>
+      <Txt size={13} muted>
         {t("buyInPiBrowser")}
       </Txt>
-      <Button label={tier === "free" ? (lang === "ar" ? "اشترك بـ Pi" : "Get a pass with Pi") : lang === "ar" ? "تجديد أو ترقية" : "Renew or upgrade"} icon="sparkle" onPress={buy} full />
     </Screen>
   );
 }

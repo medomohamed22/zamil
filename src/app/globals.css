@@ -396,30 +396,6 @@ a[role="button"]:active {
 }
 
 /* Image being created: slowly drifting soft light. */
-@keyframes zamil-aurora {
-  0% {
-    transform: translate(-12%, -8%) rotate(0deg) scale(1.1);
-  }
-  50% {
-    transform: translate(10%, 8%) rotate(180deg) scale(1.25);
-  }
-  100% {
-    transform: translate(-12%, -8%) rotate(360deg) scale(1.1);
-  }
-}
-.zamil-aurora {
-  background:
-    radial-gradient(40% 40% at 30% 35%, rgba(0, 0, 0, 0.1), transparent 70%),
-    radial-gradient(35% 35% at 70% 65%, rgba(0, 0, 0, 0.08), transparent 70%),
-    radial-gradient(30% 30% at 60% 25%, rgba(0, 0, 0, 0.06), transparent 70%);
-  animation: zamil-aurora 9s ease-in-out infinite;
-}
-.dark .zamil-aurora {
-  background:
-    radial-gradient(40% 40% at 30% 35%, rgba(255, 255, 255, 0.12), transparent 70%),
-    radial-gradient(35% 35% at 70% 65%, rgba(255, 255, 255, 0.09), transparent 70%),
-    radial-gradient(30% 30% at 60% 25%, rgba(255, 255, 255, 0.07), transparent 70%);
-}
 @keyframes zamil-breathe {
   0%,
   100% {
@@ -469,7 +445,6 @@ a[role="button"]:active {
   }
   .zamil-md > *,
   .zamil-text-shimmer,
-  .zamil-aurora,
   .zamil-breathe,
   .zamil-swap,
   .zamil-reveal,
@@ -513,4 +488,31 @@ a[role="button"]:active {
 .zamil-sheet[open] { animation: zamil-sheet-up 0.22s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .zamil-sheet[open] { animation: none; }
+}
+
+/* A picture being made: ink spots behind a sheet full of round holes. */
+.zamil-dots { --sheet: #f5f5f5; --dot: #dedede; --ink: 0 0 0; background: var(--dot); }
+.dark .zamil-dots { --sheet: #171717; --dot: #2e2e2e; --ink: 255 255 255; }
+.zamil-dots-sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--sheet);
+  -webkit-mask: radial-gradient(circle, transparent 2px, #000 2.7px) center / 14px 14px;
+  mask: radial-gradient(circle, transparent 2px, #000 2.7px) center / 14px 14px;
+}
+.zamil-dots::after { content: ""; position: absolute; inset: -1px; border: 2.5px solid var(--sheet); border-radius: inherit; pointer-events: none; }
+.zamil-dots-x, .zamil-dots-y { position: absolute; inset: 0; will-change: transform; }
+.zamil-dots i { position: absolute; left: 0; top: 0; width: 78%; height: 78%; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--ink)), rgb(var(--ink) / 0.75) 35%, rgb(var(--ink) / 0)); }
+.zamil-dots .is-second i { width: 58%; height: 58%; }
+/* Two rhythms that don't line up, so the pattern never seems to repeat. */
+.zamil-dots-x { animation: zamil-dots-x1 3.4s ease-in-out infinite alternate; }
+.zamil-dots-y { animation: zamil-dots-y1 4.7s ease-in-out infinite alternate; }
+.zamil-dots-x.is-second { animation: zamil-dots-x2 4.7s ease-in-out infinite alternate; }
+.is-second .zamil-dots-y { animation: zamil-dots-y2 3.4s ease-in-out infinite alternate; }
+@keyframes zamil-dots-x1 { from { transform: translateX(-16%); } to { transform: translateX(39%); } }
+@keyframes zamil-dots-y1 { from { transform: translateY(-12%); } to { transform: translateY(38%); } }
+@keyframes zamil-dots-x2 { from { transform: translateX(56%); } to { transform: translateX(-6%); } }
+@keyframes zamil-dots-y2 { from { transform: translateY(55%); } to { transform: translateY(10%); } }
+@media (prefers-reduced-motion: reduce) {
+  .zamil-dots-x, .zamil-dots-y { animation: none !important; }
 }

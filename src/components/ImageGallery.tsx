@@ -96,33 +96,45 @@ function Lightbox({
   );
 }
 
-/** Calm progress for an image being made (typical render ≈ 15 s): rotating
- *  status words and a bar that eases toward 95% until the image arrives. */
+/** What is happening, in words that change every few seconds. */
 function Progress({ lang }: { lang: UILang }) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setElapsed((v) => v + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
   const words =
     lang === "ar"
       ? ["بيرسم الفكرة…", "بيضيف التفاصيل…", "بيظبط الألوان والإضاءة…", "لمسات أخيرة…"]
       : ["Sketching the idea…", "Adding details…", "Balancing light and color…", "Final touches…"];
-  const word = words[Math.min(words.length - 1, Math.floor(elapsed / 4))];
-  const pct = Math.round(95 * (1 - Math.exp(-elapsed / 9)));
+  const [n, setN] = useState(0);
+  const last = words.length - 1;
+  useEffect(() => {
+    const id = setInterval(() => setN((v) => Math.min(last, v + 1)), 4000);
+    return () => clearInterval(id);
+  }, [last]);
   return (
-    <>
-      <span key={word} className="zamil-swap text-xs font-medium" dir="auto">
-        {word}
-      </span>
-      <div className="absolute inset-x-4 bottom-4 h-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
-        <div className="h-full rounded-full bg-black/70 transition-[width] duration-1000 ease-out dark:bg-white/80" style={{ width: `${Math.max(4, pct)}%` }} />
-      </div>
-    </>
+    <span key={n} className="zamil-swap block whitespace-nowrap" dir="auto">
+      {words[n]}
+    </span>
   );
 }
 
-/** Generated images under a reply, with shimmering placeholders while they render. */
+/**
+ * While a picture is being made: a square of dots with two soft spots wandering behind them, so the dots
+ * darken and fade like a picture coming up. The same as in the app. Only the spots move (CSS transforms).
+ */
+function PendingImage({ lang, small }: { lang: UILang; small: boolean }) {
+  return (
+    <div role="status" aria-label={t(lang, "creatingImage")} className="zamil-dots animate-zamil-pop relative aspect-square w-full max-w-sm overflow-hidden rounded-3xl">
+      <div className="zamil-dots-x" aria-hidden="true"><div className="zamil-dots-y"><i /></div></div>
+      <div className="zamil-dots-x is-second" aria-hidden="true"><div className="zamil-dots-y"><i /></div></div>
+      <div className="zamil-dots-sheet" aria-hidden="true" />
+      {!small && (
+        <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-[13px] font-semibold dark:bg-black">
+          <Progress lang={lang} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Generated images under a reply, with a moving placeholder while they render. */
 export function ImageGallery({
   images,
   pending,
@@ -145,22 +157,7 @@ export function ImageGallery({
   return (
     <div className={`mt-2.5 grid gap-2 ${single ? "grid-cols-1" : "grid-cols-2"}`}>
       {waiting.map((p) => (
-        <div
-          key={p.id}
-          role="status"
-          aria-label={t(lang, "creatingImage")}
-          style={{ aspectRatio: `${p.width} / ${p.height}` }}
-          className="animate-zamil-pop relative w-full max-w-sm overflow-hidden rounded-2xl border border-black/5 bg-neutral-100 dark:border-white/10 dark:bg-neutral-900"
-        >
-          <div className="zamil-aurora absolute -inset-1/4" aria-hidden="true" />
-          <div className="animate-zamil-shimmer absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent dark:via-white/5" aria-hidden="true" />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4 text-center text-neutral-600 dark:text-neutral-300">
-            <span className="zamil-breathe flex h-11 w-11 items-center justify-center rounded-full bg-white/80 shadow-sm dark:bg-black/50">
-              <Icon name="sparkle" className="h-5 w-5" />
-            </span>
-            <Progress lang={lang} />
-          </div>
-        </div>
+        <PendingImage key={p.id} lang={lang} small={!single} />
       ))}
       {images.map((img) =>
         img.url && !broken.has(img.id) ? (

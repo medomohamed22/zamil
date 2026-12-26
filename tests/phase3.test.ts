@@ -129,12 +129,10 @@ describe("todo_write", () => {
 
 describe("zip bomb guard", () => {
   it("measures real Office files and refuses a forged huge one", async () => {
-    const { zipUncompressedSize } = await import("@/lib/extract");
+    const { openZipSafely } = await import("@/lib/extract/safe");
     const f = (await createDocx({ title: "x" })).files![0];
     const bytes = new Uint8Array(Buffer.from(f.base64, "base64"));
-    const size = zipUncompressedSize(bytes)!;
-    expect(size).toBeGreaterThan(1000);
-    expect(size).toBeLessThan(5_000_000);
+    expect(openZipSafely(bytes)).toContain("word/document.xml");
     // Forge every entry's uncompressed size to 1 GB.
     const forged = bytes.slice();
     const v = new DataView(forged.buffer);

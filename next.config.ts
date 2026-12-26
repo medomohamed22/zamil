@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+const SUPABASE = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
+/**
+ * What our own pages may load. Watching only for now: browsers report what it would block to
+ * /api/csp-report (shown in /admin), and it is enforced once it is clean inside Pi Browser.
+ * 'unsafe-inline' is needed by the pages Next.js builds ahead of time.
+ */
+const PAGE_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://sdk.minepi.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `media-src 'self' data: blob: ${SUPABASE}`,
+  `connect-src 'self' data: blob: ${SUPABASE} https://*.minepi.com`,
+  "worker-src 'self' blob:",
+  "frame-src 'self' data: blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "report-uri /api/csp-report",
+].join("; ");
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -9,7 +31,6 @@ const nextConfig: NextConfig = {
     "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*"],
     "/api/tasks": ["./skills/**/*", "./assets/fonts/**/*"],
     "/api/tasks/tick": ["./skills/**/*", "./assets/fonts/**/*"],
-    "/api/health/render": ["./assets/fonts/**/*"],
   },
   // Vercel functions run on Linux x64 (glibc): sharp's musl and WebAssembly
   // builds are never used there, but would add ~27 MB to every function.
@@ -37,6 +58,8 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "geolocation=(self), usb=(), serial=(), bluetooth=(), hid=()" },
         ],
       },
+      // Enforced already: no plug-ins, and nothing can change where the page's addresses point.
+      { source: "/((?!api/|_next/|pyodide/|studio/|py/|p/).*)", headers: [{ key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'" }, { key: "Content-Security-Policy-Report-Only", value: PAGE_POLICY }] },
       // Published pages run in a frame that may never lead anywhere else (see lib/lockedPage).
       { source: "/p/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-src 'self'; object-src 'none'; base-uri 'self'" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // Python runs in a frame with no origin of its own: it can load these files and nothing else.
@@ -76,6 +99,8 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       fs: { browser: "./src/lib/empty-module.ts" },
       path: { browser: "./src/lib/empty-module.ts" },
+      // unzipper (inside exceljs) can read from Amazon S3; we never do, and the package isn't installed.
+      "@aws-sdk/client-s3": "./src/lib/empty-module.ts",
     },
     rules: {
       "*.css": {

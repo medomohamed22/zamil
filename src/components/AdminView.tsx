@@ -6,6 +6,7 @@ import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { piAuthHeader } from "@/lib/client/pi";
 import { AdminAi } from "./AdminAi";
 import { AdminQuality } from "./AdminQuality";
+import { AdminSecurity } from "./AdminSecurity";
 import { AdminPages } from "./AdminPages";
 import { AdminInsights } from "./AdminInsights";
 import type { DayStats } from "@/lib/admin";
@@ -340,6 +341,7 @@ export function AdminView() {
               </section>
             </div>
 
+            <AdminSecurity lang={lang} />
             <AdminPages lang={lang} />
             <AdminQuality lang={lang} />
             <AdminInsights lang={lang} />

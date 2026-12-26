@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import { piDb } from "@/lib/server/pi";
-import { isAdminUsername } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { CLAUDE_UNTIL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "./models";
 
@@ -77,7 +77,7 @@ export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string
   if (!claudeReady()) return false;
   if (cfg.mode === "all") return true;
   if (cfg.mode === "meta") return false;
-  if (isAdminUsername(user.username)) return true;
+  if (isAdmin(user)) return true;
   if (cfg.mode === "admin") return false;
   return parseInt(createHash("sha256").update(`ai:${user.uid}`).digest("hex").slice(0, 8), 16) % 100 < cfg.percent;
 }

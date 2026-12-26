@@ -21,6 +21,8 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { noteSecurity } from "./security";
+
 export const PI_API = "https://api.minepi.com/v2";
 
 /* ------------------------------ Per-host app config ------------------------------ */
@@ -126,6 +128,12 @@ export function sessionFromHeaders(headers: Headers): Session | null {
   return s;
 }
 
+/** A token that was never ours (an old one that simply ran out isn't suspicious). */
+function forged(headers: Headers): boolean {
+  const t = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "")?.[1];
+  return Boolean(t) && !verifySession(t, 0);
+}
+
 /* ------------------------------ Revocation ------------------------------ */
 
 /** Per-instance cache: sid → revoked?, with when it was checked. */
@@ -138,6 +146,7 @@ const REVOKE_CHECK_MS = 60_000;
  */
 export async function authSession(headers: Headers): Promise<Session | null> {
   const s = sessionFromHeaders(headers);
+  if (!s && forged(headers)) noteSecurity("bad_token", headers, "token");
   if (!s?.sid) return s; // Tokens from before revocation existed simply expire.
   const hit = revokedCache.get(s.sid);
   if (hit && (hit.revoked || Date.now() - hit.at < REVOKE_CHECK_MS)) return hit.revoked ? null : s;

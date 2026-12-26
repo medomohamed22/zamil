@@ -9,7 +9,7 @@ import { SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { agentDb, authSession, piDb, type Tier } from "@/lib/server/pi";
 import { noteFile } from "@/lib/server/fileNotes";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit, rateLimit } from "@/lib/server/rateLimit";
 import { indexParts } from "@/lib/tools/library";
 
 export const maxDuration = 60;
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     if (b.action === "draft_assistant") {
       const idea = str(b.idea, 1_000);
       if (!idea) return no("bad_request");
-      if (!rateLimit(`assistant:${uid}`, 12, 3_600_000).ok) return no("rate_limited", 429);
+      if (!(await sharedLimit("assistant", uid, 12, 3_600_000)).ok) return no("rate_limited", 429);
       const meter = new SpendMeter();
       try {
         const model = driverModel(usesClaude(await aiConfig(), session));

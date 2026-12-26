@@ -16,6 +16,16 @@ export function isAdminUsername(username: string | undefined | null, env?: strin
   return Boolean(username) && adminUsernames(env).includes(String(username).toLowerCase());
 }
 
+/**
+ * Whether this signed-in user is the owner: the username AND the Pi uid (ZAMIL_ADMIN_UID, comma-separated).
+ * A Pi uid belongs to one user in one app, so a token made for another Pi app can never pass, even with the
+ * owner's name in it. Without the variable nobody is the owner. Server only; the page uses the name just to show the button.
+ */
+export function isAdmin(user: { uid?: string | null; username?: string | null } | null | undefined, uids: string | undefined = process.env.ZAMIL_ADMIN_UID, names?: string): boolean {
+  if (!user?.uid || !isAdminUsername(user.username, names)) return false;
+  return (uids ?? "").split(",").map((x) => x.trim()).filter(Boolean).includes(user.uid);
+}
+
 /** Per-item prices in USD (tokens are priced in lib/ai/pricing). */
 export const MEDIA_PRICES = { image: IMAGE_MICROS / 1e6, videoPerSecond: 0.08, videoSeconds: 8, search: META_SEARCH_MICROS / 1e6 };
 

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import ExcelJS from "exceljs";
+import { assertRealFile } from "@/lib/extract/safe";
 import { authSession } from "@/lib/server/pi";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ROWS = 300;
@@ -40,14 +41,16 @@ function cellText(cell: ExcelJS.Cell): string {
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (!rateLimit(`preview:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("preview", session.uid, 60, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (Number(req.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return NextResponse.json({ error: "too_large" }, { status: 413 });
   try {
     const form = await req.formData();
     const f = form.get("file");
     if (!(f instanceof File) || f.size > MAX_BYTES) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    const bytes = await f.arrayBuffer();
+    assertRealFile(new Uint8Array(bytes), "xlsx");
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await f.arrayBuffer());
+    await wb.xlsx.load(bytes);
     const sheets = wb.worksheets.slice(0, 10).map((ws) => {
       const rows: string[][] = [];
       ws.eachRow({ includeEmpty: false }, (row) => {

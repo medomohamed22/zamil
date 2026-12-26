@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sweepUploads } from "@/lib/server/uploads";
+import { noteSecurity } from "@/lib/server/security";
 import { pushToUsers } from "@/lib/server/push";
 import { agentDb, notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/pi";
 
@@ -14,6 +15,7 @@ import { agentDb, notifyPi, piAppForHost, piDb, sameSecret } from "@/lib/server/
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!sameSecret(req.headers.get("authorization"), secret ? `Bearer ${secret}` : undefined)) {
+    noteSecurity("bad_secret", req.headers, "cron");
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const app = piAppForHost(null);
@@ -50,7 +52,7 @@ export async function GET(req: NextRequest) {
   let alerted = false;
   if (dbMb !== null && dbMb >= alertMb) {
     console.warn(`[zamil] database is ${dbMb} MB (alert at ${alertMb} MB)`);
-    const admin = process.env.ZAMIL_ADMIN_UID?.trim();
+    const admin = process.env.ZAMIL_ADMIN_UID?.split(",")[0].trim();
     if (admin) {
       alerted =
         (await notifyPi(app, [

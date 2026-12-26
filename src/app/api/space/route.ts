@@ -3,7 +3,7 @@ import { AGENT_LIMITS } from "@/lib/agentLimits";
 import { SpendMeter } from "@/lib/ai/spend";
 import { agentDb, authSession, piDb, type Tier } from "@/lib/server/pi";
 import { PublishError, publishPage, SITE } from "@/lib/server/pages";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 import { track } from "@/lib/server/track";
 import { loadMiniApp } from "@/lib/tools/miniApps";
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   const no = (error: string, status = 400, more = {}) => NextResponse.json({ error, ...more }, { status });
   try {
     if (action === "publish") {
-      if (!rateLimit(`publish:${uid}`, 10, 3_600_000).ok) return no("rate_limited", 429);
+      if (!(await sharedLimit("publish", uid, 10, 3_600_000)).ok) return no("rate_limited", 429);
       const id = str(b.id, 40) ?? "";
       const [html, user] = await Promise.all([loadMiniApp(uid, id), piDb<{ tier?: Tier } | null>("user_get", { uid })]);
       if (!html) return no("gone", 404);

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { piAppForHost, piDb, signSession, verifyPiAccessToken, type PiUser } from "@/lib/server/pi";
-import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
+import { noteSecurity } from "@/lib/server/security";
 
 /**
  * POST /api/pi/login { accessToken } — verifies the Pi access token with
@@ -8,8 +9,11 @@ import { clientIp, rateLimit } from "@/lib/server/rateLimit";
  * returns our session token (sent back as Authorization: Bearer ...).
  */
 export async function POST(req: NextRequest) {
-  const limit = rateLimit(`pi-login:${clientIp(req.headers)}`, 30, 60 * 60 * 1000);
-  if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  const limit = await sharedLimit("pi-login", clientIp(req.headers), 300, 3_600_000);
+  if (!limit.ok) {
+    noteSecurity("rate_limited", req.headers, "pi/login");
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   let body: { accessToken?: unknown };
   try {
     body = (await req.json()) as typeof body;
@@ -18,7 +22,12 @@ export async function POST(req: NextRequest) {
   }
   const token = typeof body.accessToken === "string" ? body.accessToken : "";
   const me = await verifyPiAccessToken(token, req.signal);
-  if (!me) return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+  if (!me) {
+    noteSecurity("login_failed", req.headers, "pi/login");
+    // Phones of one operator share an address, so only failures are limited tightly.
+    const tries = await sharedLimit("pi-login-failed", clientIp(req.headers), 30, 3_600_000);
+    return tries.ok ? NextResponse.json({ error: "invalid_token" }, { status: 401 }) : NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   const app = piAppForHost(req.headers.get("host"));
   try {
     const user = await piDb<PiUser>(

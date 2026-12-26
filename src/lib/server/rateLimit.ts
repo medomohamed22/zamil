@@ -1,14 +1,12 @@
 /**
- * Best-effort in-memory rate limiter (fixed window, per key).
- *
- * Used only when a request runs on the SERVER's Meta key (META_API_KEY) —
- * users who bring their own key in Settings pay for their own calls.
- * In-memory state is per serverless instance, so this is a guard against
- * casual abuse, not a hard quota. A shared store (Supabase / Redis) replaces
- * it once accounts exist.
+ * Rate limits. `rateLimit` counts in this server's memory (a quick guard against bursts);
+ * `sharedLimit` counts across all servers, for what costs money or could be abused.
  */
 
-import { ipv6Hextets } from "./ip";
+import { agentDb, dbConfigured } from "./pi";
+import { visitorMark } from "./security";
+
+export { clientIp } from "./ipKey";
 
 interface Bucket {
   count: number;
@@ -56,17 +54,25 @@ export function rateLimit(
 }
 
 /**
- * Client key for rate limits. On Vercel, x-forwarded-for is set by the
- * platform (the first entry is the real client). IPv6 clients are keyed by
- * their /64, since one user usually controls a whole /64.
+ * The same limit counted across every server (in the database), for windows up to an hour.
+ * This server's own count comes first, so a flood is stopped without touching the database, and
+ * it is what remains if the database doesn't answer. `every`: for frequent calls, ask the database
+ * once every so many requests.
  */
-export function clientIp(headers: Headers): string {
-  const raw = (headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
-  if (raw.includes(":")) {
-    const h = ipv6Hextets(raw);
-    if (h) return `${h.slice(0, 4).map((x) => x.toString(16)).join(":")}::/64`;
+export async function sharedLimit(name: string, id: string, limit: number, windowMs: number, every = 1): Promise<RateLimitResult> {
+  const here = rateLimit(`${name}:${id}`, limit, windowMs);
+  if (!here.ok || !dbConfigured()) return here;
+  if (every > 1 && (limit - here.remaining - 1) % every !== 0) return here;
+  try {
+    const r = await agentDb<{ ok?: boolean; left?: number; retry_after?: number }>(
+      "guard_hit",
+      { key: `${name}:${visitorMark(id)}`, limit, window_s: Math.round(windowMs / 1000), cost: every },
+      AbortSignal.timeout(2_500),
+    );
+    return { ok: r?.ok !== false, remaining: Math.min(here.remaining, r?.left ?? here.remaining), retryAfter: r?.retry_after ?? here.retryAfter };
+  } catch {
+    return here;
   }
-  return raw;
 }
 
 /** Test helper. */

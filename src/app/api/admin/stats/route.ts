@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { dayCost, isAdminUsername, type DayStats } from "@/lib/admin";
-import { piDb, piPriceUsd, authSession } from "@/lib/server/pi";
+import { ownerOnly } from "@/lib/server/adminGate";
+import { dayCost, type DayStats } from "@/lib/admin";
+import { piDb, piPriceUsd } from "@/lib/server/pi";
 
 /**
  * POST /api/admin/stats — owner dashboard numbers. Only for the Pi usernames
  * in lib/admin (the session is signed by us after Pi verified the user).
  */
 export async function POST(req: NextRequest) {
-  const session = await authSession(req.headers);
-  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (!isAdminUsername(session.username)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const no = await ownerOnly(req.headers, "admin/stats");
+  if (no) return no;
   try {
     const [stats, price] = await Promise.all([
       piDb<{ daily?: DayStats[] } & Record<string, unknown>>("admin_stats", {}, req.signal),

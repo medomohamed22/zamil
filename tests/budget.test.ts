@@ -79,9 +79,12 @@ describe("rollout", () => {
     delete process.env.ANTHROPIC_API_KEY;
     expect(usesClaude({ ...DEFAULT_AI_CONFIG, mode: "all" }, u)).toBe(false);
     process.env.ANTHROPIC_API_KEY = "test";
+    process.env.ZAMIL_ADMIN_UID = "o";
     expect(usesClaude(DEFAULT_AI_CONFIG, owner)).toBe(false);
     expect(usesClaude({ ...DEFAULT_AI_CONFIG, mode: "admin" }, owner)).toBe(true);
     expect(usesClaude({ ...DEFAULT_AI_CONFIG, mode: "admin" }, u)).toBe(false);
+    expect(usesClaude({ ...DEFAULT_AI_CONFIG, mode: "admin" }, { ...owner, uid: "other" })).toBe(false);
+    delete process.env.ZAMIL_ADMIN_UID;
     const on = Array.from({ length: 1000 }, (_, i) => usesClaude({ ...DEFAULT_AI_CONFIG, mode: "percent", percent: 10 }, { uid: `u${i}` })).filter(Boolean).length;
     expect(on).toBeGreaterThan(60);
     expect(on).toBeLessThan(140);

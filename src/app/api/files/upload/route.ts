@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { SpendMeter } from "@/lib/ai/spend";
 import { kindOf } from "@/lib/extract";
 import { authSession } from "@/lib/server/pi";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 import { isUploadId } from "@/lib/uploadId";
 import { MAX_UPLOAD_BYTES, openUpload, startUpload, uploadLink } from "@/lib/server/uploads";
 
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   // Files Studio made on the device, only passing through to be downloaded.
   const made = b.made === true && /^(video\/(mp4|webm)|image\/(gif|png|jpeg)|audio\/(mpeg|wav))$/.test(mime);
   if (!made && !kindOf(name, mime)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
-  if (!rateLimit(`upload:${session.uid}`, 40, 3_600_000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("upload", session.uid, 40, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     return NextResponse.json(await startUpload(session.uid, { name, mime, size }));
   } catch (e) {

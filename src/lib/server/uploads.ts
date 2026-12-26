@@ -5,6 +5,7 @@
  * edited stay in our storage for about a day, others are removed right away; Claude's copy
  * expires by itself.
  */
+import { assertRealFile } from "@/lib/extract/safe";
 import { randomBytes } from "node:crypto";
 import { relevantExcerpt } from "@/lib/client/docSearch";
 import { uploadToClaude } from "@/lib/claude/client";
@@ -90,7 +91,11 @@ export async function openUpload(uid: string, id: string, meter: Pick<SpendMeter
     if (!res.ok) throw new Error(`download ${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new Error("size");
-    if (kindOf(r.name, r.mime) === "pdf") {
+    // What the name says must be what is inside, before anything opens it or the model gets it.
+    const kind = kindOf(r.name, r.mime);
+    if (!kind) throw new Error("kind");
+    assertRealFile(bytes, kind);
+    if (kind === "pdf") {
       const { PDFDocument } = await import("pdf-lib");
       // Locked or damaged files are refused by the model, so they only go the text way.
       const pages = await PDFDocument.load(bytes, { updateMetadata: false }).then((d) => d.getPageCount(), () => 0);

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SpendMeter } from "@/lib/ai/spend";
 import { authSession } from "@/lib/server/pi";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 import { MAX_READ_PAGES, readAllowance, readImages } from "@/lib/server/readPages";
 
 export const maxDuration = 120;
@@ -14,7 +14,7 @@ export const maxDuration = 120;
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (!rateLimit(`pages:${session.uid}`, 60, 3_600_000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("pages", session.uid, 60, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const b = (await req.json().catch(() => ({}))) as { images?: unknown; first?: unknown };
   const images = (Array.isArray(b.images) ? b.images : []).filter((u): u is string => typeof u === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(u)).slice(0, 4);
   const first = typeof b.first === "number" && Number.isInteger(b.first) && b.first >= 1 && b.first <= MAX_READ_PAGES ? b.first : 1;

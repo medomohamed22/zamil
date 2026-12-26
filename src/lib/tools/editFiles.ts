@@ -6,6 +6,7 @@
 import type { ProducedFile, Tool, ToolResult } from "@/lib/agent/types";
 import { kindOf } from "@/lib/extract";
 import { isUploadId } from "@/lib/uploadId";
+import { assertRealFile } from "@/lib/extract/safe";
 import { keepUpload, originalOf } from "@/lib/server/uploads";
 import { isArabicLine, linePieces } from "./documents/arabic";
 import { measureWith, pdfFace, type PdfFace } from "./documents/documents";
@@ -334,6 +335,7 @@ export function editFileTools(uid: string): Tool[] {
     if (!f) throw new Error("The original of this file is no longer kept (about a day). Ask the user to attach it again.");
     const kind = kindOf(f.name, f.mime);
     if (!kind || !(want as string[]).includes(kind)) throw new Error(`"${f.name}" is not a ${want.join(" or ")} file.`);
+    assertRealFile(f.bytes, kind);
     return { ...f, kind: kind as keyof typeof MIME };
   };
   const give = async (name: string, kind: keyof typeof MIME, bytes: Uint8Array, text: string): Promise<ToolResult> => {

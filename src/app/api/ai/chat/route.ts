@@ -34,7 +34,7 @@ import { logRun } from "@/lib/server/media";
 import { buildKit } from "@/lib/server/agentKit";
 import { kickTask, uploadsIn } from "@/lib/server/tasks";
 import { validTz } from "@/lib/tools/automation";
-import { isAdminUsername } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { pushToUsers } from "@/lib/server/push";
 import { saveDetachedReply } from "@/lib/server/detached";
 import { agentDb, FREE_TRIAL, notifyPi, piAppForHost, piChatGate, piDb, authSession, type PiChatGate, piQuota } from "@/lib/server/pi";
@@ -424,7 +424,7 @@ export async function POST(req: NextRequest) {
     }
     // The owner sees what each reply cost; nobody else gets these numbers.
     // Nor the names of the models behind Zamil.
-    if (reply.usage) reply.usage = isAdminUsername(session.username) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined };
+    if (reply.usage) reply.usage = isAdmin(session) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined };
     // Follow-up suggestions: the model ends with <<suggest: a | b>>.
     const sug = /\n*<<suggest:\s*([^>]*)>>[\s"'»”.]*$/.exec(reply.text);
     if (sug) {

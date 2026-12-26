@@ -11,7 +11,7 @@ import { loadCodeProject } from "@/lib/tools/codeProject";
 import { loadStudio } from "@/lib/tools/studio";
 import { loadMiniApp } from "@/lib/tools/miniApps";
 import { agentDb, authSession, piDb, piQuota, tierLimits, type Tier } from "@/lib/server/pi";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 import { kickTask, makePlan, plainTurns, uploadsIn } from "@/lib/server/tasks";
 
 export const maxDuration = 300;
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
         return ok(await agentDb("skill_put", { uid, name, description: str(b.description, 240) || name, body }));
       }
       case "draft_skill": {
-        if (!rateLimit(`skill:${uid}`, 12, 3_600_000).ok) return no("rate_limited", 429);
+        if (!(await sharedLimit("skill", uid, 12, 3_600_000)).ok) return no("rate_limited", 429);
         if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
         const name = str(b.skill, 60);
         const existing = name ? (await agentDb<{ name: string; description: string; body: string }[]>("skills", { uid })).find((s) => s.name === name) : undefined;
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
       case "plan": {
         const prompt = str(b.prompt, 12_000);
         if (!prompt) return no("bad_request");
-        if (!rateLimit(`plan:${uid}`, 20, 3_600_000).ok) return no("rate_limited", 429);
+        if (!(await sharedLimit("plan", uid, 20, 3_600_000)).ok) return no("rate_limited", 429);
         if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
         const q = await piQuota(uid, "message", 1);
         if (!q.ok) return no("quota_exceeded", 429, { tier: q.tier, limit: q.limit });

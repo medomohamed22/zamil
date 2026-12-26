@@ -19,7 +19,7 @@ import { budgetState } from "@/lib/ai/budget";
 import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
-import { isAdminUsername } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { codeProjectId, PROJECT_MIME } from "@/lib/projectFile";
 import { studioId, STUDIO_MIME } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
@@ -312,7 +312,7 @@ export async function runTask(id?: string): Promise<boolean> {
       ...(reply.space ? { space: reply.space } : {}),
       ...(learn ? { learn } : {}),
       ...(approvals.length ? { approvals } : {}),
-      ...(reply.usage ? { usage: isAdminUsername(t.username) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined } } : {}),
+      ...(reply.usage ? { usage: isAdmin(t) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined } } : {}),
     };
     const saved = await save({ status: "done", steps, result: done, micros: meter.bill().micros });
     // Someone who is watching doesn't need a notification for a job of a few seconds.

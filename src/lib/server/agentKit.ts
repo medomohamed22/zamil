@@ -10,7 +10,7 @@ import type { ToolGroup } from "@/lib/agent/loop";
 import { GROUP_GUIDES } from "@/lib/agent/prompt";
 import { IMAGE_MICROS } from "@/lib/ai/pricing";
 import type { SpendMeter } from "@/lib/ai/spend";
-import { isAdminUsername } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { buildToolGroups, buildTools } from "@/lib/tools";
 import { automationTools, searchChatsTool, type AutomationEnv } from "@/lib/tools/automation";
 import { expertTool } from "@/lib/tools/expert";
@@ -120,7 +120,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     if (kind === "image" && !r.fromPack) o.meter.add("image", IMAGE_MICROS * amount, amount);
   };
 
-  const appLimits = appLimitsFor(o.username ?? "", (u) => isAdminUsername(u));
+  const appLimits = appLimitsFor(o.username ?? "", () => isAdmin(o));
   const appsAllowed = appLimits[o.tier].app > 0;
   const [{ skills, assistant, files, lists = [] }, apps] = await Promise.all([
     trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),

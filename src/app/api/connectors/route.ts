@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, decideApproval, disconnectApp, userSession } from "@/lib/server/connectors";
-import { isAdminUsername } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { appLimitsFor, piDb, authSession, type Tier } from "@/lib/server/pi";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 
 /**
  * POST /api/connectors { op: "list" | "connect" | "disconnect", toolkit? }
@@ -17,11 +17,11 @@ export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!connectorsEnabled()) return NextResponse.json({ enabled: false, apps: [] });
-  if (!rateLimit(`connectors:${session.uid}`, 60, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("connectors", session.uid, 60, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const body = (await req.json().catch(() => ({}))) as { op?: string; toolkit?: string; id?: string; decision?: string };
   const user = await piDb<{ tier?: Tier } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
   const tier: Tier = user?.tier ?? "free";
-  const limit = appLimitsFor(session.username, (u) => isAdminUsername(u))[tier].app;
+  const limit = appLimitsFor(session.username, () => isAdmin(session))[tier].app;
   if (limit <= 0) {
     return body.op === "connect" || body.op === "disconnect"
       ? NextResponse.json({ error: "plan_required" }, { status: 403 })

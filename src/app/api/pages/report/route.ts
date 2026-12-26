@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { agentDb } from "@/lib/server/pi";
 import { isPageId } from "@/lib/server/pages";
-import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
 
 /** POST /api/pages/report { id, reason } — anyone can report a published page; three different people hide it. */
 export async function POST(req: NextRequest) {
   const ip = clientIp(req.headers);
-  if (!rateLimit(`report:${ip}`, 10, 3_600_000).ok) return NextResponse.json({ ok: true });
+  if (!(await sharedLimit("report", ip, 10, 3_600_000)).ok) return NextResponse.json({ ok: true });
   const b = (await req.json().catch(() => ({}))) as { id?: unknown; reason?: unknown };
   if (!isPageId(b.id)) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   // Only a fingerprint is kept, so one person counts once.

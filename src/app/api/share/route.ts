@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createShare, getShare, mediaStoreEnabled, sanitizeShare } from "@/lib/server/media";
-import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
 import { authSession } from "@/lib/server/pi";
 
 /**
@@ -9,8 +9,9 @@ import { authSession } from "@/lib/server/pi";
  * on our Supabase are kept (no inline data, no keys).
  */
 export async function POST(req: NextRequest) {
-  if (!await authSession(req.headers)) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  const limit = rateLimit(`share:${clientIp(req.headers)}`, 20, 60 * 60 * 1000);
+  const session = await authSession(req.headers);
+  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const limit = await sharedLimit("share", session.uid, 20, 3_600_000);
   if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   if (!mediaStoreEnabled()) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   const declared = Number(req.headers.get("content-length"));
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
 /** GET /api/share?id=… — a shared chat (public, like its /s/<id> page), for the Android app. */
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "";
-  if (!rateLimit(`share-get:${clientIp(req.headers)}`, 120, 60 * 60 * 1000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("share-get", clientIp(req.headers), 600, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     const chat = await getShare(id);
     if (!chat) return NextResponse.json({ error: "not_found" }, { status: 404 });

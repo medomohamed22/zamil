@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authSession } from "@/lib/server/pi";
 import { REASONS, saveDislike, type Reason } from "@/lib/server/quality";
-import { rateLimit } from "@/lib/server/rateLimit";
+import { sharedLimit } from "@/lib/server/rateLimit";
 
 /**
  * POST /api/feedback { reason, comment?, share?, question?, answer?, tools?, client? } — why a reply was disliked.
@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/server/rateLimit";
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (!rateLimit(`feedback:${session.uid}`, 20, 3_600_000).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  if (!(await sharedLimit("feedback", session.uid, 20, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 20_000) : undefined);
   if (!(REASONS as readonly unknown[]).includes(b.reason)) return NextResponse.json({ error: "bad_request" }, { status: 400 });

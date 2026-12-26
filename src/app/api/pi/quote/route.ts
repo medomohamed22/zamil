@@ -1,4 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
+import { sharedLimit } from "@/lib/server/rateLimit";
+import { noteSecurity } from "@/lib/server/security";
 import { track } from "@/lib/server/track";
 import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
 
@@ -12,6 +14,10 @@ const QUOTE_TTL_SECONDS = 600;
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (!(await sharedLimit("quote", session.uid, 40, 3_600_000)).ok) {
+    noteSecurity("rate_limited", req.headers, "pi/quote");
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   let body: { item?: unknown };
   try {
     body = (await req.json()) as typeof body;

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { extractFile, kindOf } from "@/lib/extract";
-import { clientIp, rateLimit } from "@/lib/server/rateLimit";
+import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
 import { SpendMeter } from "@/lib/ai/spend";
 import { looksScanned, MAX_READ_PAGES, readAllowance, readScannedPdf } from "@/lib/server/readPages";
 import { authSession } from "@/lib/server/pi";
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   // Signed-in Pi users only: file parsing costs CPU time on the free plan.
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  const limit = rateLimit(`extract:${session.uid}:${clientIp(req.headers)}`, 60, 60 * 60 * 1000);
+  const limit = await sharedLimit("extract", `${session.uid}:${clientIp(req.headers)}`, 60, 3_600_000);
   if (!limit.ok) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
   }

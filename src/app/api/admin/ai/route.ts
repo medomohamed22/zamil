@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAdminUsername } from "@/lib/admin";
+import { ownerOnly } from "@/lib/server/adminGate";
 import { aiConfig, claudeEnded, claudeEnds, claudeReady, driverModel, saveAiConfig } from "@/lib/ai/config";
 import { aiChat, usageMicros } from "@/lib/ai/chat";
 import { EVAL_ESTIMATE_USD, evalPlan, runEval, type EvalTask } from "@/lib/ai/eval";
 import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { SpendMeter } from "@/lib/ai/spend";
-import { agentDb, authSession, piDb } from "@/lib/server/pi";
+import { agentDb, piDb } from "@/lib/server/pi";
 
 export const maxDuration = 120;
 
@@ -21,9 +21,8 @@ const cases = (signal: AbortSignal) => agentDb<EvalTask[]>("quality_cases", {}, 
  *   { action: "eval", task, model }    one measurement
  */
 export async function POST(req: NextRequest) {
-  const session = await authSession(req.headers);
-  if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (!isAdminUsername(session.username)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const no = await ownerOnly(req.headers, "admin/ai");
+  if (no) return no;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const meter = new SpendMeter();
   try {

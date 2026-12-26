@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayCost, isAdminUsername } from "@/lib/admin";
+import { dayCost, isAdmin, isAdminUsername } from "@/lib/admin";
 
 describe("admin", () => {
   it("lets only the owner in", () => {
@@ -25,5 +25,20 @@ describe("admin", () => {
     expect(c.tokens).toBeCloseTo(4.321, 3);
     // 2 images 0.02 + 1 video 0.64 + 4 searches 0.01
     expect(c.media).toBeCloseTo(0.67, 3);
+  });
+});
+
+describe("the owner", () => {
+  const me = { uid: "uid-owner", username: "medomohamed22" };
+  it("needs both the name and the uid", () => {
+    expect(isAdmin(me, "uid-owner", "")).toBe(true);
+    expect(isAdmin(me, " other , uid-owner ", "")).toBe(true);
+    expect(isAdmin({ ...me, uid: "uid-in-another-app" }, "uid-owner", "")).toBe(false);
+    expect(isAdmin({ ...me, username: "someone" }, "uid-owner", "")).toBe(false);
+  });
+  it("is nobody when the uid isn't set", () => {
+    expect(isAdmin(me, "", "")).toBe(false);
+    expect(isAdmin({ uid: "", username: me.username }, "", "")).toBe(false);
+    expect(isAdmin(null, "uid-owner", "")).toBe(false);
   });
 });

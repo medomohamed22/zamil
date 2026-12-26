@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { sharedLimit } from "@/lib/server/rateLimit";
+import { noteSecurity } from "@/lib/server/security";
 import { chatCaps, piDb, authSession } from "@/lib/server/pi";
 
 const MAX_BODY = 4_000_000;
@@ -15,6 +17,10 @@ const MAX_BODY = 4_000_000;
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (!(await sharedLimit("sync", session.uid, 1500, 3_600_000, 10)).ok) {
+    noteSecurity("rate_limited", req.headers, "sync");
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
   if (Number(req.headers.get("content-length")) > MAX_BODY) return NextResponse.json({ error: "too_large" }, { status: 413 });
   const body = (await req.json().catch(() => ({}))) as {
     op?: string;

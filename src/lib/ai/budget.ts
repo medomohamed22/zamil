@@ -11,8 +11,12 @@ import type { SpendStatus } from "./spend";
 
 export type BudgetState = "ok" | "stop";
 const STOP = 0.9;
+/** Replies paid from a message pack: a pack never costs more than it earned either. */
+export const packSpent = (s: SpendStatus | null): boolean => (s?.pack30 ?? 0) > 0 && (s?.pack30 ?? 0) >= (s?.pack_usd ?? 0) * 1_000_000 * STOP;
+
 /** A single reply may use at most this much, or this share of the pass (micro-dollars). */
 const TURN_CAP = 100_000;
+const PACK_TURN_CAP = 25_000;
 
 export function budgetState(tier: Tier, s: SpendStatus | null): BudgetState {
   const pass = catalog().find((c) => c.id === tier);
@@ -21,4 +25,4 @@ export function budgetState(tier: Tier, s: SpendStatus | null): BudgetState {
   return share >= STOP ? "stop" : "ok";
 }
 
-export const turnCapMicros = (tier: Tier) => (tier === "free" ? 8_000 : TURN_CAP);
+export const turnCapMicros = (tier: Tier, fromPack = false) => (fromPack ? PACK_TURN_CAP : tier === "free" ? 8_000 : TURN_CAP);

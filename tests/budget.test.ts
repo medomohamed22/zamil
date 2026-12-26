@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assessDifficulty, effortFor } from "@/lib/tools";
-import { budgetState } from "@/lib/ai/budget";
+import { budgetState, packSpent } from "@/lib/ai/budget";
 import { claudeEnded, claudeEnds, claudeReady, driverModel, parseAiConfig, usesClaude, DEFAULT_AI_CONFIG } from "@/lib/ai/config";
 import { costMicros, IMAGE_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 import { EVAL_TASKS, evalPlan, gradeEval } from "@/lib/ai/eval";
@@ -17,7 +17,7 @@ const COST = {
 describe("plan economics", () => {
   it("a pass used to every limit, every day, costs less than its price", () => {
     const limits = tierLimits();
-    for (const item of catalog().filter((c) => c.id !== "images")) {
+    for (const item of catalog().filter((c) => c.id in limits)) {
       const l = limits[item.id as Tier];
       const day = (Object.keys(COST) as (keyof typeof COST)[]).reduce((n, k) => n + COST[k] * l[k], 0);
       const share = (day * item.days) / (item.usd * 1_000_000);
@@ -27,6 +27,13 @@ describe("plan economics", () => {
     expect(50 * IMAGE_MICROS).toBeLessThan(pack.usd * 1_000_000 * 0.9);
   });
 
+  it("a message pack earns at least twice what it costs, and stops before a loss", () => {
+    const packs = catalog().filter((c) => c.messages);
+    expect(packs.map((c) => c.messages)).toEqual([50, 150, 400]);
+    for (const c of packs) expect((c.messages! * COST.message) / (c.usd * 1e6), c.id).toBeLessThan(0.5);
+    const s = (pack30: number, pack_usd: number) => ({ d7: 0, d30: 0, today_all: 0, pack30, pack_usd });
+    expect([packSpent(null), packSpent(s(0, 0)), packSpent(s(300_000, 0.49)), packSpent(s(450_000, 0.49))]).toEqual([false, false, false, true]);
+  });
   it("sells no expert answers and no code runs", () => {
     for (const l of Object.values(tierLimits())) expect([l.smart, l.code, l.deep]).toEqual([0, 0, 0]);
   });

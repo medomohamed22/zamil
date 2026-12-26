@@ -53,6 +53,9 @@ describe("pricing", () => {
       ["weekly", 1.49, 7],
       ["plus", 4.49, 30],
       ["pro", 9.99, 30],
+      ["msgs50", 0.49, 30],
+      ["msgs150", 0.99, 30],
+      ["msgs400", 2.49, 30],
       ["images", 0.99, 30],
     ]);
     const l = tierLimits();

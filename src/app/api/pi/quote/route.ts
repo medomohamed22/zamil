@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { sharedLimit } from "@/lib/server/rateLimit";
 import { noteSecurity } from "@/lib/server/security";
 import { track } from "@/lib/server/track";
-import { catalog, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
+import { catalog, itemName, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
 
 const QUOTE_TTL_SECONDS = 600;
 
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       days: item.days,
       amount,
       expiresAt: q.expires_at,
-      memo: `Zamil ${item.id === "images" ? "+50 images" : item.id === "weekly" ? "Weekly pass (7 days)" : item.id === "plus" ? "Plus (30 days)" : "Pro (30 days)"}`,
+      memo: `Zamil ${itemName(item.id)}`,
     });
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 502 });

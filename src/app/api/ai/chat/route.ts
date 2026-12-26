@@ -24,7 +24,7 @@ import {
 import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
-import { budgetState, turnCapMicros } from "@/lib/ai/budget";
+import { budgetState, packSpent, turnCapMicros } from "@/lib/ai/budget";
 import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
@@ -171,8 +171,8 @@ export async function POST(req: NextRequest) {
   // message doesn't use up a trial message (the extra lookup runs only then).
   // Only what the person typed counts; files are cut to fit instead.
   if (typedText(lastText).length > FREE_TRIAL.inputChars) {
-    const u = await piDb<{ tier?: string } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
-    if (!u || u.tier === "free") {
+    const u = await piDb<{ tier?: string; extra_messages?: number } | null>("user_get", { uid: session.uid }, req.signal).catch(() => null);
+    if (!u || (u.tier === "free" && !u.extra_messages)) {
       after(() => track(session.uid, ["stop_long"]));
       return NextResponse.json({ error: "trial_too_long", limit: FREE_TRIAL.inputChars }, { status: 413 });
     }
@@ -184,9 +184,11 @@ export async function POST(req: NextRequest) {
   const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(session.uid, req.signal)]);
   const siteOver = (spent?.today_all ?? 0) >= cfg.dailyUsd * 1_000_000;
   const claudeUser = usesClaude(cfg, session) && !siteOver;
+  // A pass that spent its money (very long chats) goes on from the user's message pack.
+  const passStop = spent?.tier !== undefined && budgetState(spent.tier, spent) === "stop";
   let msgQuota: PiChatGate;
   try {
-    msgQuota = await piChatGate(session.uid, req.signal);
+    msgQuota = await piChatGate(session.uid, { pack: !packSpent(spent), packFirst: passStop }, req.signal);
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 503 });
   }
@@ -205,8 +207,8 @@ export async function POST(req: NextRequest) {
       { status: 429 },
     );
   }
-  const budget = budgetState(msgQuota.tier, spent);
-  if (budget === "stop") {
+  const fromPack = msgQuota.fromPack === true;
+  if (!fromPack && budgetState(msgQuota.tier, spent) === "stop") {
     after(() => track(session.uid, ["stop_budget"]));
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
@@ -217,7 +219,8 @@ export async function POST(req: NextRequest) {
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
   // Free trial: no web search, images, code or apps — files, calculations and quick info only.
-  const trial = msgQuota.tier === "free";
+  // Someone without a pass who bought messages gets full chat, with the same tools.
+  const trial = msgQuota.tier === "free" && !fromPack;
   const imageRefs = parseImageRefs(body.imageRefs);
   // Free trial: only the last few short turns count; no project context or long history.
   const project = trial ? null : parseProject(body.project);
@@ -301,7 +304,7 @@ export async function POST(req: NextRequest) {
       thinking,
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
-      maxTurnMicros: turnCapMicros(msgQuota.tier),
+      maxTurnMicros: turnCapMicros(msgQuota.tier, fromPack),
       // "Add to this while it runs": only for clients that send the messages that didn't make it.
       ...(runId && body.steer === true && !trial
         ? {
@@ -323,6 +326,9 @@ export async function POST(req: NextRequest) {
         // Fixed per user (not per message), so the cached prompt prefix stays the same.
         (!appsAllowed
           ? "\n\nConnected apps (Gmail, Google Calendar, Drive, Notion…) are part of the paid passes (Weekly, Plus, Pro). This user is on the free plan: if they ask you to use one of their apps, say so briefly and point them to Settings → Plans."
+          : "") +
+        (fromPack && msgQuota.tier === "free"
+          ? "\n\n# Extra messages\nThis user bought chat messages without a pass. Images, web search, scheduled tasks and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them."
           : "") +
         (trial
           ? `\n\n# Free trial\nThis user is trying Zamil (a few free messages). Answer well but briefly (under 120 words). Images, web search, code, scheduled tasks and connected apps are in the paid passes (Settings → Plans): if asked for them, say so in one line and help as far as you can without them.`
@@ -458,7 +464,7 @@ export async function POST(req: NextRequest) {
         if (code !== "aborted" && !runSignal.aborted) await Promise.all([track(session.uid, [`err_${code}`]), noteFailure(session.uid, code, [], client)]);
         throw err;
       })
-      .finally(() => meter.flush(session.uid));
+      .finally(() => meter.flush(fromPack ? `pack:${session.uid}` : session.uid));
 
   if (wantsStream) {
     return sse(async (send) => {

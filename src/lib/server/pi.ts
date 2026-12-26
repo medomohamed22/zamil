@@ -219,13 +219,15 @@ export interface PiUser {
   video_credits: number;
   extra_images: number;
   extra_images_until: string | null;
+  extra_messages: number;
+  extra_messages_until: string | null;
   notify: boolean;
 }
 
 /* ------------------------------ Plans and limits ------------------------------ */
 
 export type Tier = "free" | "weekly" | "plus" | "pro";
-export type Item = "weekly" | "plus" | "pro" | "images";
+export type Item = "weekly" | "plus" | "pro" | "msgs50" | "msgs150" | "msgs400" | "images";
 /** code, smart and deep are no longer sold (kept at 0 for older apps). */
 export type LimitKind = "message" | "image" | "code" | "smart" | "app" | "search" | "deep";
 
@@ -252,6 +254,8 @@ export interface CatalogItem {
   id: Item;
   usd: number;
   days: number;
+  /** Extra chat messages in a pack (the database adds the same number: zamil_message_packs). */
+  messages?: number;
 }
 
 /** What can be bought, priced in USD (override with ZAMIL_PRICE_<ITEM>_USD). */
@@ -261,8 +265,19 @@ export function catalog(): CatalogItem[] {
     { id: "weekly", usd: num(e.ZAMIL_PRICE_WEEKLY_USD, 1.49), days: 7 },
     { id: "plus", usd: num(e.ZAMIL_PRICE_PLUS_USD, 4.49), days: 30 },
     { id: "pro", usd: num(e.ZAMIL_PRICE_PRO_USD, 9.99), days: 30 },
+    // A message costs us about $0.0026: packs earn at least twice that.
+    { id: "msgs50", usd: num(e.ZAMIL_PRICE_MSGS50_USD, 0.49), days: 30, messages: 50 },
+    { id: "msgs150", usd: num(e.ZAMIL_PRICE_MSGS150_USD, 0.99), days: 30, messages: 150 },
+    { id: "msgs400", usd: num(e.ZAMIL_PRICE_MSGS400_USD, 2.49), days: 30, messages: 400 },
     { id: "images", usd: num(e.ZAMIL_PRICE_IMAGES_USD, 0.99), days: 30 },
   ];
+}
+
+/** What was bought, for the Pi Wallet and notifications (English). */
+export function itemName(id: string): string {
+  const pack = catalog().find((c) => c.id === id)?.messages;
+  if (pack) return `+${pack} messages (30 days)`;
+  return { images: "+50 images", weekly: "Weekly pass (7 days)", plus: "Plus (30 days)", pro: "Pro (30 days)" }[id] ?? id;
 }
 
 export const VIDEO_SECONDS = 8;
@@ -407,7 +422,7 @@ export interface PiQuota {
   limit: number;
   tier: Tier;
   error?: string;
-  /** Paid from an image pack, not from the pass. */
+  /** Paid from a pack, not from the pass. */
   fromPack?: boolean;
 }
 
@@ -436,7 +451,6 @@ export function piStashQuota(uid: string, signal?: AbortSignal): Promise<PiQuota
 }
 
 export interface PiChatGate extends PiQuota {
-  /** The advanced-answer allowance was used for this message. */
   retryAfter?: number;
 }
 
@@ -444,16 +458,17 @@ export interface PiChatGate extends PiQuota {
 export const CHAT_RATE = { limit: 30, windowS: 3600 };
 
 /**
- * One database call per chat message: burst limit, and the daily message quota.
+ * One database call per chat message: burst limit and the daily message quota, then
+ * the user's message pack (first for someone without a pass, or with packFirst).
  */
-export async function piChatGate(uid: string, signal?: AbortSignal): Promise<PiChatGate> {
-  const r = await piDb<Partial<PiQuota> & { retry_after?: number }>(
+export async function piChatGate(uid: string, o: { pack: boolean; packFirst: boolean }, signal?: AbortSignal): Promise<PiChatGate> {
+  const r = await piDb<Partial<PiQuota> & { retry_after?: number; from_pack?: boolean }>(
     "chat_gate",
-    { uid, limits: tierLimits(), rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
+    { uid, limits: tierLimits(), rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS, pack: o.pack, pack_first: o.packFirst },
     signal,
   );
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
-  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, retryAfter: r.retry_after };
+  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, fromPack: r.from_pack === true, retryAfter: r.retry_after };
 }
 
 /** How many chats each plan keeps synced (older chats stay on the device). Env: ZAMIL_CHATS_<TIER>. */

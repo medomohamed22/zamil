@@ -859,8 +859,8 @@ export default function ZamilApp() {
     if (!account) return;
     let alive = true;
     void (async () => {
-      const me = await fetchMe<{ user?: { tier?: string }; trialInputChars?: number }>(await authHeader());
-      if (alive) setTrialChars(me?.user?.tier === "free" ? (me.trialInputChars ?? 500) : null);
+      const me = await fetchMe<{ user?: { tier?: string; extra_messages?: number }; trialInputChars?: number }>(await authHeader());
+      if (alive) setTrialChars(me?.user?.tier === "free" && !me.user.extra_messages ? (me.trialInputChars ?? 500) : null);
     })();
     return () => {
       alive = false;

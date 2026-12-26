@@ -9,11 +9,11 @@ import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 type Tier = "free" | "weekly" | "plus" | "pro";
-type Item = "weekly" | "plus" | "pro" | "images";
+type Item = "weekly" | "plus" | "pro" | "images" | `msgs${number}`;
 type Kind = "message" | "image" | "app" | "search";
 
 interface Me {
-  user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number; extra_images_until: string | null };
+  user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number; extra_images_until: string | null; extra_messages?: number; extra_messages_until?: string | null };
   used: Partial<Record<Kind, number>>;
   limits: Record<Kind, number>;
   allLimits: Record<Tier, Record<Kind, number>>;
@@ -22,7 +22,7 @@ interface Me {
 }
 
 interface Plans {
-  items: { id: Item; days: number; pi: number | null }[];
+  items: { id: Item; days: number; pi: number | null; messages?: number }[];
 }
 
 const RANK: Record<Tier, number> = { free: 0, weekly: 1, plus: 2, pro: 3 };
@@ -87,13 +87,15 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
 
   if (!me) return null;
   const tier = me.user.tier;
-  const label = (x: Tier | Item) => t(lang, x === "images" ? "planImages" : x === "weekly" ? "planWeekly" : x === "plus" ? "planPlus" : x === "pro" ? "planPro" : "planFree");
+  const label = (x: Tier | Item) => x.startsWith("msgs") ? t(lang, "packMessages").replace("{n}", x.slice(4)) : t(lang, x === "images" ? "planImages" : x === "weekly" ? "planWeekly" : x === "plus" ? "planPlus" : x === "pro" ? "planPro" : "planFree");
   const rows: [Kind, string][] = [
     ["message", t(lang, "usageMessages")],
     ["image", t(lang, "usageImages")],
     ["search", t(lang, "usageSearch")],
     ...(me.limits.app > 0 ? [["app", t(lang, "usageApps")] as [Kind, string]] : []),
   ];
+
+  const packs = (plans?.items ?? []).filter((it) => !(it.id in RANK));
 
   return (
     <section ref={card} className="mt-5 rounded-2xl border border-black/10 p-4 dark:border-white/10 sm:p-5">
@@ -137,38 +139,74 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
         </p>
       )}
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {(plans?.items ?? []).map((it) => {
-          const lower = it.id !== "images" && RANK[it.id as Tier] < RANK[tier];
-          const lim = it.id === "images" ? null : me.allLimits[it.id as Tier];
-          const busy = state?.item === it.id && (state.phase === "quote" || state.phase === "paying");
-          return (
-            <div key={it.id} className={`flex flex-col rounded-2xl border p-4 ${it.id === "pro" ? "border-black dark:border-white" : "border-black/10 dark:border-white/10"}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-bold">{label(it.id)}</p>
-                <p className="text-xs text-neutral-500">{t(lang, it.days === 7 ? "days7" : "days30")}</p>
+      {(me.user.extra_messages ?? 0) > 0 && (
+        <p className="mt-3 text-xs text-neutral-500">
+          {t(lang, "extraMessagesLeft").replace("{n}", String(me.user.extra_messages)).replace("{d}", date(me.user.extra_messages_until ?? null))}
+        </p>
+      )}
+
+      {/* With a pass, what someone looks for here is more messages for today. */}
+      <div className="flex flex-col">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {(plans?.items ?? []).filter((it) => it.id in RANK).map((it) => {
+            const lower = RANK[it.id as Tier] < RANK[tier];
+            const busy = state?.item === it.id && (state.phase === "quote" || state.phase === "paying");
+            return (
+              <div key={it.id} className={`flex flex-col rounded-2xl border p-4 ${it.id === "pro" ? "border-black dark:border-white" : "border-black/10 dark:border-white/10"}`}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-bold">{label(it.id)}</p>
+                  <p className="text-xs text-neutral-500">{t(lang, it.days === 7 ? "days7" : "days30")}</p>
+                </div>
+                <p className="mt-2">
+                  <span className="text-2xl font-bold tabular-nums">{it.pi ?? "—"}</span> <span className="text-sm font-semibold">π</span>
+                </p>
+                <ul className="mt-3 flex-1 space-y-1 text-[13px] text-neutral-600 dark:text-neutral-300">
+                  {passFeatures(lang, it.id as Pass, me.allLimits[it.id as Tier]).map((f) => <li key={f}>{f}</li>)}
+                </ul>
+                <button
+                  type="button"
+                  disabled={!isPi || lower || busy || !it.pi}
+                  onClick={() => void buy(it.id)}
+                  className="mt-4 min-h-10 rounded-full bg-black px-4 text-sm font-bold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black"
+                >
+                  {busy ? t(lang, state?.phase === "quote" ? "payPreparing" : "payConfirmInWallet") : it.id === tier ? t(lang, "extendPlan") : t(lang, "buyWithPi")}
+                </button>
               </div>
-              <p className="mt-2">
-                <span className="text-2xl font-bold tabular-nums">{it.pi ?? "—"}</span> <span className="text-sm font-semibold">π</span>
-              </p>
-              <ul className="mt-3 flex-1 space-y-1 text-[13px] text-neutral-600 dark:text-neutral-300">
-                {lim ? (
-                  passFeatures(lang, it.id as Pass, lim).map((f) => <li key={f}>{f}</li>)
-                ) : (
-                  <li>{t(lang, "featImagePack")}</li>
-                )}
-              </ul>
-              <button
-                type="button"
-                disabled={!isPi || lower || busy || !it.pi}
-                onClick={() => void buy(it.id)}
-                className="mt-4 min-h-10 rounded-full bg-black px-4 text-sm font-bold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black"
-              >
-                {busy ? t(lang, state?.phase === "quote" ? "payPreparing" : "payConfirmInWallet") : it.id !== "images" && it.id === tier ? t(lang, "extendPlan") : t(lang, "buyWithPi")}
-              </button>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        {packs.length > 0 && (
+          <div className={`mt-6 ${tier === "free" ? "" : "order-first"}`}>
+            <h4 className="text-sm font-bold">{t(lang, "packsTitle")}</h4>
+            <p className="mt-1 text-xs leading-5 text-neutral-500">{t(lang, "packsNote")}{tier === "free" && ` ${t(lang, "packsNoPass")}`}</p>
+            <ul className="mt-3 divide-y divide-black/10 rounded-2xl border border-black/10 dark:divide-white/10 dark:border-white/10">
+              {packs.map((it) => {
+                const busy = state?.item === it.id && (state.phase === "quote" || state.phase === "paying");
+                // Pictures are part of the passes: extra ones are no use without one.
+                const needsPass = it.id === "images" && tier === "free";
+                return (
+                  <li key={it.id} className="flex items-center gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold">{label(it.id)}</p>
+                      <p className="text-xs text-neutral-500">
+                        {needsPass ? t(lang, "packImagesPass") : it.messages && it.pi ? t(lang, "packPer").replace("{p}", (it.pi / it.messages).toFixed(2)) : t(lang, "days30")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!isPi || busy || !it.pi || needsPass}
+                      aria-label={`${t(lang, "buyWithPi")}: ${label(it.id)}`}
+                      onClick={() => void buy(it.id)}
+                      className="min-h-11 min-w-24 rounded-full bg-black px-4 text-sm font-bold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black"
+                    >
+                      {busy ? t(lang, state?.phase === "quote" ? "payPreparing" : "payConfirmInWallet") : <span dir="ltr" className="tabular-nums">{it.pi ?? "—"} π</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
 
       {state?.phase === "done" && (

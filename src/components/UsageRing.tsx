@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 type Tier = "free" | "weekly" | "plus" | "pro";
 type Kind = "message" | "image" | "search";
 interface Me {
-  user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number };
+  user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number; extra_messages?: number };
   used: Partial<Record<Kind, number>>;
   limits: Record<Kind, number>;
   videoSeconds: number;
@@ -147,9 +147,12 @@ export function UsageRing({
                 );
               })}
           </ul>
-          {me.user.extra_images > 0 && (
+          {(me.user.extra_images > 0 || (me.user.extra_messages ?? 0) > 0) && (
             <p className="mt-2.5 text-[11px] text-neutral-500">
-              {me.user.extra_images > 0 && `+${me.user.extra_images} ${t(lang, "usageImages")}`}
+              {[
+                (me.user.extra_messages ?? 0) > 0 && `+${me.user.extra_messages} ${t(lang, "usageMessages")}`,
+                me.user.extra_images > 0 && `+${me.user.extra_images} ${t(lang, "usageImages")}`,
+              ].filter(Boolean).join(" · ")}
             </p>
           )}
           <p className="mt-2.5 text-[11px] text-neutral-500">{t(lang, "usageResets")}</p>

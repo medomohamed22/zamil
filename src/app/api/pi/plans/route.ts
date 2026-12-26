@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       // Prices are shown in Pi only.
-      items: catalog().map((c) => ({ id: c.id, days: c.days, pi: price ? piAmount(c.usd, price) : null })),
+      items: catalog().map((c) => ({ id: c.id, days: c.days, ...(c.messages ? { messages: c.messages } : {}), pi: price ? piAmount(c.usd, price) : null })),
       limits: tierLimits(),
       videoSeconds: VIDEO_SECONDS,
     },

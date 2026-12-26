@@ -1,4 +1,4 @@
-import { notifyPi, piDb, piPaymentsApi, type PiApp, type PiPayment, type PiUser, type Session } from "./pi";
+import { itemName, notifyPi, piDb, piPaymentsApi, type PiApp, type PiPayment, type PiUser, type Session } from "./pi";
 
 /** Approve a payment after checking it against our quote (owner, amount, expiry, single use). */
 export async function approvePayment(app: PiApp, session: Session, paymentId: string, signal?: AbortSignal) {
@@ -42,7 +42,7 @@ export async function completePayment(app: PiApp, session: Session, paymentId: s
       {
         user_uid: session.uid,
         title: "Payment confirmed",
-        body: done.item === "images" ? "+50 images added to your Zamil account." : `Zamil ${done.item} is active until ${until}.`,
+        body: /^(images|msgs)/.test(done.item ?? "") ? `${itemName(done.item ?? "")} added to your Zamil account.` : `Zamil ${done.item} is active until ${until}.`,
         subroute: "/chat",
       },
     ]);

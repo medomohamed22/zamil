@@ -1,6 +1,7 @@
 {
   "name": "zamil-mobile",
   "version": "1.0.0",
+  "license": "SEE LICENSE IN ../LICENSE",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",

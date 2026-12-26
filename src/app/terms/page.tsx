@@ -15,7 +15,7 @@ export default function TermsPage() {
           body: [
             "Zamil is an app for Pi Network. You need a Pi account to use it: signing in with Pi is the only way in, and it works inside the Pi Browser.",
             "Everything sold in Zamil is paid in Pi only, from your Pi Wallet, on the Pi Mainnet. We accept no cards, bank transfers or other cryptocurrencies, and we never exchange Pi for money or other tokens.",
-            "Zamil is an independent app, not made, operated or endorsed by the Pi Core Team. Pi and Pi Network are trademarks of PI Community Company.",
+            "Zamil is an independent app, not made, operated or endorsed by the Pi Core Team. Pi, Pi Network and the Pi logo are trademarks of the Pi Community Company.",
           ],
         },
         {
@@ -62,7 +62,7 @@ export default function TermsPage() {
           body: [
             "زميل تطبيق مخصص لشبكة Pi. تحتاج إلى حساب Pi لاستخدامه، فالدخول بحساب Pi هو الطريقة الوحيدة، ويعمل داخل متصفح Pi.",
             "كل ما يُباع في زميل يُدفع بعملة Pi فقط، من محفظة Pi الخاصة بك، على شبكة Pi الرئيسية (Mainnet). لا نقبل البطاقات أو التحويلات البنكية أو العملات الرقمية الأخرى، ولا نستبدل Pi بأموال أو عملات أخرى.",
-            "زميل تطبيق مستقل، لم يصنعه فريق Pi الأساسي ولا يديره ولا يتبناه. Pi وPi Network علامتان تجاريتان لشركة PI Community Company.",
+            "زميل تطبيق مستقل، لم يصنعه فريق Pi الأساسي ولا يديره ولا يتبناه. Pi وPi Network وشعار Pi علامات تجارية لشركة Pi Community Company.",
           ],
         },
         {

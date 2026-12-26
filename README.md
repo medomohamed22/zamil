@@ -48,4 +48,11 @@ A message goes from the browser to `src/app/api/ai/chat/route.ts`, which runs th
 - Anything that sends, changes or deletes in a connected app waits for the user's approval.
 - Zamil never asks for a wallet passphrase and warns about messages that do.
 
-Zamil is an independent app. It is not made, operated or endorsed by the Pi Core Team. Pi and Pi Network are trademarks of PI Community Company.
+## License
+
+Zamil's code is open source under the [PiOS License](LICENSE): you may use, change and share it to build applications for the Pi Network. Read the license for the exact terms.
+
+- Libraries and fonts by others keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- The license covers the code, not the running service, its data or its keys. Set up your own Pi app, database and AI provider keys (`.env.example`).
+
+Zamil is an independent app. It is not made, operated or endorsed by the Pi Core Team. Pi, Pi Network and the Pi logo are trademarks of the Pi Community Company.

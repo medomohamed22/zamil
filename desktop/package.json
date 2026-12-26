@@ -2,6 +2,7 @@
   "name": "zamil-desktop",
   "productName": "Zamil",
   "version": "1.0.0",
+  "license": "SEE LICENSE IN ../LICENSE",
   "description": "Zamil for Windows: the assistant works in the folders you choose",
   "author": "Zamil",
   "private": true,

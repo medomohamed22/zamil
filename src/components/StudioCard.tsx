@@ -129,7 +129,7 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
       {job === null ? (
         <p className="p-6 text-center text-sm text-neutral-500">{s.gone}</p>
       ) : (
-        <div className={`relative bg-[#0b0b0f] ${full ? "min-h-0 flex-1" : ""}`} style={full ? undefined : soundOnly ? { height: 84 } : { aspectRatio: String(ratio), maxHeight: still ? 460 : tall }}>
+        <div className={`relative bg-[#0b0b0f] ${full ? "min-h-0 flex-1" : ""}`} style={full ? undefined : soundOnly ? { height: 84 } : { width: "100%", aspectRatio: String(ratio), maxHeight: still ? 460 : tall }}>
           <iframe ref={frame} sandbox="allow-scripts" title={title} className={`h-full w-full border-0 transition-opacity duration-300 ${info ? "" : "opacity-0"}`} />
           {!info && !error && <p role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] font-medium text-neutral-400"><span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/20 border-t-white" />{s.loading}</p>}
         </div>

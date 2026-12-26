@@ -5,7 +5,7 @@ Zamil is an AI assistant app for Pioneers. It chats in Arabic and English, write
 [![Watch the Zamil demo video](docs/demo.jpg)](https://youtu.be/Z5GQ6V6grNg)
 
 - **Demo video (2:24):** https://youtu.be/Z5GQ6V6grNg
-- **Open it:** https://zamil-two.vercel.app in the Pi Browser
+- **Open it:** https://zamil5585.pinet.com in the Pi Browser
 - **Sign in:** with a Pi account only (Pi SDK in the Pi Browser, Pi Sign-in elsewhere)
 - **Pay:** in Pi only, from the Pi Wallet, on the Pi Mainnet
 - [Privacy Policy](https://zamil-two.vercel.app/privacy) · [Terms of Service](https://zamil-two.vercel.app/terms)

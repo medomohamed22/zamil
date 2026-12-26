@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 
-export const metadata: Metadata = { title: "Privacy Policy — Zamil", description: "Zamil privacy policy" };
+export const metadata: Metadata = { title: "Privacy Policy — Zamil", description: "How Zamil, an AI assistant app on Pi Network, handles your data" };
 
 export default function PrivacyPage() {
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}
-      updated="December 25, 2026"
+      updated="December 26, 2026"
       en={[
-        { title: "Who we are", body: ["Zamil is an AI assistant app on Pi Network, available at zamil-two.vercel.app. This page explains what data we handle and why."] },
+        { title: "Who we are", body: [
+            "Zamil is an AI assistant app built for Pi Network. You open it in the Pi Browser (or at zamil-two.vercel.app), sign in with your Pi account and pay for passes in Pi. This page explains what data we handle and why.",
+            "Zamil is an independent app. It is not made, operated or endorsed by the Pi Core Team. Pi's own services (your Pi account, the Pi Browser and the Pi Wallet) follow Pi Network's privacy policy.",
+          ] },
         {
           title: "Account (Pi Network)",
           body: [
-            "You sign in with your Pi account. We receive only your app-specific Pi user ID and your Pi username, verified with Pi's servers. We don't ask for your email, phone number or wallet passphrase, and we never see your wallet keys.",
+            "Your Pi account is the only way to sign in; there is no email, phone or social sign-in. We receive only your app-specific Pi user ID and your Pi username, verified with Pi's servers. We don't ask for your email, phone number or wallet passphrase, and we never see your wallet keys.",
             "If you allow notifications, Pi may show you notifications from Zamil (for example, a payment confirmation or a reminder before your pass ends). You can turn them off in the Pi app.",
           ],
         },
@@ -33,7 +36,6 @@ export default function PrivacyPage() {
             "Usage counts: which features, screens and limits you reach and how many times a day, linked to your account ID. Never the content of your messages or files. Used to improve Zamil, seen by us as totals, and deleted after 90 days.",
             "Python code on your files runs on your own device when it can; the output needed to answer is then sent like any message. Files you attach are uploaded and opened by the AI provider. PDF, Word, Excel and PowerPoint originals, and the copies Zamil edits for you, stay in our private storage for about a day (two at most) so you can ask for changes, then are deleted; other files are deleted as soon as they are read; the provider's copy expires after 3 days, and the text we read from it for follow-up questions after 2 days. The text also stays in your chat on your devices.",
             "Video and sound files you attach stay on your device: Zamil Studio cuts and exports them there. Only their length, size and a small sheet of frames go to the AI provider so it can understand your request. In Pi Browser, a video you save passes through our private storage for about a day, because that browser downloads only from the web.",
-            "Zamil for Windows works only in the folders you open. What it reads there to do your request (file names, text, pictures) goes to the AI provider like any message; other files stay on your computer. It asks before it changes anything and keeps the old versions on your computer for 30 days.",
             "Usage counts (how many messages, images, app actions and so on you used each day) to apply daily limits, kept for 35 days. What your usage costs us per day (amounts only, no content) is kept for 120 days, to apply fair use.",
             "Service metrics without content (model, token counts, tools used, duration) to keep costs and quality in check, deleted after 90 days.",
             "If you dislike a reply, you can tell us why. Your message and that reply are attached only if you tick the box; emails, long numbers and link details are removed automatically first, the Zamil team reads them to fix the mistake (with the AI provider's help), and they are deleted after 90 days. When a reply fails we keep only the kind of failure and the tools used.",
@@ -61,11 +63,14 @@ export default function PrivacyPage() {
         { title: "Changes", body: ["We may update this policy; the date at the top shows the latest version."] },
       ]}
       ar={[
-        { title: "من نحن", body: ["زميل تطبيق مساعد ذكي على شبكة Pi، متاح على zamil-two.vercel.app. توضح هذه الصفحة البيانات التي نتعامل معها ولماذا."] },
+        { title: "من نحن", body: [
+            "زميل تطبيق مساعد ذكي مصمم لشبكة Pi. تفتحه في متصفح Pi (أو على zamil-two.vercel.app)، وتسجّل الدخول بحسابك في Pi، وتدفع ثمن الباقات بعملة Pi. توضح هذه الصفحة البيانات التي نتعامل معها ولماذا.",
+            "زميل تطبيق مستقل، لم يصنعه فريق Pi الأساسي ولا يديره ولا يتبناه. خدمات Pi نفسها (حسابك في Pi ومتصفح Pi ومحفظة Pi) تخضع لسياسة خصوصية شبكة Pi.",
+          ] },
         {
           title: "الحساب (Pi Network)",
           body: [
-            "تسجّل الدخول بحسابك في Pi. نستلم فقط معرّفك الخاص بالتطبيق واسم المستخدم في Pi بعد التحقق منهما عند خوادم Pi. لا نطلب إيميلك أو رقم هاتفك أو كلمات محفظتك، ولا نرى مفاتيح محفظتك أبدًا.",
+            "حسابك في Pi هو الطريقة الوحيدة لتسجيل الدخول، ولا يوجد دخول بالإيميل أو الهاتف أو حسابات التواصل. نستلم فقط معرّفك الخاص بالتطبيق واسم المستخدم في Pi بعد التحقق منهما عند خوادم Pi. لا نطلب إيميلك أو رقم هاتفك أو كلمات محفظتك، ولا نرى مفاتيح محفظتك أبدًا.",
             "إذا سمحت بالإشعارات، قد يعرض لك Pi إشعارات من زميل (مثل تأكيد الدفع أو تذكير قبل انتهاء باقتك)، ويمكنك إيقافها من تطبيق Pi.",
           ],
         },
@@ -85,7 +90,6 @@ export default function PrivacyPage() {
             "أعداد الاستخدام: الميزات والصفحات التي تستخدمها والحدود التي تصل إليها وعدد المرات في اليوم، مرتبطة برقم حسابك، ولا تشمل أبدًا محتوى رسائلك أو ملفاتك. نستخدمها لتحسين زميل، ونطّلع عليها كمجاميع، وتُحذف بعد 90 يومًا.",
             "تشغيل Python على ملفاتك يتم على جهازك متى أمكن، ثم يُرسل الناتج اللازم للرد مثل أي رسالة. الملفات التي ترفقها تُرفع ويفتحها مزود الذكاء الاصطناعي. تبقى ملفات PDF وWord وExcel وPowerPoint الأصلية، والنسخ التي يعدّلها زميل لك، في مساحة تخزين خاصة لدينا نحو يوم (يومين بحد أقصى) حتى تتمكن من طلب تعديلها ثم تُحذف، أما باقي الملفات فتُحذف بمجرد قراءتها، وتنتهي نسخة المزود بعد 3 أيام، والنص الذي نقرؤه منها للأسئلة التالية بعد يومين. ويبقى النص أيضًا في محادثتك على أجهزتك.",
             "ملفات الفيديو والصوت التي ترفقها تبقى على جهازك، ويقصّها استوديو زميل ويصدّرها هناك. يصل إلى مزود الذكاء الاصطناعي طولها ومقاسها ولقطات صغيرة منها فقط ليفهم طلبك. وفي متصفح Pi يمر الفيديو الذي تحفظه بمساحتنا الخاصة نحو يوم، لأنه لا ينزّل إلا من الإنترنت.",
-            "برنامج زميل لويندوز يعمل فقط في المجلدات التي تفتحها له. ما يقرؤه منها لتنفيذ طلبك (أسماء الملفات والنصوص والصور) يصل إلى مزود الذكاء الاصطناعي مثل أي رسالة، وتبقى باقي الملفات على جهازك. يسألك قبل أي تغيير، ويحتفظ بالنسخ القديمة على جهازك 30 يومًا.",
             "عدادات الاستخدام اليومي (الرسائل والصور وعمليات التطبيقات…) لتطبيق الحدود، وتُحفظ 35 يومًا. وتكلفة استخدامك اليومية علينا (أرقام فقط بلا محتوى) تُحفظ 120 يومًا لتطبيق الاستخدام العادل.",
             "بيانات تشغيل بدون محتوى (النموذج وعدد التوكنز والأدوات والمدة)، وتُحذف بعد 90 يومًا.",
             "إذا لم يعجبك رد يمكنك أن تخبرنا بالسبب. لا تُرفق رسالتك وهذا الرد إلا إذا وضعت علامة بنفسك؛ تُحذف منها تلقائيًا الإيميلات والأرقام الطويلة وتفاصيل الروابط أولًا، ويقرؤها فريق زميل لإصلاح الخطأ (بمساعدة مزود الذكاء الاصطناعي)، ثم تُحذف بعد 90 يومًا. وعند فشل رد نحتفظ بنوع الفشل والأدوات المستخدمة فقط.",

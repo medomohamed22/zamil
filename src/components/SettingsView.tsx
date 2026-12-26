@@ -125,7 +125,6 @@ export function SettingsView({
       </section>
 
       <p className="mt-6 flex justify-center gap-4 pb-6 text-xs font-semibold text-neutral-500">
-        <a href="/app" className="font-semibold text-black hover:underline dark:text-white">{lang === "ar" ? "تطبيق أندرويد" : "Android app"}</a>
         <a href="/privacy" className="hover:text-black dark:hover:text-white">{t(lang, "privacyPolicy")}</a>
         <a href="/terms" className="hover:text-black dark:hover:text-white">{t(lang, "termsOfService")}</a>
       </p>

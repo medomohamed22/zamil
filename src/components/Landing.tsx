@@ -9,6 +9,7 @@ type Lang = "en" | "ar";
 const COPY = {
   en: {
     h1: "Zamil, your smart personal assistant",
+    pi: "An app on Pi Network",
     lead: "Ask in your own words. It understands and gets it done.",
     points: [
       ["chat", "Answers, writes and translates"],
@@ -25,6 +26,7 @@ const COPY = {
   },
   ar: {
     h1: "زميل، مساعدك الشخصي الذكي",
+    pi: "تطبيق على شبكة Pi",
     lead: "اطلب اللي محتاجه بكلامك العادي، وهو يفهمك وينفّذه.",
     points: [
       ["chat", "يرد ويكتب ويترجم بلهجتك"],
@@ -65,7 +67,8 @@ export function Landing({ lang }: { lang: Lang }) {
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-black font-display text-3xl font-bold text-white shadow-xl shadow-black/15 lg:[@media(max-height:760px)]:hidden [@media(max-height:640px)]:hidden dark:bg-white dark:text-black">
             Z
           </span>
-          <h1 className={`mt-5 font-bold [@media(max-height:640px)]:mt-0 ${lang === "ar" ? "text-[clamp(1.3rem,6.4vw,1.9rem)] leading-[1.4] lg:text-[2.2rem]" : "text-[clamp(1.6rem,7.5vw,2.1rem)] leading-[1.15] tracking-tight lg:text-[2.75rem]"}`}>{c.h1}</h1>
+          <p className="mt-4 inline-flex rounded-full border border-black/15 px-3 py-1 text-xs font-semibold dark:border-white/20 [@media(max-height:560px)]:hidden [@media(max-height:640px)]:mt-0">{c.pi}</p>
+          <h1 className={`mt-3 font-bold [@media(max-height:640px)]:mt-0 ${lang === "ar" ? "text-[clamp(1.3rem,6.4vw,1.9rem)] leading-[1.4] lg:text-[2.2rem]" : "text-[clamp(1.6rem,7.5vw,2.1rem)] leading-[1.15] tracking-tight lg:text-[2.75rem]"}`}>{c.h1}</h1>
           <p className="mt-2 text-[15px] leading-7 text-neutral-600 sm:text-base lg:mt-4 lg:text-lg lg:leading-8 dark:text-neutral-300 [@media(max-height:480px)]:hidden">{c.lead}</p>
           <ul className="mt-5 space-y-2.5 sm:space-y-3 lg:mt-7 [@media(max-height:400px)]:hidden [@media(max-height:640px)]:mt-3 [@media(max-height:640px)]:space-y-1.5">
             {c.points.map(([icon, text]) => (
@@ -117,7 +120,6 @@ export function Landing({ lang }: { lang: Lang }) {
       </main>
 
       <footer className="flex h-11 shrink-0 items-center justify-center gap-6 text-xs text-neutral-500 [@media(max-height:480px)]:h-8">
-        <Link href="/app" className="py-2 font-semibold hover:text-black dark:hover:text-white">Android</Link>
         <Link href="/privacy" className="py-2 hover:text-black dark:hover:text-white">{c.privacy}</Link>
         <Link href="/terms" className="py-2 hover:text-black dark:hover:text-white">{c.terms}</Link>
       </footer>

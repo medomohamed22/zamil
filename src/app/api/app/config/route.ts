@@ -11,7 +11,7 @@ export function GET() {
       piClientId: process.env.NEXT_PUBLIC_PI_CLIENT_ID ?? null,
       minVersion: process.env.ZAMIL_APP_MIN_VERSION ?? "1.0.0",
       latestVersion: process.env.ZAMIL_APP_LATEST_VERSION ?? "1.0.0",
-      downloadUrl: "https://zamil-two.vercel.app/app",
+      downloadUrl: "https://zamil-two.vercel.app",
     },
     { headers: { "Cache-Control": "public, max-age=300" } },
   );

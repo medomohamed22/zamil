@@ -24,10 +24,12 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Zamil — Your AI teammate, always working",
+  title: "Zamil — your AI teammate on Pi",
   description:
-    "Zamil is your always-on AI teammate: one agent that chats, plans, writes and works in your language.",
+    "Zamil is an AI assistant app on Pi Network: it chats, writes, designs, makes files and gets tasks done in your language. Sign in with Pi, pay in Pi.",
+  metadataBase: new URL("https://zamil-two.vercel.app"),
   applicationName: "Zamil",
+  openGraph: { siteName: "Zamil", type: "website", images: ["/icon-512.png"] },
   appleWebApp: { capable: true, title: "Zamil", statusBarStyle: "default" },
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
 };

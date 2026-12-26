@@ -18,7 +18,7 @@ const S = {
   en: {
     cta: "Try it free",
     back: "Continue your chats",
-    note: "{n} free messages with your Pi account",
+    note: "{n} free messages · sign in and pay with Pi",
     startTitle: "How would you like to start?",
     free: "Free trial",
     once: "One time per account",
@@ -46,7 +46,7 @@ const S = {
   ar: {
     cta: "جرّب مجانًا",
     back: "كمّل محادثاتك",
-    note: "{n} رسائل مجانية بحسابك في Pi",
+    note: "{n} رسائل مجانية بحسابك في Pi · والباقات بعملة Pi",
     startTitle: "تحب تبدأ إزاي؟",
     free: "التجربة المجانية",
     once: "مرة واحدة لكل حساب",

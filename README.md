@@ -1,54 +1,47 @@
-# Zamil (زميل)
+# Zamil (زميل): an AI teammate on Pi Network
 
-Zamil is a personal AI agent that chats in Arabic and English, calls tools on its own (web search, document creation, email drafts, images), and runs on Meta's Muse models.
+Zamil is an AI assistant app for Pioneers. It chats in Arabic and English, writes and translates, searches the web with sources, designs pictures and motion graphics, makes and edits real PDF, Word, Excel and PowerPoint files, sets reminders, and works with the user's own apps after they approve each action.
 
-- Default chat model: `muse-ember-1.1` (cheap and fast, good at tool calls).
-- Images: `muse-image-2.0`.
-- See `AGENT_PLAN.md` for the review, the roadmap and what is done.
+- **Open it:** https://zamil-two.vercel.app in the Pi Browser
+- **Sign in:** with a Pi account only (Pi SDK in the Pi Browser, Pi Sign-in elsewhere)
+- **Pay:** in Pi only, from the Pi Wallet, on the Pi Mainnet
+- [Privacy Policy](https://zamil-two.vercel.app/privacy) · [Terms of Service](https://zamil-two.vercel.app/terms)
 
-## Run locally
+## How it uses Pi
+
+| Pi feature | In Zamil |
+|---|---|
+| Authentication | `Pi.authenticate`; the access token is checked on our server with `GET /v2/me` before anything is trusted |
+| Payments (user to app) | A quote locks the Pi price for 10 minutes; the server checks the owner, amount and quote, approves, completes with the transaction id, and only then grants the pass |
+| Incomplete payments | Found at sign-in and finished or cancelled |
+| Notifications | Payment confirmed, and a reminder before a pass ends |
+| Mainnet and Testnet | Separate hosts and keys; a Testnet session never unlocks the Mainnet app |
+
+The code is in `src/lib/client/pi.ts`, `src/lib/server/pi.ts`, `src/lib/server/piPayments.ts` and `src/app/api/pi/`.
+
+## Built with
+
+Next.js (App Router), React, TypeScript, Tailwind CSS, Supabase and Vercel.
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: a server key; users can also add their own key in Settings
+cp .env.example .env.local   # every setting is explained there
 npm run dev
 ```
 
-Open http://localhost:3000, go to **Settings**, paste your Meta API key and pick a model. Without any key the app runs in a clearly labelled demo mode.
-
-## Scripts
-
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server |
+| `npm run dev` | Development server |
 | `npm run build` | Production build |
-| `npm test` | Unit tests (Vitest) |
+| `npm test` | Tests |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | Generate route types and run `tsc` |
 
-## How it works
+A message goes from the browser to `src/app/api/ai/chat/route.ts`, which runs the agent loop in `src/lib/agent/loop.ts`: the model answers or calls tools (`src/lib/tools/`), the results go back to it, and the reply streams to the screen.
 
-```
-Browser (ZamilApp / ChatPanel)
-   │  POST /api/ai/chat  { messages, apiKey?, model, thinking, webSearch, stream: true }
-   ▼
-src/app/api/ai/chat/route.ts   validate input → rate limit (server key only) → runAgent
-   ▼
-src/lib/agent/loop.ts          model streams text / tool calls → tools run in parallel → repeat (max 20 steps)
-   ├─ src/lib/meta/client.ts   every HTTP call to Meta: retries, timeouts, SSE, error codes
-   ├─ src/lib/agent/context.ts token-budget history trimming
-   ├─ src/lib/agent/prompt.ts  system prompt (cache-friendly: static first, date last)
-   └─ src/lib/tools/*          the tools the model can call
-```
+## Safety
 
-The server streams Server-Sent Events: `delta` (text), `tool` (a step started / finished / failed), `image_pending`, `done` (the full reply) and `error` (with a code such as `invalid_key`).
+- Sign-in, prices, limits and payments are decided on the server.
+- Anything that sends, changes or deletes in a connected app waits for the user's approval.
+- Zamil never asks for a wallet passphrase and warns about messages that do.
 
-### Adding a tool
-
-1. Create `src/lib/tools/myTool.ts` exporting a `Tool` (see `src/lib/agent/types.ts`): a `name`, a `description` that says **when** to call it, a JSON Schema for its arguments, and `run(args, ctx)`.
-2. Add it to `buildTools()` in `src/lib/tools/index.ts`.
-3. Add an icon and label in `src/components/ToolSteps.tsx`.
-
-## API keys
-
-For now each user brings their own Meta API key (Settings → stored only in their browser, sent with each request, never logged). If `META_API_KEY` is set on the server it is used as a fallback and rate-limited per IP. Accounts and server-side key storage come with Supabase later.
+Zamil is an independent app. It is not made, operated or endorsed by the Pi Core Team. Pi and Pi Network are trademarks of PI Community Company.

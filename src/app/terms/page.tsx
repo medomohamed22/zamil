@@ -1,22 +1,30 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 
-export const metadata: Metadata = { title: "Terms of Service — Zamil", description: "Zamil terms of service" };
+export const metadata: Metadata = { title: "Terms of Service — Zamil", description: "Terms of Zamil, an AI assistant app on Pi Network" };
 
 export default function TermsPage() {
   return (
     <LegalPage
       title={{ ar: "شروط الاستخدام", en: "Terms of Service" }}
-      updated="December 23, 2026"
+      updated="December 26, 2026"
       en={[
         { title: "Acceptance", body: ["By using Zamil you agree to these terms, the Privacy Policy and the Pi Network terms that apply to your Pi account."] },
+        {
+          title: "Zamil on Pi Network",
+          body: [
+            "Zamil is an app for Pi Network. You need a Pi account to use it: signing in with Pi is the only way in, and it works inside the Pi Browser.",
+            "Everything sold in Zamil is paid in Pi only, from your Pi Wallet, on the Pi Mainnet. We accept no cards, bank transfers or other cryptocurrencies, and we never exchange Pi for money or other tokens.",
+            "Zamil is an independent app, not made, operated or endorsed by the Pi Core Team. Pi and Pi Network are trademarks of PI Community Company.",
+          ],
+        },
         {
           title: "The service",
           body: [
             "Zamil is an AI assistant and can make mistakes; check important information.",
             "Health, legal and financial information is general and not a substitute for a professional. In an emergency, call your local emergency number.",
             "Information about Pi Network and the live Pi price is for convenience, not financial advice. Never share your wallet passphrase with anyone, including Zamil.",
-            "Video generation is not available yet; it is coming later.",
+            "Videos are motion graphics and edits of your own clips, made on your device. Zamil doesn't generate filmed footage of people or places.",
           ],
         },
         {
@@ -49,12 +57,20 @@ export default function TermsPage() {
       ar={[
         { title: "قبول الشروط", body: ["باستخدامك زميل فأنت توافق على هذه الشروط وسياسة الخصوصية وشروط شبكة Pi الخاصة بحسابك."] },
         {
+          title: "زميل على شبكة Pi",
+          body: [
+            "زميل تطبيق مخصص لشبكة Pi. تحتاج إلى حساب Pi لاستخدامه، فالدخول بحساب Pi هو الطريقة الوحيدة، ويعمل داخل متصفح Pi.",
+            "كل ما يُباع في زميل يُدفع بعملة Pi فقط، من محفظة Pi الخاصة بك، على شبكة Pi الرئيسية (Mainnet). لا نقبل البطاقات أو التحويلات البنكية أو العملات الرقمية الأخرى، ولا نستبدل Pi بأموال أو عملات أخرى.",
+            "زميل تطبيق مستقل، لم يصنعه فريق Pi الأساسي ولا يديره ولا يتبناه. Pi وPi Network علامتان تجاريتان لشركة PI Community Company.",
+          ],
+        },
+        {
           title: "طبيعة الخدمة",
           body: [
             "زميل مساعد بالذكاء الاصطناعي وقد يخطئ، فراجع المعلومات المهمة.",
             "المعلومات الصحية والقانونية والمالية عامة ولا تغني عن المختص. في الطوارئ اتصل برقم الطوارئ المحلي.",
             "المعلومات عن شبكة Pi وسعر Pi اللحظي للتسهيل فقط وليست نصيحة مالية. لا تشارك كلمات محفظتك مع أي أحد، بما في ذلك زميل.",
-            "إنشاء الفيديو غير متاح حاليًا، وسيُضاف لاحقًا.",
+            "الفيديوهات موشن جرافيك ومونتاج لمقاطعك، وتُصنع على جهازك. لا يولّد زميل مشاهد مصورة لأشخاص أو أماكن.",
           ],
         },
         {

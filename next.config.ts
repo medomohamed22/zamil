@@ -45,6 +45,10 @@ const nextConfig: NextConfig = {
     ],
   },
   serverExternalPackages: ["sharp", "@napi-rs/canvas"],
+  // The app is no longer offered for download.
+  async redirects() {
+    return [{ source: "/app", destination: "/", permanent: false }];
+  },
   // Safe headers only. No X-Frame-Options / frame-ancestors / COOP / COEP:
   // Pi Browser shows the app inside an iframe and opens SDK popups.
   async headers() {

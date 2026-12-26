@@ -131,6 +131,14 @@ export async function disconnectApp(session: AppSession, toolkit: string): Promi
   return true;
 }
 
+/** Cut every app of a user (a deleted account). Throws if one is still connected, so nothing is left behind quietly. */
+export async function disconnectEverything(uid: string): Promise<void> {
+  if (!connectorsEnabled()) return;
+  const mine = async () => (await composio().connectedAccounts.list({ userIds: [composioUserId(uid)], limit: 100 })).items;
+  for (const a of await mine()) await composio().connectedAccounts.delete(a.id);
+  if ((await mine()).length) throw new Error("some apps are still connected");
+}
+
 /** Calls that act on an app (count toward the daily allowance); search and schema lookups are free. */
 const COUNTED = new Set(["COMPOSIO_MULTI_EXECUTE_TOOL"]);
 

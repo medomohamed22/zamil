@@ -59,7 +59,7 @@ export default function PrivacyPage() {
             "We don't sell your data or use it for advertising.",
           ],
         },
-        { title: "Your choices", body: ["You can delete your own data at any time: chats and memories in Settings, background tasks and schedules in Tasks, records, study cards and published pages in My space, and assistants and files where you made them. Connected apps can be disconnected in Settings → Apps."] },
+        { title: "Your choices", body: ["You can delete your own data at any time: chats and memories in Settings, background tasks and schedules in Tasks, records, study cards and published pages in My space, and assistants and files where you made them. Connected apps can be disconnected in Settings → Apps.", "To delete everything at once, use Settings → Delete my account and all my data. It takes effect immediately and can't be undone; pictures, files and share links are deleted within 30 days of being made. We keep only a one-way mark of the deleted account, so the free trial isn't given twice, with the number of payments and the total Pi paid: no name, no ID and no content. Payments themselves stay on the Pi blockchain."] },
         { title: "Children", body: ["Zamil is not directed to children under 13."] },
         { title: "Changes", body: ["We may update this policy; the date at the top shows the latest version."] },
       ]}
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],
         },
-        { title: "اختياراتك", body: ["يمكنك حذف بياناتك بنفسك في أي وقت: المحادثات والذاكرة من الإعدادات، والمهام والمواعيد من صفحة المهام، والسجلات وبطاقات المذاكرة والصفحات المنشورة من «مساحتي»، والمساعدون والملفات من مكانها. ويمكنك فصل التطبيقات المتصلة من الإعدادات ← التطبيقات."] },
+        { title: "اختياراتك", body: ["يمكنك حذف بياناتك بنفسك في أي وقت: المحادثات والذاكرة من الإعدادات، والمهام والمواعيد من صفحة المهام، والسجلات وبطاقات المذاكرة والصفحات المنشورة من «مساحتي»، والمساعدون والملفات من مكانها. ويمكنك فصل التطبيقات المتصلة من الإعدادات ← التطبيقات.", "لحذف كل شيء مرة واحدة استخدم الإعدادات ← حذف حسابي وكل بياناتي. يتم الحذف فورًا ولا يمكن التراجع عنه، أما الصور والملفات وروابط المشاركة فتُحذف خلال 30 يومًا من إنشائها. لا نحتفظ إلا بعلامة لا تكشف صاحب الحساب المحذوف، حتى لا تُمنح التجربة المجانية مرتين، ومعها عدد المدفوعات ومجموع Pi المدفوع، بلا اسم أو معرّف أو محتوى. وتبقى المدفوعات نفسها مسجلة على بلوكتشين Pi."] },
         { title: "الأطفال", body: ["زميل غير موجه للأطفال دون 13 عامًا."] },
         { title: "التغييرات", body: ["قد نحدّث هذه السياسة، والتاريخ في الأعلى يوضح آخر نسخة."] },
       ]}

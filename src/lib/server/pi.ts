@@ -147,14 +147,16 @@ const REVOKE_CHECK_MS = 60_000;
 export async function authSession(headers: Headers): Promise<Session | null> {
   const s = sessionFromHeaders(headers);
   if (!s && forged(headers)) noteSecurity("bad_token", headers, "token");
-  if (!s?.sid) return s; // Tokens from before revocation existed simply expire.
-  const hit = revokedCache.get(s.sid);
+  if (!s) return null;
+  const id = s.sid ?? `uid:${s.uid}:${s.exp}`;
+  const hit = revokedCache.get(id);
   if (hit && (hit.revoked || Date.now() - hit.at < REVOKE_CHECK_MS)) return hit.revoked ? null : s;
   try {
-    const r = await piDb<{ value?: unknown } | null>("kv_get", { key: `revoked:${s.sid}` });
-    const revoked = Boolean(r?.value);
+    // Signed out, or signed in before the account was deleted.
+    const r = await agentDb<{ revoked?: boolean } | null>("account_session", { uid: s.uid, sid: s.sid ?? null, iat: s.exp - SESSION_DAYS * 86400 });
+    const revoked = r?.revoked === true;
     if (revokedCache.size > 5_000) revokedCache.clear();
-    revokedCache.set(s.sid, { revoked, at: Date.now() });
+    revokedCache.set(id, { revoked, at: Date.now() });
     return revoked ? null : s;
   } catch {
     // Database unreachable: don't lock everyone out (the token is still signed and unexpired).
@@ -168,6 +170,9 @@ export async function revokeSession(s: Session): Promise<void> {
   revokedCache.set(s.sid, { revoked: true, at: Date.now() });
   await piDb("kv_put", { key: `revoked:${s.sid}`, value: { uid: s.uid, exp: s.exp } });
 }
+
+/** After an account is deleted this server asks the database again for every token. */
+export const forgetSessions = () => revokedCache.clear();
 
 /** Constant-time comparison of two secrets of any length. */
 export function sameSecret(given: string | null | undefined, expected: string | undefined): boolean {

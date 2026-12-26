@@ -64,6 +64,9 @@ async function store<T>(action: "sign" | "read" | "remove" | "sweep", id = ""): 
 /** Daily: removes what is over a day old even when nobody uploads. */
 export const sweepUploads = () => store("sweep").catch(() => undefined);
 
+/** Delete these files now (a deleted account). */
+export const removeUploads = (ids: string[]) => Promise.allSettled(ids.slice(0, 200).map((id) => store("remove", id)));
+
 /** A one-time link the client sends the file to. */
 export async function startUpload(uid: string, f: { name: string; mime: string; size: number }): Promise<{ id: string; url: string }> {
   const id = `up_${randomBytes(12).toString("hex")}`;

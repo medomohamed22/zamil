@@ -5,12 +5,15 @@ import type React from "react";
 import { t, type UILang } from "@/lib/i18n";
 import type { MemoryItem } from "@/lib/agent/types";
 import type { TidyReport } from "@/lib/client/memory";
+import { DeleteAccount } from "./DeleteAccount";
 import { MemorySection } from "./MemorySection";
 import { Icon } from "./icons";
 
 interface SettingsViewProps {
   /** Extra sections shown under the title (e.g. usage). */
   extra?: React.ReactNode;
+  /** Signed-in users can delete their account; this then empties the device. */
+  onDeleted?: () => Promise<void>;
   lang: UILang;
   onClearHistory: () => void;
   onSetLang: (lang: UILang) => void;
@@ -39,6 +42,7 @@ export function SettingsView({
   onTidy,
   onUndoTidy,
   extra,
+  onDeleted,
 }: SettingsViewProps) {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-2">
@@ -123,6 +127,8 @@ export function SettingsView({
           {t(lang, "clearHistory")}
         </button>
       </section>
+
+      {onDeleted && <DeleteAccount lang={lang} onDeleted={onDeleted} />}
 
       <p className="mt-6 flex justify-center gap-4 pb-6 text-xs font-semibold text-neutral-500">
         <a href="/privacy" className="hover:text-black dark:hover:text-white">{t(lang, "privacyPolicy")}</a>

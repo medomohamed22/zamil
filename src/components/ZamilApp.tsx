@@ -66,7 +66,7 @@ import {
 import { saveLang } from "@/lib/client/saveLang";
 import { inPiBrowser, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
 import { Icon } from "@/components/icons";
-import {
+import { LANG_STORAGE_KEY,
   detectInitialLang,
   t,
   type UILang,
@@ -339,6 +339,17 @@ export default function ZamilApp() {
     setMemories([]);
     noteTidy(null);
     setProjects([]);
+  }
+  /** After the account is deleted: nothing of it stays in this browser (only the language and theme). */
+  async function emptyDevice() {
+    abortRef.current?.abort();
+    await clearBlobs();
+    await handleSignOut();
+    try {
+      for (const k of Object.keys(localStorage)) if (/^zamil/.test(k) && k !== LANG_STORAGE_KEY && k !== THEME_STORAGE) localStorage.removeItem(k);
+    } catch {
+      // Storage unavailable: nothing was kept.
+    }
   }
   const abortRef = useRef<AbortController | null>(null);
   const memoriesRef = useRef(memories);
@@ -1761,6 +1772,7 @@ export default function ZamilApp() {
               <SettingsView
                 lang={lang}
                 onClearHistory={clearHistory}
+                onDeleted={account ? emptyDevice : undefined}
                 onSetLang={setLangAndClose}
                 theme={theme}
                 onSetTheme={setTheme}

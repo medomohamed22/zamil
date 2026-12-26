@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editImageTool, generateImageTool, parseSize } from "@/lib/tools/images";
 import { labelUploads, parseImageRefs } from "@/lib/agent/request";
 import { resetRateLimits } from "@/lib/server/rateLimit";
+import { madeStore } from "@/lib/server/made";
 import type { AgentEvent, ToolContext } from "@/lib/agent/types";
 
 const PNG = "data:image/png;base64,AAAA";
@@ -14,6 +15,7 @@ function ctx(over: Partial<ToolContext> = {}): ToolContext & { events: AgentEven
     model: "muse-ember-1.1",
     thinking: "low",
     imageRefs: new Map(),
+    made: madeStore(),
     serverKey: false,
     clientId: "c",
     memories: [],

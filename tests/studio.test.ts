@@ -70,9 +70,13 @@ describe("Zamil Studio", () => {
     const parts = [{ file: "رحلة.mp4", from: 2, to: 8 }, { file: "b.mov" }];
     const r = await tool("edit_media").run({ title: "ريل", parts, size: "9:16", fit: "blur", music: "calm" }, ctx());
     const spec = JSON.parse(r.files![0].spec!) as { tool: string; args: { parts: unknown; size: string } };
-    expect(spec).toMatchObject({ tool: "edit_media", args: { parts, size: "9:16" } });
+    expect(spec).toMatchObject({ tool: "change_media", args: { parts, size: "9:16" } });
     const job = (await loadStudio("u", studioId(r.files![0])!))!;
     expect(filesOf(job)).toEqual(["رحلة.mp4", "b.mov"]);
+    // One change later: the rest of the montage stays.
+    const c = await tool("change_media").run({ id: studioId(r.files![0])!, set: [{ path: "parts[0].to", value: 5 }], insert: [{ path: "parts[end]", value: { file: "c.mp4" } }] }, ctx());
+    expect((await loadStudio("u", studioId(c.files![0])!))!.recipe).toMatchObject({ parts: [{ file: "رحلة.mp4", from: 2, to: 5 }, { file: "b.mov" }, { file: "c.mp4" }], size: "9:16", fit: "blur", music: "calm" });
+    await expect(tool("change_media").run({ id: studioId(r.files![0])!, set: [{ path: "music", value: "loud" }] }, ctx())).rejects.toThrow(/no longer be valid/);
     expect(filesOf({ title: "", code: 'const config={media:{c:{file:"a.mp4"},d:{file: \'b.mp3\'}}}' })).toEqual(["a.mp4", "b.mp3"]);
   });
   it("keeps video on the device: the model gets its facts and frames, not the file", () => {

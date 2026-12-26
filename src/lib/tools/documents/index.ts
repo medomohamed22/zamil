@@ -1,6 +1,10 @@
 /** create_pdf / create_docx / create_xlsx / create_pptx tools. */
 
+import { randomBytes } from "node:crypto";
 import type { Tool, ToolContext } from "@/lib/agent/types";
+import { validateArgs } from "@/lib/agent/validate";
+import { lasting } from "../layers";
+import { applyPatch, PATCH_PROPS, type Patch } from "../patch";
 import { loadImageBuffer } from "../images";
 import { createDocx, createPdf, createPptx, createXlsx, docOptions } from "./documents";
 
@@ -179,20 +183,67 @@ const baseDocumentTools: Tool[] = [
   },
 ];
 
-/** Longest spec kept with a file (bigger specs are not offered for editing). */
+/** Longest content sent back with the chat; a longer document is read with edit_made_file (read). */
 export const MAX_SPEC_CHARS = 16_000;
 
-/** Attach {tool, args} to every file a document tool makes (see ProducedFile.spec). */
+const newDocId = () => `doc_${randomBytes(6).toString("hex")}`;
+
+/** Attached photos live only in their message: keep a copy, so the document can be made again tomorrow. */
+async function lastingPictures(v: unknown, ctx: ToolContext): Promise<unknown> {
+  if (Array.isArray(v)) return Promise.all(v.map((x) => lastingPictures(x, ctx)));
+  if (!v || typeof v !== "object") return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) out[k] = k === "image_id" && typeof x === "string" ? await lasting(ctx, x).catch(() => x) : await lastingPictures(x, ctx);
+  return out;
+}
+
+/** Keep the content of every document under an id, so a later change touches only what was asked (see edit_made_file). */
 function withSpec(tool: Tool): Tool {
   return {
     ...tool,
     async run(args, ctx) {
       const result = await tool.run(args, ctx);
-      const spec = JSON.stringify({ tool: tool.name, args });
-      if (spec.length <= MAX_SPEC_CHARS && result.files) result.files = result.files.map((f) => ({ ...f, spec }));
+      if (result.files?.length) {
+        const id = newDocId();
+        const kept = (await lastingPictures(args, ctx)) as Record<string, unknown>;
+        ctx.made.keepFile(id, { tool: tool.name, args: kept });
+        const full = JSON.stringify({ id, tool: tool.name, args: kept });
+        const spec = full.length <= MAX_SPEC_CHARS ? full : JSON.stringify({ id, tool: tool.name, note: "long: see it with edit_made_file read" });
+        result.files = result.files.map((f) => ({ ...f, spec }));
+        result.text += ` Its id is ${id}: change it later with edit_made_file.`;
+      }
       return result;
     },
   };
 }
 
-export const documentTools: Tool[] = baseDocumentTools.map(withSpec);
+const makers = baseDocumentTools.map(withSpec);
+
+const editMadeFileTool: Tool = {
+  name: "edit_made_file",
+  description:
+    "Change a PDF, Word, Excel or PowerPoint file made here (doc_… in its file spec), giving only what changes; everything else stays exactly as it was. Use it for every change to such a file, instead of writing the file again. " +
+    "All changes in one call. read shows the current content (when the spec in the chat is missing or long). A file the user attached is changed with the edit_files tools. " +
+    'Example: {"id": "doc_0123456789ab", "replace": [{"find": "850", "replace": "900"}], "remove": ["sections[3]"]}.',
+  maxResultChars: 40_000,
+  parameters: {
+    type: "object",
+    properties: { id: { type: "string", description: "doc_…" }, ...PATCH_PROPS, read: { type: "boolean" } },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  preview: (a) => (a.replace as { replace?: string }[] | undefined)?.[0]?.replace,
+  async run(a, ctx) {
+    const made = await ctx.made.file(String(a.id));
+    const maker = made && makers.find((t) => t.name === made.tool);
+    if (!made || !maker) throw new Error("That file is no longer kept (30 days). If its content is in this chat, make it again from that content.");
+    if (a.read === true) return { text: JSON.stringify(made.args) };
+    const args = applyPatch(made.args, a as Patch);
+    const wrong = validateArgs(maker, args);
+    if (wrong) throw new Error(`The file would no longer be valid: ${wrong}. Fix the change and call again.`);
+    const r = await maker.run(args, ctx);
+    return { ...r, text: `Changed; the new version replaces the earlier one. ${r.text} Say in one line what changed.` };
+  },
+};
+
+export const documentTools: Tool[] = [...makers, editMadeFileTool];

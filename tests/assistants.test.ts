@@ -166,7 +166,7 @@ describe("assistants", () => {
 describe("prompt size", () => {
   it("stays small: every step of every reply carries it", () => {
     const tools = buildTools({ webSearch: true, memory: true });
-    expect(systemPromptParts(tools, loadSkills(), new Date(), []).fixed.length).toBeLessThan(8_800);
+    expect(systemPromptParts(tools, loadSkills(), new Date(), []).fixed.length).toBeLessThan(9_200);
     // Which models run behind Zamil is private.
     expect(systemPromptParts(tools, [], new Date(), []).fixed).not.toMatch(/anthropic|claude|muse|\bmeta\b/i);
   });

@@ -4,6 +4,7 @@ import { generateVideoTool } from "@/lib/tools/video";
 import { parseMemories } from "@/lib/agent/request";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
 import { buildTools } from "@/lib/tools";
+import { madeStore } from "@/lib/server/made";
 import type { AgentEvent, ToolContext } from "@/lib/agent/types";
 
 function ctx(over: Partial<ToolContext> = {}): ToolContext & { events: AgentEvent[] } {
@@ -14,6 +15,7 @@ function ctx(over: Partial<ToolContext> = {}): ToolContext & { events: AgentEven
     model: "muse-ember-1.1",
     thinking: "low",
     imageRefs: new Map(),
+    made: madeStore(),
     serverKey: false,
     clientId: "c",
     memories: [],

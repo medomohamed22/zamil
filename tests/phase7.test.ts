@@ -1,3 +1,4 @@
+import { madeStore } from "@/lib/server/made";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseModel, routeGroups, buildToolGroups, buildTools } from "@/lib/tools";
 import { convertUnits, datetimeTool, unitsTool, qrTool, chartTool, thinkTool } from "@/lib/tools/utility";
@@ -6,7 +7,7 @@ import { renderChart } from "@/lib/image/chart";
 import { sizeOf } from "@/lib/image/editor";
 import type { ToolContext } from "@/lib/agent/types";
 
-const ctx = (): ToolContext => ({ apiKey: "k", baseURL: "", model: "m", thinking: "low", imageRefs: new Map(), serverKey: false, clientId: "c", memories: [], emit: () => {} });
+const ctx = (): ToolContext => ({ apiKey: "k", baseURL: "", model: "m", thinking: "low", imageRefs: new Map(), made: madeStore(), serverKey: false, clientId: "c", memories: [], emit: () => {} });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("router and tool sets", () => {

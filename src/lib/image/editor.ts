@@ -435,13 +435,18 @@ export async function collage(
 
 export type DesignLayer =
   | { type: "image"; image_id: string; x_pct?: number; y_pct?: number; width_pct?: number; height_pct?: number; fit?: "cover" | "contain"; radius_pct?: number; opacity?: number }
-  | { type: "text"; text: string; anchor?: Anchor; font?: string; weight?: string; size_pct?: number; color?: string; stroke_color?: string; shadow?: boolean; background?: { color?: string; opacity?: number }; max_width_pct?: number; align?: "left" | "center" | "right"; margin_pct?: number }
-  | { type: "rect"; anchor?: Anchor; width_pct?: number; height_pct?: number; color?: string; to_color?: string; opacity?: number; radius_pct?: number };
+  | { type: "text"; text: string; anchor?: Anchor; font?: string; weight?: string; size_pct?: number; color?: string; stroke_color?: string; stroke_width?: number; shadow?: boolean; background?: { color?: string; opacity?: number; padding_pct?: number; radius?: number }; max_width_pct?: number; align?: "left" | "center" | "right"; margin_pct?: number }
+  | { type: "rect"; anchor?: Anchor; width_pct?: number; height_pct?: number; color?: string; to_color?: string; opacity?: number; radius_pct?: number }
+  /** A picture placed by its corner, its height following its shape (a logo). */
+  | { type: "logo"; image_id: string; anchor?: Anchor; scale_pct?: number; opacity?: number; margin_pct?: number; radius_pct?: number }
+  /** Over everything below it. */
+  | { type: "effect"; effect: "border" | "rounded_corners" | "vignette"; color?: string; opacity?: number; radius_pct?: number; thickness_pct?: number }
+  | { type: "adjust"; brightness?: number; contrast?: number; saturation?: number; hue?: number; blur?: number; sharpen?: boolean; grayscale?: boolean; sepia?: boolean };
 
 export interface DesignSpec {
   width: number;
   height: number;
-  background?: { color?: string; to_color?: string; image_id?: string };
+  background?: { color?: string; to_color?: string; image_id?: string; fit?: "cover" | "contain" | "fill"; focus?: "center" | "attention" | "entropy" };
   layers: DesignLayer[];
 }
 
@@ -460,7 +465,11 @@ export async function renderDesign(spec: DesignSpec, loadImage: (id: string) => 
     img = await sharp(img).composite([{ input: await rectPng(canvas, bgc.hex, 1, 0, { to: spec.background.to_color, direction: "vertical" }) }]).png().toBuffer();
   }
   if (spec.background?.image_id) {
-    const bgImg = await sharp(await loadImage(spec.background.image_id)).rotate().resize(width, height, { fit: "cover", position: sharp.strategy.attention }).png().toBuffer();
+    const bgImg = await sharp(await loadImage(spec.background.image_id)).rotate().resize(width, height, {
+      fit: spec.background.fit ?? "cover",
+      position: spec.background.focus === "center" ? "centre" : spec.background.focus === "entropy" ? sharp.strategy.entropy : spec.background.fit === "contain" ? "centre" : sharp.strategy.attention,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    }).png().toBuffer();
     img = await sharp(img).composite([{ input: bgImg }]).png().toBuffer();
   }
   // Text layers that share an anchor are stacked (top: downward, bottom: upward)
@@ -503,6 +512,12 @@ export async function renderDesign(spec: DesignSpec, loadImage: (id: string) => 
       const left = Math.round((width * clamp(layer.x_pct ?? 25, 0, 100)) / 100);
       const top = Math.round((height * clamp(layer.y_pct ?? 25, 0, 100)) / 100);
       img = await fitLayers(img, canvas, [{ input: pic, left: Math.min(left, width - 1), top: Math.min(top, height - 1) }]);
+    } else if (layer.type === "logo") {
+      img = await overlay(img, await loadImage(layer.image_id), { anchor: layer.anchor ?? "bottom-right", scalePct: layer.scale_pct, opacity: layer.opacity, marginPct: layer.margin_pct, radiusPct: layer.radius_pct });
+    } else if (layer.type === "effect") {
+      img = await addShape(img, { shape: layer.effect, color: layer.color, opacity: layer.opacity, radiusPct: layer.radius_pct, thicknessPct: layer.thickness_pct });
+    } else if (layer.type === "adjust") {
+      img = await adjust(img, layer);
     } else if (layer.type === "text") {
       const anchor = layer.anchor ?? "center";
       const used = stack.get(anchor) ?? 0;
@@ -515,8 +530,9 @@ export async function renderDesign(spec: DesignSpec, loadImage: (id: string) => 
         size: layer.size_pct ? (Math.min(width, height) * layer.size_pct) / 100 : undefined,
         color: layer.color,
         strokeColor: layer.stroke_color,
+        strokeWidth: layer.stroke_width,
         shadow: layer.shadow,
-        background: layer.background ? { color: layer.background.color, opacity: layer.background.opacity } : null,
+        background: layer.background ? { color: layer.background.color, opacity: layer.background.opacity, paddingPct: layer.background.padding_pct, radius: layer.background.radius } : null,
         maxWidthPct: layer.max_width_pct,
         align: layer.align,
         anchor,

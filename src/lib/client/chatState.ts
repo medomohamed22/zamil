@@ -238,7 +238,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         }
         for (const f of m.files ?? []) {
           content += editable.has(f)
-            ? `\n\n[file made: ${f.name} — file spec (to change it, call spec.tool again with spec.args edited): ${f.spec}]`
+            ? `\n\n[file made: ${f.name} — file spec (to change it, use its id and give only the change; never write it again): ${f.spec}]`
             : `\n\n[file made: ${f.name}${f.upload ? ` — file id: ${f.upload} (to change it again, use the edit_files tools)` : ""}]`;
         }
         return content.trim() === "" ? null : { role: "assistant", content, id: m.id };

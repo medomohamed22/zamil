@@ -20,6 +20,7 @@ import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
 import { DRIVER_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isAdmin } from "@/lib/admin";
+import { madeStore } from "@/lib/server/made";
 import { codeProjectId, PROJECT_MIME } from "@/lib/projectFile";
 import { studioId, STUDIO_MIME } from "@/lib/studioFile";
 import { miniAppId } from "@/lib/miniAppId";
@@ -268,6 +269,7 @@ export async function runTask(id?: string): Promise<boolean> {
       turns,
       tools: kit.tools,
       toolGroups: kit.groups,
+      made: madeStore(t.uid),
       codeSteps: true,
       preloadGroups: [...routeGroups(`${t.title} ${t.input.prompt}`, false), ...(kit.appsReady ? ["apps"] : [])],
       emit,

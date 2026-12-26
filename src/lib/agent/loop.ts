@@ -13,7 +13,10 @@ import type { MetaAuth, WireMessage, WireTool, Usage } from "@/lib/meta/client";
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { isClaude } from "@/lib/ai/models";
 import type { ThinkingLevel } from "@/lib/agents";
-import Ajv, { type ValidateFunction } from "ajv";
+import { madeStore } from "@/lib/server/made";
+import { validateArgs } from "./validate";
+export { validateArgs };
+import { needsWords, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -23,6 +26,7 @@ import type {
   AgentReply,
   ChatTurn,
   EmailDraft,
+  MadeStore,
   ProducedFile,
   ProducedImage,
   ProducedVideo,
@@ -72,6 +76,8 @@ export interface RunAgentInput {
   maxSteps?: number;
   /** Image refs (id → data/https URL) known in this chat, for edit tools. */
   imageRefs?: Map<string, string>;
+  /** Earlier work of this user, so it can be changed instead of made again. */
+  made?: MadeStore;
   /** True when running on the shared server key. */
   serverKey?: boolean;
   consumeQuota?: ToolContext["consumeQuota"];
@@ -158,32 +164,6 @@ export interface ToolGroup {
   guide?: string;
 }
 
-/* Argument validation (JSON Schema) — bad arguments go back to the model
- * as a precise error instead of crashing inside the tool. */
-const ajv = new Ajv({ allErrors: true, strict: false, coerceTypes: true, useDefaults: true });
-const validators = new WeakMap<Tool, ValidateFunction>();
-function validatorFor(tool: Tool): ValidateFunction | null {
-  let v = validators.get(tool);
-  if (!v) {
-    try {
-      v = ajv.compile(tool.parameters);
-    } catch {
-      return null;
-    }
-    validators.set(tool, v);
-  }
-  return v;
-}
-
-export function validateArgs(tool: Tool, args: Record<string, unknown>): string | null {
-  const v = validatorFor(tool);
-  if (!v || v(args)) return null;
-  return (v.errors ?? [])
-    .slice(0, 5)
-    .map((e) => `${e.instancePath || "(root)"} ${e.message}${e.params && "allowedValues" in e.params ? ` (${(e.params.allowedValues as unknown[]).join(", ")})` : ""}`)
-    .join("; ");
-}
-
 /** Older tool results are trimmed once they are 2+ steps old (observation masking). */
 const MASK_AFTER_CHARS = 1_500;
 
@@ -217,10 +197,9 @@ function addUsage(total: RunAgentResult["usage"], u?: Usage) {
  * spent on saying "done".
  */
 const CLOSABLE = new Set([
-  "generate_image", "edit_image", "image_add_text", "image_crop_resize", "image_adjust", "design_compose", "create_pdf", "create_docx", "create_xlsx", "create_pptx",
+  "generate_image", "edit_image", "image_add_text", "image_crop_resize", "image_adjust", "image_overlay", "image_shape", "design_compose", "edit_design", "edit_made_file", "create_pdf", "create_docx", "create_xlsx", "create_pptx",
   "create_mini_app", "edit_mini_app", "draft_email", "memory_save", "memory_forget", "save_skill", "chart", "qr_code", "schedule_delete", "record_add", "record_change", "flashcards_create", "publish_page", "edit_document", "edit_sheet",
 ]);
-const WANTS_WORDS = /منيو|كارت|بطاق[ةه] (دعو|تهنئ|معايد)|دعوة|بوستر|اعلان|إعلان|يافط|لافت|تصميم|صمم|مكتوب|اكتب|عليها|عليه |\b(menu|card|invitation|poster|flyer|banner|ad|design|text|saying|written)\b/i;
 
 /** Table rows sometimes arrive as objects ({"الوقت": "10:00"}); their values in order are the row. */
 export function rowsAsLists(v: unknown): void {
@@ -387,6 +366,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const viewed = new Set<string>(cp?.viewed);
   /** Tool that made each image of this turn, in order. */
   const madeBy = new Map<string, string>(cp?.madeBy);
+  const made = input.made ?? madeStore();
   const usage = cp?.usage ?? { prompt: 0, completion: 0, reasoning: 0, cached: 0 };
 
   let answering = false;
@@ -401,6 +381,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     thinking: input.thinking,
     signal: input.signal,
     imageRefs: input.imageRefs ?? new Map(),
+    made,
     serverKey: input.serverKey ?? false,
     consumeQuota: input.consumeQuota,
     clientId: input.clientId ?? "anonymous",
@@ -549,7 +530,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       return JSON.stringify({ ok: false, error: "Arguments were not valid JSON. Call the tool again with valid JSON." });
     }
     // A picture from the image model never holds words: when some were asked for, the job isn't done yet.
-    const early = tool.name === "generate_image" && WANTS_WORDS.test(lastUserText(input.turns));
+    const early = tool.name === "generate_image" && needsWords(lastUserText(input.turns));
     const words = typeof args.final_reply === "string" && !early ? args.final_reply.trim() : "";
     delete args.final_reply;
     if (tool.name.startsWith("create_")) rowsAsLists(args);
@@ -558,6 +539,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       modelErrors += 1;
       input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(`Invalid arguments: ${invalid}`) } });
       return JSON.stringify({ ok: false, error: `Invalid arguments: ${invalid}. Fix them and call ${tool.name} again.` });
+    }
+    // A new picture nobody asked to write on stays clean.
+    const writes = tool.name === "image_add_text" || (tool.name === "design_compose" && (args.layers as { type?: string }[] | undefined)?.some((l) => l.type === "text"));
+    if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns))) {
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
     }
     // Counted only once the arguments are valid, so a fixed retry isn't refused.
     const used = (callsPerTool.get(tool.name) ?? 0) + 1;
@@ -584,7 +571,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
         for (const f of result.files) {
           // A corrected version made in the same reply replaces the first one: the user gets one file.
-          const id = /"id":"((?:scn|prj|app)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
+          const id = /"id":"((?:scn|prj|app|doc)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
           const old = files.findIndex((x) => (id !== undefined && x.spec?.includes(id)) || (x.name === f.name && x.mime === f.mime));
           if (old >= 0) files.splice(old, 1);
           files.push(f);
@@ -594,6 +581,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         images.push(...result.images);
         for (const img of result.images) {
           ctx.imageRefs.set(img.id, img.url);
+          made.keepImage(img.id, { url: img.url, ...(img.design ? { design: img.design } : {}) });
           madeBy.set(img.id, tool.name);
           input.emit({ type: "image", image: img });
         }
@@ -790,6 +778,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     if (viewed.has(i.id) && i.id !== lastDerived && madeBy.get(i.id) !== "generate_image") return false;
     return true;
   });
+  await made.settle();
   const reply: AgentReply = {
     text: dedupeParagraphs(text.trim()),
     ...(sources.length ? { sources } : {}),
@@ -814,6 +803,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(refused ? { refused } : {}),
     ...(paused ? { paused } : {}),
   };
+}
+
+/** The last two things the user wrote. */
+function recentUserText(turns: ChatTurn[]): string {
+  const users = turns.filter((t) => t.role === "user").slice(-2);
+  return users.map((t) => lastUserText([t])).join("\n");
 }
 
 function lastUserText(turns: ChatTurn[]): string {

@@ -11,7 +11,10 @@ import { mediaStoreEnabled, storeMedia } from "@/lib/server/media";
 import { piDb } from "@/lib/server/pi";
 import { STUDIO_MIME, type StudioJob } from "@/lib/studioFile";
 import { askBrowser } from "./clientTool";
+import { validateArgs } from "@/lib/agent/validate";
+import { imageRef } from "./images";
 import { applyEdits } from "./miniApps";
+import { applyPatch, PATCH_PROPS, type Patch } from "./patch";
 
 const MAX_CODE = 40_000;
 const ID = /^scn_[0-9a-f]{12}$/;
@@ -25,6 +28,8 @@ export async function loadStudio(uid: string, id: string): Promise<StudioJob | n
 /** Pictures of this chat the code names, as links the browser can open. */
 async function picturesIn(text: string, ctx: ToolContext): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  // Pictures from earlier in the chat too.
+  for (const id of new Set(text.match(/\bimg_[a-z0-9]{6,24}\b/g) ?? [])) if (!ctx.imageRefs.has(id)) await imageRef(ctx, id).catch(() => undefined);
   for (const [id, url] of ctx.imageRefs) {
     if (!text.includes(id) || Object.keys(out).length >= 8) continue;
     if (url.startsWith("https://")) out[id] = url;
@@ -53,7 +58,7 @@ const GOOD = "The frames are attached for you to check: is every word readable a
 
 export function studioTools(uid: string): Tool[] {
   /** Keep it, have the browser draw it, and let the model see the frames. */
-  const show = async (job: StudioJob, args: Record<string, unknown>, tool: "edit_scene" | "edit_media", ctx: ToolContext): Promise<ToolResult> => {
+  const show = async (job: StudioJob, args: Record<string, unknown>, tool: "edit_scene" | "change_media", ctx: ToolContext): Promise<ToolResult> => {
     const id = `scn_${randomBytes(6).toString("hex")}`;
     // In the background nobody is there to draw it: it is shown when the chat is opened.
     const r = ctx.background ? null : await askBrowser(uid, { code: "", kind: "studio", job }, ctx, 60_000);
@@ -84,7 +89,7 @@ export function studioTools(uid: string): Tool[] {
     return job;
   };
   const time = (description: string) => ({ type: "number", minimum: 0, description });
-  return [
+  const tools: Tool[] = [
     {
       name: "create_scene",
       description:
@@ -120,7 +125,7 @@ export function studioTools(uid: string): Tool[] {
       },
       async run(a, ctx) {
         const old = await load(a.id);
-        if (!old.code) throw new Error("That is a media edit: change it with edit_media.");
+        if (!old.code) throw new Error("That is a media edit: change it with change_media.");
         const code = applyEdits(old.code, a.edits as { find: string; replace: string }[], "read_scene");
         checkCode(code);
         return show({ ...old, code, images: { ...old.images, ...(await picturesIn(code, ctx)) } }, { edits: "[{find, replace}]" }, "edit_scene", ctx);
@@ -137,7 +142,7 @@ export function studioTools(uid: string): Tool[] {
       name: "edit_media",
       description:
         "Edit video and sound files the user attached (they stay on their device): cut, join in order, speed, size for Reels/YouTube, rotate, captions, titles, logo, colours, fades, music, volume, compress, take the sound out. " +
-        "To change an earlier edit, call again with the whole recipe. You can't hear the sound: for captions, ask for the words or use what the user wrote.",
+        "Only for a new montage: one made earlier is changed with change_media. You can't hear the sound: for captions, ask for the words or use what the user wrote.",
       maxCallsPerTurn: 3,
       maxResultChars: 3_000,
       parameters: {
@@ -178,8 +183,30 @@ export function studioTools(uid: string): Tool[] {
       preview: (a) => String(a.title ?? ""),
       async run(a, ctx) {
         const { title, ...recipe } = a as { title: string } & NonNullable<StudioJob["recipe"]>;
-        return show({ title, recipe, images: await picturesIn(JSON.stringify(recipe), ctx) }, a, "edit_media", ctx);
+        return show({ title, recipe, images: await picturesIn(JSON.stringify(recipe), ctx) }, recipe, "change_media", ctx);
+      },
+    },
+    {
+      name: "change_media",
+      description:
+        "Change a montage made here (scn_… whose spec has parts), giving only what changes: a caption's words, one cut, the music, the logo… The rest of the recipe stays exactly as it was. All changes in one call. " +
+        'Example: {"id": "scn_0123456789ab", "replace": [{"find": "خصم 20%", "replace": "خصم 30%"}], "set": [{"path": "music", "value": "calm"}, {"path": "parts[1].to", "value": 7.5}]}.',
+      maxCallsPerTurn: 4,
+      maxResultChars: 6_000,
+      parameters: { type: "object", properties: { id: { type: "string", description: "scn_…" }, ...PATCH_PROPS, title: { type: "string" }, read: { type: "boolean", description: "Only show the current recipe." } }, required: ["id"], additionalProperties: false },
+      async run(a, ctx) {
+        const old = await load(a.id);
+        if (!old.recipe) throw new Error("That is a drawn scene: change it with edit_scene.");
+        if (a.read === true) return { text: JSON.stringify(old.recipe) };
+        const title = typeof a.title === "string" && a.title.trim() ? a.title : old.title;
+        const patch = a as Patch;
+        const recipe = title !== old.title && !patch.replace && !patch.set && !patch.insert && !patch.remove ? old.recipe : applyPatch(old.recipe, patch);
+        const wrong = validateArgs(montage, { title, ...recipe });
+        if (wrong) throw new Error(`The montage would no longer be valid: ${wrong}. Fix the change and call again.`);
+        return show({ title, recipe, images: { ...old.images, ...(await picturesIn(JSON.stringify(recipe), ctx)) } }, recipe, "change_media", ctx);
       },
     },
   ];
+  const montage = tools.find((t) => t.name === "edit_media")!;
+  return tools;
 }

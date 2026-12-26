@@ -1,3 +1,4 @@
+import { madeStore } from "@/lib/server/made";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compressImage, compressVideo, isStoredMediaUrl, storeMedia } from "@/lib/server/media";
@@ -69,7 +70,7 @@ describe("storage", () => {
           : new Response(JSON.stringify({ data: [{ b64_json: png }], output_format: "webp" }), { status: 200 }),
       ),
     );
-    const ctx = { apiKey: "k", baseURL: "https://meta.test/v1", model: "m", thinking: "low", imageRefs: new Map(), serverKey: false, clientId: "c", memories: [], emit: () => {} } as ToolContext;
+    const ctx = { apiKey: "k", baseURL: "https://meta.test/v1", model: "m", thinking: "low", imageRefs: new Map(), made: madeStore(), serverKey: false, clientId: "c", memories: [], emit: () => {} } as ToolContext;
     const r = await generateImageTool.run({ prompt: "apple" }, ctx);
     expect(r.images?.[0].url).toBe(SIGNED);
   });
@@ -84,7 +85,7 @@ describe("storage", () => {
           : new Response(JSON.stringify({ data: [{ b64_json: png }], output_format: "webp" }), { status: 200 }),
       ),
     );
-    const ctx = { apiKey: "k", baseURL: "https://meta.test/v1", model: "m", thinking: "low", imageRefs: new Map(), serverKey: false, clientId: "c", memories: [], emit: () => {} } as ToolContext;
+    const ctx = { apiKey: "k", baseURL: "https://meta.test/v1", model: "m", thinking: "low", imageRefs: new Map(), made: madeStore(), serverKey: false, clientId: "c", memories: [], emit: () => {} } as ToolContext;
     const r = await generateImageTool.run({ prompt: "apple" }, ctx);
     expect(r.images?.[0].url.startsWith("data:image/webp;base64,")).toBe(true);
     expect(r.images![0].url.length).toBeLessThan(png.length / 3);

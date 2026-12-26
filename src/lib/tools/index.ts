@@ -54,14 +54,14 @@ export function buildToolGroups(): ToolGroup[] {
   return [
     {
       name: "files",
-      description: "create real PDF, Word, Excel and PowerPoint files (covers, charts, pictures, totals)",
+      description: "create real PDF, Word, Excel and PowerPoint files (covers, charts, pictures, totals), and change ones made here (edit_made_file)",
       tools: documentTools,
       guide: GROUP_GUIDES.files,
     },
     {
       name: "image_editing",
       description:
-        "edit pictures: AI edits (edit_image), Arabic/English text on images with real fonts, shapes, logos/overlays, crop/resize to social sizes, colors, collages, layered designs (posters, posts, ads), view_image to check results",
+        "change a picture that exists: its words, colours and layout exactly and free (edit_design), what it shows (edit_image); Arabic/English text on images with real fonts, shapes, logos/overlays, crop/resize to social sizes, colors, collages, layered designs (posters, posts, ads), view_image to check results",
       tools: [editImageTool, ...imageEditTools],
       guide: GROUP_GUIDES.image_editing,
     },
@@ -134,7 +134,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
 export function routeGroups(text: string, hasImages: boolean): string[] {
   const t = typedText(text).toLowerCase();
   const groups = ROUTES.filter((r) => r.re.test(t)).map((r) => r.group);
-  if (hasImages && !groups.includes("image_editing") && /(عدل|عدّل|غير|غيّر|اكتب|حط|خلي|خلّي|edit|change|put|write|make it)/.test(t)) {
+  if (hasImages && !groups.includes("image_editing") && /(عدل|عدّل|تعديل|غير|غيّر|تغيير|بدل|بدّل|اكتب|الكلام|الكتاب[ةه]|النص|حط|ضيف|زود|شيل|احذف|امسح|صلح|صحح|رجع|كبر|صغر|لون|مكان|خلي|خلّي|edit|change|fix|replace|remove|add|undo|put|write|text|colou?r|bigger|smaller|make it)/.test(t)) {
     groups.push("image_editing");
   }
   return groups;

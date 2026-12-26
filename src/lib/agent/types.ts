@@ -41,7 +41,9 @@ export interface ProducedImage {
   height?: number;
   /** The prompt actually used (after the model rewrote the user's ask). */
   prompt: string;
-  /** Layered design spec when the image was made by design_compose (editable later). */
+  /** The picture under the words and shapes, as it was before them. */
+  clean?: string;
+  /** Its layers, when words or shapes were put on it (changed later with edit_design). */
   design?: unknown;
 }
 
@@ -256,6 +258,25 @@ export type AgentErrorCode =
   | "too_large"
   | "aborted";
 
+/* What was made earlier, by id (lib/server/made). */
+export interface MadeImage {
+  url: string;
+  /** Layers (DesignSpec) when the picture was composed; absent for a plain picture. */
+  design?: unknown;
+}
+export interface MadeFile {
+  tool: string;
+  args: Record<string, unknown>;
+}
+export interface MadeStore {
+  image(id: string): Promise<MadeImage | null>;
+  keepImage(id: string, made: MadeImage): void;
+  file(id: string): Promise<MadeFile | null>;
+  keepFile(id: string, made: MadeFile): void;
+  /** Wait until everything is saved (before the reply ends). */
+  settle(): Promise<void>;
+}
+
 export interface ToolContext {
   apiKey: string;
   baseURL: string;
@@ -265,6 +286,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Images the user attached or the agent made in this chat, by id. */
   imageRefs: Map<string, string>;
+  /** Everything made for this user, by id: earlier pictures with their layers, documents with their content. */
+  made: MadeStore;
   /** True when the request runs on the shared server key (stricter limits). */
   serverKey: boolean;
   /** Stable per-client id for rate limits (IP for now). */

@@ -53,6 +53,8 @@ function Lightbox({
   onAction?: OnImageAction;
 }) {
   const [marking, setMarking] = useState(false);
+  /** Showing the picture as it was before the words. */
+  const [bare, setBare] = useState(false);
   const act = (action: ImageAction, file?: File) => {
     onAction?.(img, action, file);
     onClose();
@@ -72,7 +74,7 @@ function Lightbox({
   );
   return (
     <ImageViewer
-      src={img.url}
+      src={bare ? img.clean! : img.url}
       alt={img.prompt}
       caption={img.prompt}
       lang={lang}
@@ -84,7 +86,8 @@ function Lightbox({
       }
       actions={
         <>
-          {btn("download", t(lang, "download"), () => download(img, lang), true)}
+          {btn("download", t(lang, "download"), () => download(bare ? { ...img, id: `${img.id}-clean`, url: img.clean! } : img, lang), true)}
+          {img.clean && btn("eye", t(lang, bare ? "withWords" : "withoutWords"), () => setBare((v) => !v))}
           {onAction && btn("pen", t(lang, "editImage"), () => act("edit"))}
           {onAction && btn("brush", t(lang, "markArea"), () => setMarking(true))}
           {onAction && btn("image", t(lang, "useAsReference"), () => act("reference"))}

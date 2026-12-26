@@ -16,7 +16,7 @@ Platform, goal (awareness / sale / engagement), and the product or message. Othe
 
 ## Image
 - Call generate_image with the right aspect ratio: Instagram post square or portrait; stories/Reels tall; X and LinkedIn landscape.
-- The picture comes without text. Words on it (1–6: an offer, a price, the name) are written with design_compose; the caption carries the message.
+- The picture stays without text; the caption carries the message. Write on it (1–6 words, design_compose) only when the user asked for words on the picture, and offer it in one line otherwise.
 
 ## Deliver
 Give 2 caption options (different tones) in the reply, then the image. Use the user's dialect if they wrote in it (Egyptian, Gulf, Levantine…).

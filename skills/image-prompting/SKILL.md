@@ -17,14 +17,15 @@ Example: "A steaming cup of Arabic coffee in a brass dallah pouring, on a carved
 - tall: phone wallpapers, Reels/TikTok covers.
 
 ## Text on images
-- The image model writes no text: ask for "no text, no letters" and leave empty space where words will go.
-- Then write them with design_compose, or image_add_text for one line. Arabic comes out correct that way.
+- Write on a picture only when the user asked for words. A picture for an ad, post or story is delivered clean; offer the words in one line.
+- When words are wanted: ask for "no text, no letters" and empty space where they go, then write them with design_compose, or image_add_text for one line. Arabic comes out correct that way.
 
 ## Logos
 - Ask for: "flat vector logo, simple geometric shapes, centered, plain background, no mockup, no text".
 - Offer 2 variants (count: 2) only if the user is exploring.
 
-## Edits (edit_image)
+## Edits
+- Words, their colour, size or place: edit_design. It is exact and uses no daily image. edit_image is only for what the picture shows.
 - Describe the desired RESULT, and say what must stay the same: "Same logo and composition; change only the background to solid black."
 - Use the most recent image id unless the user points to another one.
 

@@ -2,7 +2,6 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildClaudeRequest, streamClaude, toClaudeMessages } from "@/lib/claude/client";
 import { runAgent, type ToolGroup } from "@/lib/agent/loop";
-import { expertTool } from "@/lib/tools/expert";
 import { MetaApiError, toMetaMessages, type ChatStreamRequest, type ChatStreamResult, type WireMessage } from "@/lib/meta/client";
 import type { AgentEvent, Tool } from "@/lib/agent/types";
 
@@ -172,20 +171,5 @@ describe("over the wire (real SDK, local server)", () => {
     const r = await streamClaude({ apiKey: "" }, { model: "claude-haiku-5-5", messages: [{ role: "user", content: "q" }], onDelta: (d) => (got += d) });
     expect(got).toBe("الحل 42");
     expect(r).toMatchObject({ content: "الحل 42", finishReason: "stop", usage: { prompt_tokens: 105, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 90, cache_write_tokens: 5 } } });
-  });
-
-  it("the expert writes straight to the user and ends the turn", async () => {
-    const used: string[] = [];
-    const expert = expertTool({ model: "claude-sonnet-5-6", message: { role: "user", content: "سؤال صعب" }, use: async () => (used.push("smart"), true) });
-    const { result, requests, spent } = run(() => ({ content: "", toolCalls: [call("ask_expert", '{"task":"solve"}')], finishReason: "tool_calls" }), { tools: [expert], forceTool: "ask_expert" });
-    const r = await result;
-    expect(r.reply.text).toBe("الحل 42");
-    expect(requests).toHaveLength(1);
-    expect(requests[0].toolChoice).toEqual({ name: "ask_expert" });
-    expect(used).toEqual(["smart"]);
-    expect(r.reply.usage?.expert).toBe("claude-sonnet-5-6");
-    expect(spent.some(([k, m]) => k === "expert:claude-sonnet-5-6" && m > 0)).toBe(true);
-    expect(headers.at(-1)).toContain("server-side-fallback");
-    expect(JSON.stringify(bodies.at(-1)?.messages)).toContain("سؤال صعب");
   });
 });

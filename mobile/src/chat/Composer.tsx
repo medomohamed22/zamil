@@ -32,9 +32,7 @@ export const HINTS: { id: ToolHint; icon: "sparkle" | "globe" | "file" | "gradua
   { id: "image", icon: "sparkle", key: "hintImage" },
   { id: "search", icon: "globe", key: "hintSearch" },
   { id: "file", icon: "file", key: "hintFile" },
-  { id: "deep", icon: "brain", key: "hintDeep" },
   { id: "study", icon: "graduation", key: "hintStudy" },
-  { id: "code", icon: "code", key: "hintCode" },
 ];
 
 export interface ComposerHandle {

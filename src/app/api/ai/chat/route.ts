@@ -26,10 +26,9 @@ import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/age
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { budgetState, turnCapMicros } from "@/lib/ai/budget";
 import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
-import { DRIVER_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
-import { assessDifficulty, needsExpert, effortFor, routeGroups, typedText } from "@/lib/tools";
+import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
 import { buildKit } from "@/lib/server/agentKit";
 import { kickTask, uploadsIn } from "@/lib/server/tasks";
@@ -55,8 +54,6 @@ export const maxDuration = 300;
 const SERVER_KEY_LIMIT = 30;
 const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
-/** Retry model when the main one fails twice in a turn. */
-const FALLBACK_MODEL = META_EXPERT_MODEL;
 const HISTORY_BUDGET = 32_000;
 
 /** What the client gets: a code it has its own words for. The provider's text (which names it) goes to the log. */
@@ -180,11 +177,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "trial_too_long", limit: FREE_TRIAL.inputChars }, { status: 413 });
     }
   }
-  // One database call: shared burst limit + daily message quota (+ an advanced
-  // answer for hard requests, on plans that include them).
+  // One database call: shared burst limit + daily message quota.
   const toolHint = parseToolHint(body.toolHint);
-  const askedDeep = toolHint === "deep" || body.rewrite === "smarter";
-  const wantsSmart = difficulty === "hard" || body.regenerate === true || askedDeep;
   // Who answers: the site-wide setting, unless this user's pass or the whole
   // site has already spent its money (then the cheapest model, or a stop).
   const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(session.uid, req.signal)]);
@@ -192,8 +186,7 @@ export async function POST(req: NextRequest) {
   const claudeUser = usesClaude(cfg, session) && !siteOver;
   let msgQuota: PiChatGate;
   try {
-    // On Claude the expert is counted when it is really called, not up front.
-    msgQuota = await piChatGate(session.uid, wantsSmart && !claudeUser && !siteOver, req.signal);
+    msgQuota = await piChatGate(session.uid, req.signal);
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 503 });
   }
@@ -217,11 +210,9 @@ export async function POST(req: NextRequest) {
     after(() => track(session.uid, ["stop_budget"]));
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
-  const onClaude = claudeUser && budget === "ok";
-  const smart = msgQuota.smart && budget === "ok";
-  const model = onClaude ? DRIVER_MODEL : smart ? FALLBACK_MODEL : driverModel(false);
+  const onClaude = claudeUser;
+  const model = driverModel(onClaude);
   const meter = new SpendMeter();
-  const routed = { model, escalated: smart, reason: smart ? "smarter" : undefined };
   const userKey: string | undefined = undefined;
   const memoryOn = body.memory === true;
   const memories = memoryOn ? parseMemories(body.memories) : [];
@@ -282,7 +273,7 @@ export async function POST(req: NextRequest) {
     kick: kickTask,
     later: (work) => after(work),
   });
-  const { tools, groups: toolGroups, appsReady, appsAllowed, expert } = kit;
+  const { tools, groups: toolGroups, appsReady, appsAllowed } = kit;
 
   let steered = false;
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
@@ -300,17 +291,14 @@ export async function POST(req: NextRequest) {
         // Keep going without a new summary (older messages are just dropped).
       }
     }
-    // The driver may not notice that a request is hard, so our own check says it.
-    const asked = expert && !askedDeep && difficulty === "hard" ? withNote(kept, "This looks like a hard request. If it needs real reasoning, weighing numbers or a decision, call ask_expert instead of answering yourself.") : kept;
-    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...asked];
+    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...kept];
     const system = systemPromptParts(tools, loadSkills(), new Date(), memories, validTz(body.tz));
     // Close to the question, where the small model follows it best.
     if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
     const answer = () => runAgent({
       auth,
       model,
-      // Claude's thinking level is part of its cache, so it stays the same all chat; the expert does the hard thinking.
-      thinking: smart ? "medium" : thinking,
+      thinking,
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
       maxTurnMicros: turnCapMicros(msgQuota.tier),
@@ -327,7 +315,6 @@ export async function POST(req: NextRequest) {
             },
           }
         : {}),
-      ...(expert && (askedDeep || (needsExpert(lastText) && !docChars && !hasUpload)) ? { forceTool: "ask_expert" } : {}),
       systemPrompt: system.fixed,
       systemVolatile:
         kit.roleNote +
@@ -368,7 +355,7 @@ export async function POST(req: NextRequest) {
         ]),
       ],
       // If Claude is unavailable, Meta's everyday model finishes the reply.
-      fallbackModel: onClaude ? driverModel(false) : smart || budget === "ok" ? FALLBACK_MODEL : undefined,
+      fallbackModel: onClaude ? driverModel(false) : undefined,
       // One cache key per conversation: its prefix (system + tools + history)
       // grows append-only, so every step and every turn reuses the cache.
       promptCacheKey: `zamil-${createHash("sha256").update(chatKey).digest("hex").slice(0, 24)}`,
@@ -380,8 +367,8 @@ export async function POST(req: NextRequest) {
     after(() =>
       logRun({
         model: result.reply.usage?.model ?? model,
-        escalated: routed.escalated || result.escalated,
-        escalation_reason: routed.reason ?? (result.escalated ? "tool-errors" : undefined),
+        escalated: result.escalated,
+        escalation_reason: result.escalated ? "tool-errors" : undefined,
         steps: result.steps,
         prompt_tokens: result.usage.prompt,
         cached_tokens: result.usage.cached,
@@ -397,7 +384,7 @@ export async function POST(req: NextRequest) {
     after(() =>
       track(
         session.uid,
-        featuresOf({ tools: result.toolsUsed, photos: imageCount > 0, documents: docChars > 0 || hasUpload, assistant: kit.roleNote.includes("# Your role"), steered, deep: askedDeep && !trial }),
+        featuresOf({ tools: result.toolsUsed, photos: imageCount > 0, documents: docChars > 0 || hasUpload, assistant: kit.roleNote.includes("# Your role"), steered }),
       ),
     );
     // A finished video can take a minute or two: tell the user in the Pi app too.
@@ -510,11 +497,6 @@ export async function POST(req: NextRequest) {
 }
 
 /** A short note at the end of the user's last message (nothing earlier changes, so the cache holds). */
-function withNote(turns: ChatTurn[], note: string): ChatTurn[] {
-  const last = turns[turns.length - 1];
-  const text = `\n\n[${note}]`;
-  return [...turns.slice(0, -1), { ...last, content: typeof last.content === "string" ? last.content + text : [...last.content, { type: "text", text }] }];
-}
 
 /** Free trial: the last 6 turns, each kept short, so the trial can't carry a huge history. */
 function trimTrialTurns(turns: ChatTurn[]): ChatTurn[] {

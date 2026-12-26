@@ -6,7 +6,7 @@ import { t, type UILang } from "@/lib/i18n";
 import { Icon } from "./icons";
 
 type Tier = "free" | "weekly" | "plus" | "pro";
-type Kind = "message" | "image" | "smart" | "code" | "search" | "deep";
+type Kind = "message" | "image" | "search";
 interface Me {
   user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number };
   used: Partial<Record<Kind, number>>;
@@ -83,9 +83,6 @@ export function UsageRing({
         ["message", t(lang, "usageMessages")],
         ["image", t(lang, "usageImages")],
         ["search", t(lang, "usageSearch")],
-        ["smart", t(lang, "usageSmart")],
-        ["deep", t(lang, "usageDeep")],
-        ["code", t(lang, "usageCode")],
       ];
   const title = t(lang, trial ? "trialTitle" : "usageToday");
 

@@ -222,7 +222,7 @@ export async function runTask(id?: string): Promise<boolean> {
       const paid = await piQuota(t.uid, "message", t.input.scheduled ? SCHEDULED_UNITS : TASK_UNITS);
       if (!paid.ok) return await fail("limit");
     }
-    const onClaude = usesClaude(cfg, user) && budget === "ok" && (spent?.today_all ?? 0) < cfg.dailyUsd * 1e6;
+    const onClaude = usesClaude(cfg, user) && (spent?.today_all ?? 0) < cfg.dailyUsd * 1e6;
     const model = onClaude ? DRIVER_MODEL : driverModel(false);
     const auth = { apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() };
     const tz = validTz(t.input.tz);

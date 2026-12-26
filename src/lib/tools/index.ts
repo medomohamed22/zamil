@@ -19,7 +19,6 @@ import { loadSkillTool } from "./loadSkill";
 import { memoryForgetTool, memorySaveTool } from "./memory";
 import { todoTool } from "./todo";
 import { chartTool, datetimeTool, qrTool, thinkTool, unitsTool } from "./utility";
-import { runCodeTool, sandboxAvailable } from "./runCode";
 import { generateVideoTool } from "./video";
 
 import { VIDEO_ENABLED } from "@/lib/features";
@@ -77,9 +76,6 @@ export function buildToolGroups(): ToolGroup[] {
     },
     ...(VIDEO_ENABLED
       ? [{ name: "video", description: "generate short video clips (slow, costly; only when asked for a video)", tools: [generateVideoTool] }]
-      : []),
-    ...(sandboxAvailable()
-      ? [{ name: "code", description: "run Python/JavaScript in a secure sandbox: exact math, statistics, data analysis, simulations, file generation, plots", tools: [runCodeTool] }]
       : []),
   ];
 }
@@ -140,35 +136,6 @@ export function routeGroups(text: string, hasImages: boolean): string[] {
   return groups;
 }
 
-/**
- * Pick the model: the cheap default, escalating to the stronger one for
- * clearly hard requests or when the user regenerates an answer.
- */
-export function chooseModel(opts: {
-  requested: string;
-  defaultModel: string;
-  strongModel: string;
-  text: string;
-  regenerate: boolean;
-  thinking: string;
-  docChars: number;
-}): { model: string; escalated: boolean; reason?: string } {
-  if (opts.requested !== opts.defaultModel) return { model: opts.requested, escalated: false };
-  const t = opts.text.toLowerCase();
-  const reason = opts.regenerate
-    ? "regenerate"
-    : opts.thinking === "high"
-      ? "thinking-high"
-      : opts.docChars > 30_000
-        ? "long-document"
-        : opts.text.length > 2_500
-          ? "long-request"
-          : /حلل بالتفصيل|(حلل|حللي|فكر|ادرس|قارن).{0,20}(بعمق|كويس|بالارقام|بالأرقام)|بعمق وب|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|step[- ]by[- ]step proof|debug|refactor|architecture|اثبت|أثبت/.test(t)
-            ? "complex-task"
-            : undefined;
-  return reason ? { model: opts.strongModel, escalated: true, reason } : { model: opts.defaultModel, escalated: false };
-}
-
 export type Difficulty = "easy" | "medium" | "hard";
 
 /**
@@ -176,21 +143,13 @@ export type Difficulty = "easy" | "medium" | "hard";
  *  - hard: long documents/requests, proofs, full plans, debugging, deep analysis
  *  - medium: math, code, comparisons, multi-step "how to", attachments
  *  - easy: everything else (greetings, quick facts, short writing)
- * Used to pick the reasoning effort (minimal by default) and, for hard
- * requests on paid plans, the stronger model.
+ * Used to pick the reasoning effort.
  */
 /** Words of really hard work: proofs, architecture, feasibility studies, detailed analysis. */
 const HARD_WORDS = /حلل بالتفصيل|تحليل مفصل|برنامج كامل|خطة عمل|دراسة جدوى|business plan|feasibility|\bproof\b|\bprove\b|اثبت|أثبت|\bdebug|refactor|architecture|بالتفصيل الممل|in depth|step[- ]by[- ]step plan/;
 
-/** The user asks in so many words for real analysis: the stronger model answers. */
-export const asksDepth = (text: string) => /(حلل|حللي|فكر|فكّر|ادرس|قارن|راجع).{0,60}(بعمق|بالارقام|بالأرقام|بالتفصيل الممل)|think (hard|deeply)|in-depth analysis/i.test(typedText(text));
-
-/** Hard enough that the strong model must answer it, when the answer is text (files and pages are made by the everyday model, which asks for help). */
-export function needsExpert(raw: string): boolean {
-  const text = typedText(raw);
-  const makes = routeGroups(text, false).some((g) => ["files", "edit_files", "code_projects", "mini_apps", "studio", "image_editing", "automation", "research"].includes(g));
-  return !makes && (asksDepth(text) || HARD_WORDS.test(text.toLowerCase()));
-}
+/** The user asks in so many words for real analysis. */
+const asksDepth = (text: string) => /(حلل|حللي|فكر|فكّر|ادرس|قارن|راجع).{0,60}(بعمق|بالارقام|بالأرقام|بالتفصيل الممل)|think (hard|deeply)|in-depth analysis/i.test(typedText(text));
 
 export function assessDifficulty(raw: string, opts: { docChars?: number; images?: number } = {}): Difficulty {
   // Judge what the user typed, not the attached documents (opts.docChars covers those).

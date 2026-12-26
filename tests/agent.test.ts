@@ -5,7 +5,7 @@ import type { Tool } from "@/lib/agent/types";
 import { checkFile, scriptErrors } from "@/lib/agent/verify";
 import { AGENT_LIMITS, RESEARCH_UNITS, SCHEDULED_CAP_MICROS, SCHEDULED_UNITS, TASK_CAP_MICROS, TASK_UNITS } from "@/lib/agentLimits";
 import { costMicros } from "@/lib/ai/pricing";
-import { DRIVER_MODEL, EXPERT_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL } from "@/lib/ai/models";
 import type { ChatStreamRequest, ChatStreamResult } from "@/lib/meta/client";
 import { parsePlan, parseReview, plainTurns, taskTurns, validTick } from "@/lib/server/tasks";
 import { automationTools, localToUtc, validTz } from "@/lib/tools/automation";
@@ -208,16 +208,15 @@ describe("background results in a chat", () => {
 
 describe("agent work costs no more than the messages it uses", () => {
   // The same message price the plans were built on (tests/budget.test.ts).
-  const message = costMicros(DRIVER_MODEL, { prompt: 24_000, cached: 14_000, cacheWrite: 7_000, completion: 1_000 });
+  const message = 2_600;
   it("tasks and scheduled runs", () => {
     expect(TASK_CAP_MICROS).toBeLessThanOrEqual(TASK_UNITS * message * 1.15);
     expect(SCHEDULED_CAP_MICROS).toBeLessThanOrEqual(SCHEDULED_UNITS * message * 1.15);
   });
-  it("deep research (it also uses two expert answers)", () => {
-    const deep = costMicros(EXPERT_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 });
+  it("deep research", () => {
     // Four searches at the most we measured for one (Meta decides how deep it looks).
-    const cost = 4 * 9_000 + costMicros(DRIVER_MODEL, { prompt: 4_000, cached: 0, completion: 300 }) + costMicros(EXPERT_MODEL, { prompt: 5_500, cached: 0, completion: 1_800 });
-    expect(cost).toBeLessThan(2 * deep + RESEARCH_UNITS * message);
+    const cost = 4 * 9_000 + costMicros(DRIVER_MODEL, { prompt: 4_000, cached: 0, completion: 300 }) + costMicros(DRIVER_MODEL, { prompt: 5_500, cached: 0, completion: 1_800 });
+    expect(cost).toBeLessThan(RESEARCH_UNITS * message);
   });
   it("is only for paid passes, research only for Pro", () => {
     expect(AGENT_LIMITS.free).toEqual({ tasks: false, schedules: 0, reminders: 0, research: false, assistants: 0, files: 0, fileChars: 0, records: 0, cards: 0, pages: 0 });

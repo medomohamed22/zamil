@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { piDb } from "@/lib/server/pi";
 import { isAdmin } from "@/lib/admin";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
-import { CLAUDE_UNTIL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "./models";
+import { CLAUDE_UNTIL, DRIVER_MODEL } from "./models";
 
 export type AiMode = "meta" | "admin" | "percent" | "all";
 
@@ -86,6 +86,3 @@ export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string
 export function driverModel(claude: boolean): string {
   return claude ? DRIVER_MODEL : resolveChatModel(process.env.META_MODEL, DEFAULT_CHAT_MODEL);
 }
-
-/** The strong model for hard work, on the same side as the chat. */
-export const expertModel = (claude: boolean): string => (claude ? EXPERT_MODEL : META_EXPERT_MODEL);

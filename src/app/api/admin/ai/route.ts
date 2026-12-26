@@ -3,7 +3,7 @@ import { ownerOnly } from "@/lib/server/adminGate";
 import { aiConfig, claudeEnded, claudeEnds, claudeReady, driverModel, saveAiConfig } from "@/lib/ai/config";
 import { aiChat, usageMicros } from "@/lib/ai/chat";
 import { EVAL_ESTIMATE_USD, evalPlan, runEval, type EvalTask } from "@/lib/ai/eval";
-import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL } from "@/lib/ai/models";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { SpendMeter } from "@/lib/ai/spend";
 import { agentDb, piDb } from "@/lib/server/pi";
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === "test") {
       const results = await Promise.all(
-        [...(claudeEnded() ? [] : [DRIVER_MODEL, EXPERT_MODEL]), driverModel(false), META_EXPERT_MODEL].map(async (model) => {
+        [...(claudeEnded() ? [] : [DRIVER_MODEL]), driverModel(false)].map(async (model) => {
           const started = Date.now();
           try {
             const r = await aiChat({ apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() }, { model, reasoningEffort: "low", maxTokens: 50, signal: req.signal, messages: [{ role: "user", content: "Reply with the single word: ready" }] });

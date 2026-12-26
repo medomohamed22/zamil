@@ -133,8 +133,6 @@ export interface ToolResult {
   viewImages?: string[];
   /** The tool already wrote the answer to the user (ctx.answer): the turn is complete. */
   answered?: boolean;
-  /** Stronger model that did the work (shown under the reply). */
-  engine?: string;
   /** A background task the tool started (its card is shown in the chat). */
   task?: { id: string; title: string };
   /** One of the user's own skills was loaded. */
@@ -299,12 +297,12 @@ export interface ToolContext {
   /** Record that an image was used as an ingredient of a new one (or only viewed). */
   noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
   /** Shared-key daily limits; throws a model-readable error when the limit is reached. */
-  consumeQuota?: (kind: "image" | "video" | "code" | "search", amount?: number) => Promise<void>;
+  consumeQuota?: (kind: "image" | "video" | "search", amount?: number) => Promise<void>;
   /** Record what a tool's own model call or paid service cost (micro-dollars). */
   spend?: (kind: string, micros: number, calls?: number, tokens?: BilledTokens) => void;
   /** Which web search to try first. */
   search?: { provider: "meta" | "claude" };
-  /** Write straight into the reply (used by the expert, so its answer isn't rewritten). */
+  /** Write straight into the reply (used by deep research, so its report isn't rewritten). */
   answer?: (delta: string) => void;
   /** Give sources their numbers in this reply before the text that cites them is written. */
   cite?: (sources: Source[]) => { n: number; title: string; url: string }[];

@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 
 type Tier = "free" | "weekly" | "plus" | "pro";
 type Item = "weekly" | "plus" | "pro" | "images";
-type Kind = "message" | "image" | "code" | "smart" | "app" | "search" | "deep";
+type Kind = "message" | "image" | "app" | "search";
 
 interface Me {
   user: { tier: Tier; plan_until: string | null; video_credits: number; extra_images: number; extra_images_until: string | null };
@@ -92,9 +92,6 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
     ["message", t(lang, "usageMessages")],
     ["image", t(lang, "usageImages")],
     ["search", t(lang, "usageSearch")],
-    ["smart", t(lang, "usageSmart")],
-    ["deep", t(lang, "usageDeep")],
-    ["code", t(lang, "usageCode")],
     ...(me.limits.app > 0 ? [["app", t(lang, "usageApps")] as [Kind, string]] : []),
   ];
 

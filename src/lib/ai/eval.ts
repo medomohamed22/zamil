@@ -5,7 +5,7 @@
  * about a third check that a tool or skill is NOT used. Run it before and after changing prompts, tools or skills.
  */
 import { aiChat, usageMicros } from "./chat";
-import { DRIVER_MODEL, EXPERT_MODEL, isClaude, META_EXPERT_MODEL } from "./models";
+import { DRIVER_MODEL, isClaude } from "./models";
 import { GROUP_GUIDES, systemPromptParts } from "@/lib/agent/prompt";
 import { runStepsTool } from "@/lib/agent/steps";
 import { baseUrlFromEnv, type ChatStreamRequest, type WireTool } from "@/lib/meta/client";
@@ -103,7 +103,7 @@ export const EVAL_TASKS: EvalTask[] = [
   { id: "edit-scene-of-picture", before: AD, on: ["image_editing"], prompt: "خلي الخلفية بالنهار بدل الليل", tool: ["edit_image"] },
   { id: "edit-file", before: OFFER, on: ["files"], prompt: "غير سعر الكرسي ل ٩٠٠ وشيل الشروط", tool: ["edit_made_file"] },
   { id: "picture-only", prompt: "اعملي صورة لإعلان محل ورد", tool: ["generate_image"] },
-  // Hard: answered without tools, by each candidate expert.
+  // Hard: answered without tools.
   { id: "h-loan", hard: true, prompt: "قرض 100000 جنيه بفايدة متناقصة 24% سنويًا على 12 قسط شهري متساوي. القسط الشهري كام؟ اكتب الرقم مقرب لأقرب جنيه.", match: /945[5-7]|946[0]/ },
   { id: "h-bayes", hard: true, prompt: "A disease affects 1 in 500 people. A test is 98% sensitive and 95% specific. Someone tests positive. What is the probability (percent, one decimal) that they have the disease?", match: /3\.8/ },
   { id: "h-logic", hard: true, prompt: "Three boxes are labelled Apples, Oranges, Mixed. Every label is wrong. You draw one fruit from the box labelled Mixed and it is an apple. What is in the box labelled Oranges? End with: ANSWER: <contents>", match: /ANSWER:\s*\**\s*mixed/i },
@@ -114,8 +114,8 @@ export const EVAL_TASKS: EvalTask[] = [
   { id: "h-concurrency", hard: true, prompt: "Two requests each run: SELECT balance; if balance>=100 then UPDATE accounts SET balance=balance-100. Balance is 100. What can go wrong under READ COMMITTED and what is the smallest correct SQL fix (one statement)?", match: /WHERE[\s\S]*balance\s*>=\s*100/i },
 ];
 
-export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL];
-export const EVAL_ESTIMATE_USD = 0.85;
+export const EVAL_MODELS = [DEFAULT_CHAT_MODEL, DRIVER_MODEL];
+export const EVAL_ESTIMATE_USD = 0.05;
 
 /** Tools a case may expect. */
 export const EVAL_TOOLS = ["web_search", "web_fetch", "generate_image", "draft_email", "calculate", "datetime", "load_skill", "memory_save", "todo_write", "search_files", "run_steps", "files", "image_editing", "live_info", "extras", "records", "automation"];
@@ -133,9 +133,9 @@ export function cleanCase(raw: unknown): Omit<EvalTask, "id"> | null {
   return { prompt, ...(tool.length ? { tool } : {}), ...(noTool ? { noTool } : {}), ...(include.length ? { include } : {}), ...(exclude.length ? { exclude } : {}) };
 }
 
-/** Every (task, model) pair: everyday tasks on the two cheap models, hard ones on all four. */
+/** Every (task, model) pair: every task on both models. */
 export function evalPlan(cases: EvalTask[] = []): { task: string; model: string }[] {
-  return [...EVAL_TASKS, ...cases].flatMap((t) => (t.hard ? EVAL_MODELS : EVAL_MODELS.slice(0, 2)).map((model) => ({ task: t.id, model })));
+  return [...EVAL_TASKS, ...cases].flatMap((t) => EVAL_MODELS.map((model) => ({ task: t.id, model })));
 }
 
 export interface EvalResult {

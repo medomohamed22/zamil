@@ -41,7 +41,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 150_000, ask_expert: 230_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -100,8 +100,6 @@ export interface RunAgentInput {
   fallbackModel?: string;
   /** Test seam: replaces the streaming call. */
   chat?: typeof aiChat;
-  /** Tool the first step must call (e.g. the expert, when the user picked "Deep"). Claude only. */
-  forceTool?: string;
   /** Stop working and answer once this turn has cost this much (micro-dollars). */
   maxTurnMicros?: number;
   /** Offer run_steps: several reading tools called from one small program. */
@@ -141,7 +139,6 @@ export interface LoopCheckpoint {
   viewed: string[];
   trusted: string[];
   privateDataSeen?: boolean;
-  expert?: string;
   skill?: string;
   reviewed?: boolean;
   toolErrors: number;
@@ -425,7 +422,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
                 tools: baseTools,
                 deferredTools: groupTools,
                 cacheHistoryAt: historyAt,
-                ...(!withTools ? { toolChoice: "none" as const } : input.forceTool && steps === 1 ? { toolChoice: { name: input.forceTool } } : {}),
+                ...(!withTools ? { toolChoice: "none" as const } : {}),
               }
             : { tools: withTools ? toWireTools(active, closing) : undefined }),
           reasoningEffort: input.thinking,
@@ -505,7 +502,6 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   /** The model's closing words for a call that completed the request. */
   let lastWords = "";
   let stepCalls = 0;
-  let expert: string | undefined = cp?.expert;
   let reviewed = cp?.reviewed ?? false;
   let paused = false;
   /** Mistakes of the model itself (unknown tool, bad JSON or arguments): these justify a stronger model. */
@@ -599,7 +595,6 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       // Ends the turn only when nothing else was asked for in the same step.
       if (result.answered && stepCalls === 1) answered = true;
       if (words && closing && stepCalls === 1 && !problems.length && !result.viewImages?.length) lastWords = words;
-      if (result.engine) expert = result.engine;
       if (result.task) task = result.task;
       if (result.space) space.set(`${result.space.kind}:${result.space.id}`, { ...space.get(`${result.space.kind}:${result.space.id}`), ...result.space });
       if (result.skill) skill = result.skill;
@@ -750,7 +745,6 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ...(ctx.privateDataSeen ? { privateDataSeen: true } : {}),
         ...(draft ? { draft } : {}),
         ...(todos ? { todos } : {}),
-        ...(expert ? { expert } : {}),
         ...(skill ? { skill } : {}),
       };
       if (!(await input.onStep(saved))) {
@@ -790,7 +784,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     ...(task ? { task } : {}),
       ...(space.size ? { space: [...space.values()].slice(-4) } : {}),
     ...(skill ? { skill } : {}),
-    usage: { ...usage, steps, model, ...(expert ? { expert } : {}) },
+    usage: { ...usage, steps, model },
   };
   return {
     reply: activeGroups.size ? { ...reply, toolGroups: [...activeGroups] } : reply,

@@ -3,7 +3,7 @@ import { t, type UILang } from "./i18n";
 
 export type Pass = "weekly" | "plus" | "pro";
 export const PASSES: Pass[] = ["weekly", "plus", "pro"];
-export type Limits = Record<"message" | "image" | "code" | "smart" | "app" | "search" | "deep", number>;
+export type Limits = Record<"message" | "image" | "app" | "search", number>;
 
 /** What a pass gives, one line each: the same words on the first page and in Settings. */
 export function passFeatures(lang: UILang, pass: Pass, lim: Limits): string[] {
@@ -13,7 +13,6 @@ export function passFeatures(lang: UILang, pass: Pass, lim: Limits): string[] {
     t(lang, "featMessages").replace("{n}", String(lim.message)),
     t(lang, "featImages").replace("{n}", String(lim.image)),
     t(lang, "featSearch").replace("{n}", String(lim.search)),
-    ...(lim.smart > 0 ? [t(lang, "featSmart").replace("{n}", String(lim.smart))] : []),
     t(lang, "featMake"),
     ...(lim.app > 0 ? [t(lang, "featApps").replace("{n}", String(lim.app))] : []),
     t(lang, "featAgent").replace("{s}", String(a.schedules)).replace("{r}", String(a.reminders)),

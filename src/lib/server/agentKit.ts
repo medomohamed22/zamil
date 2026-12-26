@@ -3,7 +3,7 @@
  * background task: core tools, groups to load on demand, connected apps, the
  * expert, and the daily limits behind them.
  */
-import { driverModel, expertModel } from "@/lib/ai/config";
+import { driverModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
 import type { ChatTurn, MemoryItem, Tool, ToolContext } from "@/lib/agent/types";
 import type { ToolGroup } from "@/lib/agent/loop";
@@ -13,7 +13,6 @@ import type { SpendMeter } from "@/lib/ai/spend";
 import { isAdmin } from "@/lib/admin";
 import { buildToolGroups, buildTools } from "@/lib/tools";
 import { automationTools, searchChatsTool, type AutomationEnv } from "@/lib/tools/automation";
-import { expertTool } from "@/lib/tools/expert";
 import { libraryText, searchFilesTool, type LibraryFile } from "@/lib/tools/library";
 import { recordsText, recordTools, type RecordList } from "@/lib/tools/records";
 import { editFileTools } from "@/lib/tools/editFiles";
@@ -28,10 +27,10 @@ import { publishPage } from "./pages";
 import { loadSkillToolFor } from "@/lib/tools/loadSkill";
 import { miniAppTools } from "@/lib/tools/miniApps";
 import { researchTool } from "@/lib/tools/research";
-import { browserCodeTool, runCodeTool, sandboxAvailable } from "@/lib/tools/runCode";
+import { browserCodeTool } from "@/lib/tools/runCode";
 import { knownNote, learnActions, type KnownActions } from "./appData";
 import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToolDefs, userSession } from "./connectors";
-import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, tierLimits, type Tier } from "./pi";
+import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, type Tier } from "./pi";
 
 export interface KitOptions {
   uid: string;
@@ -77,7 +76,6 @@ export interface Kit {
   /** Load the apps group from the start. */
   appsReady: boolean;
   appsAllowed: boolean;
-  expert: boolean;
   consumeQuota: NonNullable<ToolContext["consumeQuota"]>;
   /** The user's saved skills, for the end of the system prompt. */
   skillsNote: string;
@@ -106,7 +104,6 @@ const NOTHING: UserData = { skills: [], assistant: null, files: [] };
 
 export async function buildKit(o: KitOptions): Promise<Kit> {
   const trial = o.tier === "free";
-  const limits = tierLimits()[o.tier];
   const abilities = AGENT_LIMITS[o.tier];
 
   const consumeQuota: Kit["consumeQuota"] = async (kind, amount = 1) => {
@@ -138,7 +135,8 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
   let groups = buildToolGroups();
   if (trial) groups = groups.filter((g) => ["files", "extras", "live_info"].includes(g.name));
   else {
-    if (o.clientPython && sandboxAvailable()) groups = groups.map((g) => (g.name === "code" ? { ...g, tools: g.tools.map((t) => (t === runCodeTool ? browserCodeTool(o.uid) : t)) } : g));
+    // Runs on the user's own device, so it costs nothing and has no limit.
+    if (o.clientPython) groups.push({ name: "code", description: "run Python/JavaScript: exact math, statistics, analysis of attached Excel or CSV data, simulations", tools: [browserCodeTool(o.uid)] });
     tools.push(searchChatsTool(o.uid, o.chatId, o.tz));
     if (library.length) tools.push(searchFilesTool(o.uid, own));
     groups.push({
@@ -196,12 +194,9 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         description: "deep_research: many searches at once and a sourced report",
         tools: [
           researchTool(async () => {
-            // Four searches and a long report cost about two expert answers.
-            const strong = await piQuota(o.uid, "smart", 2, o.signal);
-            if (!strong.ok) throw new Error("Deep research uses 2 expert answers and fewer are left today. Do a normal web_search instead and say so.");
             const m = await piQuota(o.uid, "message", RESEARCH_UNITS, o.signal);
             if (!m.ok) throw new Error(`Deep research uses ${RESEARCH_UNITS} messages and fewer are left today. Do a normal web_search instead and say so.`);
-          }, { driver: driverModel(o.onClaude), writer: expertModel(o.onClaude) }),
+          }, driverModel(o.onClaude)),
         ],
       });
     }
@@ -216,25 +211,11 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     }
   }
 
-  // On Meta a hard chat message is answered by the strong model from the start (chat route);
-  // background jobs ask it for the hard part, like on Claude.
-  const expert = (o.onClaude || o.background === true) && !trial && limits.smart > 0;
-  if (expert) {
-    tools.push(
-      expertTool({
-        model: expertModel(o.onClaude),
-        use: async () => (await piQuota(o.uid, "smart", 1, o.signal)).ok,
-        message: o.message,
-      }),
-    );
-  }
-
   return {
     tools,
     groups,
     appsReady: Boolean(apps?.tools.length && apps.asked),
     appsAllowed,
-    expert,
     consumeQuota,
     roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length

@@ -226,7 +226,7 @@ export interface PiUser {
 
 export type Tier = "free" | "weekly" | "plus" | "pro";
 export type Item = "weekly" | "plus" | "pro" | "images";
-/** smart = answers of the strong model. deep is no longer used (kept at 0 for older apps). */
+/** code, smart and deep are no longer sold (kept at 0 for older apps). */
 export type LimitKind = "message" | "image" | "code" | "smart" | "app" | "search" | "deep";
 
 const num = (v: string | undefined, d: number) => {
@@ -241,10 +241,10 @@ export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
     // Free = a one-time trial of a few short messages (lifetime, not daily): no images, web search, code or apps.
-    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 0), code: t("FREE", "CODE", 0), smart: t("FREE", "SMART", 0), app: t("FREE", "APP", 0), search: t("FREE", "SEARCH", 0), deep: t("FREE", "DEEP", 0) },
-    weekly: { message: t("WEEKLY", "MESSAGE", 25), image: t("WEEKLY", "IMAGE", 2), code: t("WEEKLY", "CODE", 5), smart: t("WEEKLY", "SMART", 1), app: t("WEEKLY", "APP", 8), search: t("WEEKLY", "SEARCH", 3), deep: t("WEEKLY", "DEEP", 0) },
-    plus: { message: t("PLUS", "MESSAGE", 30), image: t("PLUS", "IMAGE", 2), code: t("PLUS", "CODE", 5), smart: t("PLUS", "SMART", 1), app: t("PLUS", "APP", 12), search: t("PLUS", "SEARCH", 4), deep: t("PLUS", "DEEP", 0) },
-    pro: { message: t("PRO", "MESSAGE", 50), image: t("PRO", "IMAGE", 4), code: t("PRO", "CODE", 15), smart: t("PRO", "SMART", 3), app: t("PRO", "APP", 25), search: t("PRO", "SEARCH", 6), deep: t("PRO", "DEEP", 0) },
+    free: { message: t("FREE", "MESSAGE", 10), image: t("FREE", "IMAGE", 0), code: 0, smart: 0, app: t("FREE", "APP", 0), search: t("FREE", "SEARCH", 0), deep: t("FREE", "DEEP", 0) },
+    weekly: { message: t("WEEKLY", "MESSAGE", 25), image: t("WEEKLY", "IMAGE", 2), code: 0, smart: 0, app: t("WEEKLY", "APP", 8), search: t("WEEKLY", "SEARCH", 3), deep: t("WEEKLY", "DEEP", 0) },
+    plus: { message: t("PLUS", "MESSAGE", 30), image: t("PLUS", "IMAGE", 2), code: 0, smart: 0, app: t("PLUS", "APP", 12), search: t("PLUS", "SEARCH", 4), deep: t("PLUS", "DEEP", 0) },
+    pro: { message: t("PRO", "MESSAGE", 50), image: t("PRO", "IMAGE", 4), code: 0, smart: 0, app: t("PRO", "APP", 25), search: t("PRO", "SEARCH", 6), deep: t("PRO", "DEEP", 0) },
   };
 }
 
@@ -437,7 +437,6 @@ export function piStashQuota(uid: string, signal?: AbortSignal): Promise<PiQuota
 
 export interface PiChatGate extends PiQuota {
   /** The advanced-answer allowance was used for this message. */
-  smart: boolean;
   retryAfter?: number;
 }
 
@@ -445,17 +444,16 @@ export interface PiChatGate extends PiQuota {
 export const CHAT_RATE = { limit: 30, windowS: 3600 };
 
 /**
- * One database call per chat message: burst limit, the daily message quota
- * and, when asked, one advanced answer (only spent if the message is allowed).
+ * One database call per chat message: burst limit, and the daily message quota.
  */
-export async function piChatGate(uid: string, wantSmart: boolean, signal?: AbortSignal): Promise<PiChatGate> {
-  const r = await piDb<Partial<PiQuota> & { smart?: boolean; retry_after?: number }>(
+export async function piChatGate(uid: string, signal?: AbortSignal): Promise<PiChatGate> {
+  const r = await piDb<Partial<PiQuota> & { retry_after?: number }>(
     "chat_gate",
-    { uid, limits: tierLimits(), smart: wantSmart, rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
+    { uid, limits: tierLimits(), rate: CHAT_RATE.limit, window_s: CHAT_RATE.windowS },
     signal,
   );
   const tier = (["free", "weekly", "plus", "pro"] as const).includes(r.tier as Tier) ? (r.tier as Tier) : "free";
-  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, smart: r.smart === true, retryAfter: r.retry_after };
+  return { ok: r.ok === true, used: r.used ?? 0, limit: r.limit ?? 0, tier, error: r.error, retryAfter: r.retry_after };
 }
 
 /** How many chats each plan keeps synced (older chats stay on the device). Env: ZAMIL_CHATS_<TIER>. */
@@ -489,6 +487,6 @@ export function piQuotaToolError(kind: LimitKind | "video", tier: Tier, limit?: 
       : "Video generation is only in Zamil Pro (one 8-second video per 30-day pass). Tell the user they can get Pro from Settings → Plans.";
   }
   const what =
-    kind === "image" ? "images" : kind === "code" ? "code runs" : kind === "smart" ? "advanced answers" : kind === "app" ? "connected-app actions" : kind === "search" ? "web searches" : kind === "deep" ? "deep answers" : "messages";
+    kind === "image" ? "images" : kind === "app" ? "connected-app actions" : kind === "search" ? "web searches" : "messages";
   return `Daily limit for ${what} reached on the ${tier} plan (${limit ?? 0}/day). It resets tomorrow. Tell the user plainly; a bigger pass is in Settings → Plans.`;
 }

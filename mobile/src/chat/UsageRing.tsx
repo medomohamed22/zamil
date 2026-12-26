@@ -14,8 +14,6 @@ const KINDS: { key: string; en: string; ar: string }[] = [
   { key: "message", en: "Messages", ar: "الرسائل" },
   { key: "image", en: "Images", ar: "الصور" },
   { key: "search", en: "Web searches", ar: "بحث في الويب" },
-  { key: "smart", en: "Expert answers", ar: "ردود الخبير" },
-  { key: "deep", en: "Deep answers", ar: "ردود عميقة" },
   { key: "app", en: "App actions", ar: "إجراءات التطبيقات" },
 ];
 

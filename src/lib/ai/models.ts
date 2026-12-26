@@ -2,14 +2,10 @@
 
 /** Runs the chat and the tools: cheap, fast. */
 export const DRIVER_MODEL = "claude-haiku-5-5";
-/** Called by ask_expert for really hard work, always at medium effort. */
-export const EXPERT_MODEL = "claude-sonnet-5-6";
-/** The same job on Meta (after the Claude credit ends, or for users on Meta). */
-export const META_EXPERT_MODEL = "muse-spark-1.3";
 
 /**
  * The Claude credit is used until the end of 11 January 2027 (Cairo). From then on everything
- * runs on Meta by itself: Ember for everyday work, Spark for hard work.
+ * runs on Meta's everyday model by itself.
  */
 export const CLAUDE_UNTIL = "2027-01-11T22:00:00Z";
 

@@ -26,7 +26,6 @@ license text, and packages they depend on are listed in the lock files.
 | @napi-rs/canvas | MIT | https://github.com/Brooooooklyn/canvas |
 | @pdf-lib/fontkit | MIT | https://github.com/Hopding/fontkit |
 | @vercel/analytics | MIT | https://github.com/vercel/analytics |
-| @vercel/sandbox | Apache-2.0 | https://github.com/vercel/sandbox |
 | ajv | MIT | https://github.com/ajv-validator/ajv |
 | arabic-persian-reshaper | MIT | https://github.com/soimy/arabic-persian-reshaper |
 | docx | MIT | https://github.com/dolanmiu/docx |

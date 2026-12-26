@@ -11,7 +11,6 @@ export const TOOL_HINTS: { id: ToolHint; icon: IconName; key: "hintImage" | "hin
   { id: "image", icon: "sparkle", key: "hintImage" },
   { id: "search", icon: "globe", key: "hintSearch" },
   { id: "file", icon: "file", key: "hintFile" },
-  { id: "deep", icon: "brain", key: "hintDeep" },
   { id: "research", icon: "search", key: "hintResearch" },
   { id: "agent", icon: "list", key: "hintAgent" },
 ];

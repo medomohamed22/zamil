@@ -1,20 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assessDifficulty, effortFor, needsExpert } from "@/lib/tools";
+import { assessDifficulty, effortFor } from "@/lib/tools";
 import { budgetState } from "@/lib/ai/budget";
-import { claudeEnded, claudeEnds, claudeReady, driverModel, expertModel, parseAiConfig, usesClaude, DEFAULT_AI_CONFIG } from "@/lib/ai/config";
+import { claudeEnded, claudeEnds, claudeReady, driverModel, parseAiConfig, usesClaude, DEFAULT_AI_CONFIG } from "@/lib/ai/config";
 import { costMicros, IMAGE_MICROS, META_SEARCH_MICROS } from "@/lib/ai/pricing";
 import { EVAL_TASKS, evalPlan, gradeEval } from "@/lib/ai/eval";
-import { DRIVER_MODEL, EXPERT_MODEL, META_EXPERT_MODEL } from "@/lib/ai/models";
 import { catalog, tierLimits, type Tier } from "@/lib/server/pi";
 
-/** One of each, on the generous side of what we measured (17K-token prompts, 650-token replies). */
+/** One of each. A message with its memory, review and summary work: $0.0026 on average, measured on 114 real ones. */
 const COST = {
-  // Two calls, 40% more tokens than measured on Meta (Claude counts Arabic differently).
-  message: costMicros(DRIVER_MODEL, { prompt: 24_000, cached: 14_000, cacheWrite: 7_000, completion: 1_000 }),
+  message: 2_600,
   image: IMAGE_MICROS,
-  smart: costMicros(EXPERT_MODEL, { prompt: 4_000, cached: 0, completion: 1_800 }),
   search: META_SEARCH_MICROS * 2 + 500,
-  code: 1_000,
   app: 0,
 };
 
@@ -31,10 +27,14 @@ describe("plan economics", () => {
     expect(50 * IMAGE_MICROS).toBeLessThan(pack.usd * 1_000_000 * 0.9);
   });
 
-  it("saves near the pass price and stops before it", () => {
+  it("sells no expert answers and no code runs", () => {
+    for (const l of Object.values(tierLimits())) expect([l.smart, l.code, l.deep]).toEqual([0, 0, 0]);
+  });
+
+  it("stops before the pass price is spent", () => {
     const s = (usd: number) => ({ d7: usd * 1e6, d30: usd * 1e6, today_all: 0 });
     expect(budgetState("pro", s(5))).toBe("ok");
-    expect(budgetState("pro", s(8))).toBe("saver");
+    expect(budgetState("pro", s(8))).toBe("ok");
     expect(budgetState("pro", s(9.2))).toBe("stop");
     expect(budgetState("weekly", { d7: 0, d30: 5e6, today_all: 0 })).toBe("ok");
     expect(budgetState("weekly", s(1.4))).toBe("stop");
@@ -106,8 +106,8 @@ describe("measurement set", () => {
     expect(gradeEval(task("h-count"), `ANSWER: ${n}`, [])).toBe(true);
     expect(gradeEval(task("h-logic"), "ANSWER: Mixed", [])).toBe(true);
   });
-  it("runs the expensive models on hard tasks only", () => {
-    expect(evalPlan().filter((p) => p.model === META_EXPERT_MODEL).every((p) => p.task.startsWith("h-"))).toBe(true);
+  it("runs every task on the two everyday models only", () => {
+    expect([...new Set(evalPlan().map((p) => p.model))].sort()).toEqual(["claude-haiku-5-5", "muse-ember-1.1"]);
   });
 });
 
@@ -125,8 +125,7 @@ describe("the end of the Claude credit", () => {
     vi.setSystemTime(new Date("2027-01-12T00:00:00+02:00"));
     expect(claudeReady()).toBe(false);
     expect(usesClaude(all, { uid: "u" })).toBe(false);
-    expect([driverModel(false), expertModel(false)]).toEqual(["muse-ember-1.1", "muse-spark-1.3"]);
-    expect([driverModel(true), expertModel(true)]).toEqual(["claude-haiku-5-5", "claude-sonnet-5-6"]);
+    expect([driverModel(false), driverModel(true)]).toEqual(["muse-ember-1.1", "claude-haiku-5-5"]);
   });
   it("can be moved or switched off", () => {
     expect(claudeEnds("never")).toBeNull();
@@ -141,10 +140,5 @@ describe("how hard a request is", () => {
   it("sets the effort: normal or medium", () => {
     expect(effortFor(assessDifficulty("صباح الخير"))).toBe("low");
     expect(effortFor(assessDifficulty("اشرحلي قانون نيوتن"))).toBe("medium");
-  });
-  it("sends only really hard questions to the strong model", () => {
-    expect(needsExpert("حلل العرضين دول بعمق وبالارقام")).toBe(true);
-    expect(needsExpert("اثبت ان جذر 2 عدد غير نسبي")).toBe(true);
-    for (const q of ["ازيك", "اشرحلي قانون نيوتن", "ترجم الجملة دي", "اعمل دراسة جدوى في ملف وورد", "اعملي لعبة"]) expect(needsExpert(q), q).toBe(false);
   });
 });

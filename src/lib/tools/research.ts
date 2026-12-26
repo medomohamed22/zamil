@@ -1,6 +1,6 @@
 /**
  * deep_research (Pro): several searches at once, a look at what is still
- * missing, a second round for the gaps, then a report by the expert model with
+ * missing, a second round for the gaps, then a report with
  * numbered sources, written straight to the user.
  */
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
@@ -20,7 +20,7 @@ const WRITER = `You are a careful research writer. Write a report from the findi
 - Don't list the sources or write any URL: the app shows the numbered list under the report.
 - 350-600 words in total, tables included; always finish the last section. No preamble, no comments about how the findings were given to you.`;
 
-export function researchTool(pay: () => Promise<void>, models: { driver: string; writer: string }): Tool {
+export function researchTool(pay: () => Promise<void>, model: string): Tool {
   const search = async (topic: string, queries: string[], ctx: ToolContext): Promise<Brief | null> => {
     try {
       // Paid for by this tool, not by the daily searches.
@@ -65,7 +65,7 @@ export function researchTool(pay: () => Promise<void>, models: { driver: string;
       const gap = await aiChat(
         { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
         {
-          model: models.driver,
+          model,
           reasoningEffort: "low",
           maxTokens: 300,
           signal: ctx.signal,
@@ -76,7 +76,7 @@ export function researchTool(pay: () => Promise<void>, models: { driver: string;
         },
       ).catch(() => null);
       if (gap) {
-        ctx.spend?.(`research:${models.driver}`, usageMicros(models.driver, gap.usage), 1, billed(models.driver, gap.usage));
+        ctx.spend?.(`research:${model}`, usageMicros(model, gap.usage), 1, billed(model, gap.usage));
         const m = /\{[\s\S]*\}/.exec(gap.content);
         let extra: unknown[] = [];
         try {
@@ -97,7 +97,7 @@ export function researchTool(pay: () => Promise<void>, models: { driver: string;
       const r = await aiChat(
         { apiKey: ctx.apiKey, baseURL: ctx.baseURL },
         {
-          model: models.writer,
+          model,
           reasoningEffort: "medium",
           // Room to finish: the word limit above is what keeps it short.
           maxTokens: 2_800,
@@ -109,10 +109,10 @@ export function researchTool(pay: () => Promise<void>, models: { driver: string;
           ],
         },
       );
-      const used = r.model ?? models.writer;
+      const used = r.model ?? model;
       ctx.spend?.(`research:${used}`, usageMicros(used, r.usage), 1, billed(used, r.usage));
       if (!r.content.trim()) throw new Error("The report could not be written. Summarise the findings yourself.");
-      return { text: `The report is already shown to the user. Don't repeat it.\n\n${r.content}`, sources, answered: true, engine: used };
+      return { text: `The report is already shown to the user. Don't repeat it.\n\n${r.content}`, sources, answered: true };
     },
   };
 }

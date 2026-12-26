@@ -1,6 +1,6 @@
 import { madeStore } from "@/lib/server/made";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chooseModel, routeGroups, buildToolGroups, buildTools } from "@/lib/tools";
+import { routeGroups, buildToolGroups, buildTools } from "@/lib/tools";
 import { convertUnits, datetimeTool, unitsTool, qrTool, chartTool, thinkTool } from "@/lib/tools/utility";
 import { currencyTool, parseRss, weatherTool, wikipediaTool } from "@/lib/tools/info";
 import { renderChart } from "@/lib/image/chart";
@@ -23,15 +23,6 @@ describe("router and tool sets", () => {
     expect(routeGroups("مرحبا", false)).toEqual([]);
     expect(routeGroups("كام سعر الـ Pi النهارده؟", false)).toContain("live_info");
     expect(routeGroups("100 π كام دولار", false)).toContain("live_info");
-  });
-
-  it("escalates only for hard requests or regenerate", () => {
-    const base = { requested: "muse-ember-1.1", defaultModel: "muse-ember-1.1", strongModel: "muse-spark-1.3", text: "hi", regenerate: false, thinking: "low", docChars: 0 };
-    expect(chooseModel(base)).toEqual({ model: "muse-ember-1.1", escalated: false });
-    expect(chooseModel({ ...base, regenerate: true })).toMatchObject({ model: "muse-spark-1.3", reason: "regenerate" });
-    expect(chooseModel({ ...base, text: "اعمل دراسة جدوى لمشروع كافيه" })).toMatchObject({ escalated: true, reason: "complex-task" });
-    expect(chooseModel({ ...base, docChars: 40_000 })).toMatchObject({ reason: "long-document" });
-    expect(chooseModel({ ...base, requested: "muse-wonder-1.0", regenerate: true })).toEqual({ model: "muse-wonder-1.0", escalated: false });
   });
 });
 

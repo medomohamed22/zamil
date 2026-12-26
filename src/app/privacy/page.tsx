@@ -45,6 +45,7 @@ export default function PrivacyPage() {
         {
           title: "Connected apps (optional, paid passes)",
           body: [
+            "Connecting apps is optional: Zamil works without any of them, and nothing is connected unless you choose to.",
             "If you connect an app (for example Gmail, Outlook, Google Calendar, Google Tasks, Todoist, Google Drive, Sheets, Docs, Notion, GitHub, Slack, YouTube, LinkedIn or Zoom) in Settings → Apps, you sign in with that service through Composio, which keeps the access securely; Zamil never sees your passwords or tokens.",
             "Zamil uses a connected app only when you ask in a chat. Anything that sends, creates, changes or deletes something waits for you to tap Approve on a card. What it reads (for example email subjects) is used to answer you and appears in that chat; we don't keep a separate copy.",
             "Disconnect any app in Settings → Apps at any time; you can also remove the access from your Google or other account settings.",
@@ -58,7 +59,7 @@ export default function PrivacyPage() {
             "We don't sell your data or use it for advertising.",
           ],
         },
-        { title: "Your choices", body: ["Delete chats in Settings. To delete your account and all related data, contact us through the Pi app; we act within 30 days."] },
+        { title: "Your choices", body: ["You can delete your own data at any time: chats and memories in Settings, background tasks and schedules in Tasks, records, study cards and published pages in My space, and assistants and files where you made them. Connected apps can be disconnected in Settings → Apps."] },
         { title: "Children", body: ["Zamil is not directed to children under 13."] },
         { title: "Changes", body: ["We may update this policy; the date at the top shows the latest version."] },
       ]}
@@ -99,6 +100,7 @@ export default function PrivacyPage() {
         {
           title: "التطبيقات المتصلة (اختيارية، في الباقات المدفوعة)",
           body: [
+            "ربط التطبيقات اختياري: يعمل زميل بدونها، ولا يُربط أي تطبيق إلا إذا اخترت ذلك.",
             "إذا وصّلت تطبيقًا (مثل Gmail أو Outlook أو تقويم جوجل أو مهام جوجل أو Todoist أو Google Drive أو Sheets أو Docs أو Notion أو GitHub أو Slack أو يوتيوب أو LinkedIn أو Zoom) من الإعدادات ← التطبيقات، فإنك تسجّل الدخول في هذه الخدمة عبر Composio التي تحتفظ بصلاحية الوصول بأمان، ولا يرى زميل كلمات سرك أو مفاتيح الوصول.",
             "يستخدم زميل التطبيق المتصل فقط عندما تطلب ذلك في المحادثة. أي عملية ترسل أو تنشئ أو تغيّر أو تحذف شيئًا تنتظر ضغطك على «موافقة» في بطاقة. ما يقرؤه (مثل عناوين الإيميلات) يُستخدم للرد عليك ويظهر في تلك المحادثة، ولا نحتفظ بنسخة منفصلة.",
             "افصل أي تطبيق من الإعدادات ← التطبيقات في أي وقت، ويمكنك أيضًا إلغاء الصلاحية من إعدادات حسابك في جوجل أو غيره.",
@@ -112,7 +114,7 @@ export default function PrivacyPage() {
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],
         },
-        { title: "اختياراتك", body: ["احذف المحادثات من الإعدادات. لحذف حسابك وكل بياناته تواصل معنا عبر تطبيق Pi، وسننفذ الطلب خلال 30 يومًا."] },
+        { title: "اختياراتك", body: ["يمكنك حذف بياناتك بنفسك في أي وقت: المحادثات والذاكرة من الإعدادات، والمهام والمواعيد من صفحة المهام، والسجلات وبطاقات المذاكرة والصفحات المنشورة من «مساحتي»، والمساعدون والملفات من مكانها. ويمكنك فصل التطبيقات المتصلة من الإعدادات ← التطبيقات."] },
         { title: "الأطفال", body: ["زميل غير موجه للأطفال دون 13 عامًا."] },
         { title: "التغييرات", body: ["قد نحدّث هذه السياسة، والتاريخ في الأعلى يوضح آخر نسخة."] },
       ]}

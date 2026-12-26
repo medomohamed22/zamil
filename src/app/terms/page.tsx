@@ -35,12 +35,13 @@ export default function TermsPage() {
             "Each pass has daily limits, shown before you buy. Very long chats and very large files cost far more to answer, so each pass also has a fair-use ceiling: near it Zamil answers with a lighter model, and at it replies pause until earlier days drop out of the 7- or 30-day window. We may change prices and limits for new purchases.",
             "Background tasks, scheduled tasks and deep research use several of the day's messages each (shown before you start). They run without you, so check their results; a task that finds too few messages left doesn't run. Schedules stop working when the pass ends.",
             "A pass starts when the payment is confirmed on the Pi blockchain. Buying the same pass again extends it; a higher pass starts immediately.",
-            "Blockchain payments can't be reversed. If something went wrong with a payment, contact us through the Pi app and we'll help.",
+            "Blockchain payments can't be reversed. If a payment is interrupted, open Zamil again in the Pi Browser: it is completed or cancelled when you sign in.",
           ],
         },
         {
           title: "Connected apps",
           body: [
+            "Connecting Gmail or any other app is optional. Zamil works without it, and nothing is connected unless you choose to in Settings → Apps. Connecting opens that service's own sign-in page once.",
             "When you connect an app (for example Gmail or Google Calendar), you allow Zamil to use it on your behalf when you ask. Actions that send, create, change or delete something run only after you tap Approve, so check the card before approving — you are responsible for what you approve.",
             "Connected services have their own terms. You can disconnect them at any time in Settings → Apps.",
           ],
@@ -81,12 +82,13 @@ export default function TermsPage() {
             "لكل باقة حدود يومية تظهر قبل الشراء. المحادثات الطويلة جدًا والملفات الكبيرة جدًا تكلفتها أعلى بكثير، لذلك لكل باقة أيضًا حد استخدام عادل: عند الاقتراب منه يرد زميل بنموذج أخف، وعند الوصول إليه تتوقف الردود حتى تخرج الأيام الأقدم من مدة الـ 7 أو 30 يومًا. قد نغيّر الأسعار والحدود لعمليات الشراء الجديدة.",
             "المهام الخلفية والمجدولة والبحث العميق تستهلك كل منها عدة رسائل من رسائل اليوم (يظهر العدد قبل البدء). تعمل دون حضورك، فراجع نتائجها، ولا تعمل المهمة إذا لم تتبقَّ رسائل كافية. تتوقف المواعيد عند انتهاء الباقة.",
             "تبدأ الباقة عند تأكيد الدفعة على بلوكتشين Pi. شراء نفس الباقة مرة أخرى يمددها، والباقة الأعلى تبدأ فورًا.",
-            "مدفوعات البلوكتشين لا يمكن عكسها. إذا حدثت مشكلة في الدفع تواصل معنا عبر تطبيق Pi وسنساعدك.",
+            "مدفوعات البلوكتشين لا يمكن عكسها. إذا انقطعت عملية دفع فافتح زميل مرة أخرى في متصفح Pi، وستُستكمل أو تُلغى عند تسجيل الدخول.",
           ],
         },
         {
           title: "التطبيقات المتصلة",
           body: [
+            "ربط Gmail أو أي تطبيق آخر اختياري. يعمل زميل بدونه، ولا يُربط أي تطبيق إلا إذا اخترت ذلك من الإعدادات ← التطبيقات. يفتح الربط صفحة تسجيل الدخول الخاصة بهذه الخدمة مرة واحدة.",
             "عندما توصّل تطبيقًا (مثل Gmail أو تقويم جوجل) فأنت تسمح لزميل باستخدامه نيابةً عنك عندما تطلب. العمليات التي ترسل أو تنشئ أو تغيّر أو تحذف شيئًا لا تتم إلا بعد ضغطك على «موافقة»، فراجع البطاقة قبل الموافقة — وأنت مسؤول عما توافق عليه.",
             "للخدمات المتصلة شروطها الخاصة، ويمكنك فصلها في أي وقت من الإعدادات ← التطبيقات.",
           ],

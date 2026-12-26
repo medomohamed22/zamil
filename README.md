@@ -1,6 +1,6 @@
 # Zamil (زميل): an AI teammate on Pi Network
 
-Zamil is an AI assistant app for Pioneers. It chats in Arabic and English, writes and translates, searches the web with sources, designs pictures and motion graphics, makes and edits real PDF, Word, Excel and PowerPoint files, sets reminders, and works with the user's own apps after they approve each action.
+Zamil is an AI assistant app for Pioneers. It chats in Arabic and English, writes and translates, searches the web with sources, designs pictures and motion graphics, makes and edits real PDF, Word, Excel and PowerPoint files, sets reminders, and can work with the user's own apps if they choose to connect them.
 
 - **Open it:** https://zamil-two.vercel.app in the Pi Browser
 - **Sign in:** with a Pi account only (Pi SDK in the Pi Browser, Pi Sign-in elsewhere)
@@ -18,6 +18,10 @@ Zamil is an AI assistant app for Pioneers. It chats in Arabic and English, write
 | Mainnet and Testnet | Separate hosts and keys; a Testnet session never unlocks the Mainnet app |
 
 The code is in `src/lib/client/pi.ts`, `src/lib/server/pi.ts`, `src/lib/server/piPayments.ts` and `src/app/api/pi/`.
+
+## Connected apps are optional
+
+Gmail, Google Calendar, Drive, Notion and the other connectors are off by default. Zamil works without them; a user connects one only by choosing it in Settings → Apps, can disconnect it at any time, and approves every action that sends, changes or deletes something. Connecting opens that service's own sign-in page once; signing in to Zamil itself is always with Pi.
 
 ## Built with
 

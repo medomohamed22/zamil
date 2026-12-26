@@ -14,7 +14,7 @@ interface App {
 const L = {
   en: {
     title: "Apps",
-    note: "Connect your apps so Zamil can read and act on them for you — e.g. “summarise my unread emails” or “what's on my calendar tomorrow?”. Zamil always asks before sending or changing anything. You can disconnect any time.",
+    note: "Optional: Zamil works without this. Connect your apps so Zamil can read and act on them for you — e.g. “summarise my unread emails” or “what's on my calendar tomorrow?”. Zamil always asks before sending or changing anything. You can disconnect any time.",
     connect: "Connect",
     disconnect: "Disconnect",
     connected: "Connected",
@@ -28,7 +28,7 @@ const L = {
   },
   ar: {
     title: "التطبيقات",
-    note: "وصّل تطبيقاتك عشان زميل يقرأ منها ويشتغل عليها — مثلاً «لخّصلي الإيميلات اللي ما اتقرتش» أو «إيه مواعيدي بكرة؟». زميل بيسألك دايماً قبل ما يبعت أو يغيّر أي حاجة. وتقدر تفصل أي تطبيق في أي وقت.",
+    note: "اختياري: زميل بيشتغل من غيرها. وصّل تطبيقاتك عشان زميل يقرأ منها ويشتغل عليها — مثلاً «لخّصلي الإيميلات اللي ما اتقرتش» أو «إيه مواعيدي بكرة؟». زميل بيسألك دايماً قبل ما يبعت أو يغيّر أي حاجة. وتقدر تفصل أي تطبيق في أي وقت.",
     connect: "توصيل",
     disconnect: "فصل",
     connected: "متصل",

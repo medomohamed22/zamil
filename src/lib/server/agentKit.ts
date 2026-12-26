@@ -187,7 +187,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "automation",
         description: "work later or alone: reminders, scheduled tasks (daily mail summary, weekly report…), long background tasks, and saving a method as the user's own skill",
-        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, files: o.files, kick: o.kick, assistantId: assistant?.id }),
+        tools: automationTools({ uid: o.uid, tier: o.tier, tz: o.tz, lang: o.lang, memories: o.memories, turns: o.turns, asked: o.typed, files: o.files, kick: o.kick, assistantId: assistant?.id }),
       });
     }
     if (abilities.research) {

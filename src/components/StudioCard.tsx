@@ -29,6 +29,11 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
   const frame = useRef<HTMLIFrameElement>(null);
   const studio = useRef<Studio | null>(null);
   const [run, setRun] = useState(0);
+  const wide = useRef({ full, setFull });
+  useEffect(() => {
+    wide.current = { full, setFull };
+    studio.current?.tell("full", { on: full });
+  }, [full, setFull]);
 
   // Started only when it comes near the screen: a long chat may hold many.
   useEffect(() => {
@@ -53,11 +58,11 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
     const f = frame.current;
     if (!job || !f) return;
     let alive = true;
-    const st = new Studio(f, (e) => alive && setError(e));
+    const st = new Studio(f, (e) => alive && setError(e), (on) => alive && wide.current.setFull(on));
     studio.current = st;
     f.src = STUDIO_URL;
     void packed(job)
-      .then((data) => st.ask("player", data))
+      .then((data) => st.ask("player", { ...data, name: job.title, full: wide.current.full }))
       .then((r) => {
         if (!alive) return;
         if (r.ok) setInfo(r);
@@ -94,6 +99,10 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
   const pill = "min-h-10 rounded-full border border-black/15 px-4 text-[13px] font-semibold transition hover:bg-black/5 disabled:opacity-50 dark:border-white/20 dark:hover:bg-white/10";
   const main = "min-h-10 rounded-full bg-black px-5 text-[13px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-black";
   const ratio = info?.width && info.height ? info.width / info.height : 1;
+  // The player has its own title and full-screen button over the picture.
+  const film = !still && !soundOnly && job !== null;
+  // Never taller than the space between the header and the message box.
+  const tall = info ? Math.max(320, Math.min(540, Math.round(window.screen.height * 0.6))) : 480;
   const missing = /isn't on this device/.test(error);
   const buttons = still
     ? [[s.png, "picture", { scale: 1 }], [s.jpg, "picture", { type: "image/jpeg" }]]
@@ -104,19 +113,25 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
         : [[s.video, "video", { scale: 1 }], [s.small, "video", { scale: 0.5 }], [s.gif, "gif", {}], ...(info?.sound ? [[s.sound, "sound", { format: "mp3" }]] : [])];
 
   return (
-    <div ref={box} className={full ? "fixed inset-0 z-50 flex flex-col bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] dark:bg-black" : "mt-2.5 overflow-hidden rounded-2xl border border-black/15 dark:border-white/20"}>
-      <div className="flex items-center gap-1 border-b border-black/10 bg-neutral-50 px-2 py-1 dark:border-white/10 dark:bg-neutral-900">
-        <span dir="auto" className="min-w-0 flex-1 truncate px-1.5 text-start text-sm font-semibold">{title}</span>
-        <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10" title={full ? s.close : s.full} aria-label={full ? s.close : s.full} onClick={() => setFull(!full)}>
-          <Icon name={full ? "close" : "expand"} className="h-4 w-4" />
-        </button>
-      </div>
+    <div
+      ref={box}
+      style={!full && film && ratio < 1 ? { maxWidth: "26rem" } : undefined}
+      className={full ? "fixed inset-0 z-50 flex flex-col bg-black pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "mt-2.5 overflow-hidden rounded-3xl border border-black/10 dark:border-white/15"}
+    >
+      {!film && (
+        <div className="flex items-center gap-1 border-b border-black/10 bg-neutral-50 px-2 py-1 dark:border-white/10 dark:bg-neutral-900">
+          <span dir="auto" className="min-w-0 flex-1 truncate px-1.5 text-start text-sm font-semibold">{title}</span>
+          <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10" title={full ? s.close : s.full} aria-label={full ? s.close : s.full} onClick={() => setFull(!full)}>
+            <Icon name={full ? "close" : "expand"} className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {job === null ? (
         <p className="p-6 text-center text-sm text-neutral-500">{s.gone}</p>
       ) : (
-        <div className={`relative bg-[#0b0b0f] ${full ? "min-h-0 flex-1" : ""}`} style={full ? undefined : { height: soundOnly ? 48 : `min(${still ? 460 : 508}px, calc(100vw / ${ratio} + ${still ? 0 : 48}px))` }}>
-          <iframe ref={frame} sandbox="allow-scripts" title={title} className={`h-full w-full border-0 ${info ? "" : "opacity-0"}`} />
-          {!info && !error && <p className="absolute inset-0 flex items-center justify-center text-sm text-neutral-400">{s.loading}</p>}
+        <div className={`relative bg-[#0b0b0f] ${full ? "min-h-0 flex-1" : ""}`} style={full ? undefined : { height: soundOnly ? 84 : `min(${still ? 460 : tall}px, calc(100vw / ${ratio}))` }}>
+          <iframe ref={frame} sandbox="allow-scripts" title={title} className={`h-full w-full border-0 transition-opacity duration-300 ${info ? "" : "opacity-0"}`} />
+          {!info && !error && <p role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] font-medium text-neutral-400"><span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/20 border-t-white" />{s.loading}</p>}
         </div>
       )}
       {error && (
@@ -129,7 +144,7 @@ export function StudioCard({ file, lang, onFix }: { file: ChatFile; lang: UILang
         </div>
       )}
       {info && (
-        <div className="border-t border-black/10 px-3 py-2.5 dark:border-white/10">
+        <div className="border-t border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-black">
           {work === null ? (
             <div className="flex flex-wrap gap-2">
               {buttons.map(([label, op, args], i) => (

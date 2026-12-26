@@ -89,7 +89,8 @@ body {
   }
 }
 .animate-zamil-rise {
-  animation: zamil-rise 0.25s ease-out both;
+  /* Not "both": a transform that stays would trap full-screen cards inside the message. */
+  animation: zamil-rise 0.25s ease-out backwards;
 }
 
 @keyframes zamil-shimmer {
@@ -204,7 +205,7 @@ body {
   }
 }
 .animate-zamil-pop {
-  animation: zamil-pop 0.3s ease-out both;
+  animation: zamil-pop 0.3s ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

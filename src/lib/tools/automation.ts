@@ -30,6 +30,8 @@ export interface AutomationEnv {
   lang: "ar" | "en";
   memories: MemoryItem[];
   turns: NonNullable<TaskInput["turns"]>;
+  /** What the user typed now. */
+  asked?: string;
   assistantId?: string;
   files?: TaskInput["files"];
   /** Start working on a task now (after the response). */
@@ -132,7 +134,7 @@ export function automationTools(env: AutomationEnv): Tool[] {
         "Do something at a set time, once or repeatedly. kind=reminder: just notifies the user with the title (free). kind=task: Zamil runs the prompt then " +
         `(reading mail, news, prices, writing a report…) and notifies the user with the result (uses ${SCHEDULED_UNITS} messages per run). ` +
         `Times are in the user's time zone (${env.tz}). Repeating: time + days. Once: at, or in_minutes for a wait like "in 10 minutes" (never look up the current time for it). This plan allows ${lim.schedules} scheduled task(s) and ${lim.reminders} reminders. ` +
-        'Examples: {"kind": "reminder", "title": "اطفي الفرن", "in_minutes": 10} · {"kind": "task", "title": "Morning news", "prompt": "Summarise the 5 main business stories", "time": "08:00", "days": [0, 1, 2, 3, 4]}. Write title and prompt in the language of the request.',
+        'Examples: {"kind": "reminder", "title": "Turn off the oven", "in_minutes": 10} · {"kind": "task", "title": "Morning news", "prompt": "Summarise the 5 main business stories", "time": "08:00", "days": [0, 1, 2, 3, 4]}. Write title and prompt in the language of the request.',
       parameters: {
         type: "object",
         properties: {
@@ -151,6 +153,8 @@ export function automationTools(env: AutomationEnv): Tool[] {
       preview: (a) => `${a.title ?? ""} · ${a.time ?? a.at ?? ""}`,
       async run(a, ctx) {
         const kind = a.kind === "task" ? "task" : "reminder";
+        // Asked in one language, answered in it: the reminder is what they read later.
+        if (/[a-z]/i.test(env.asked ?? "") && !/[\u0600-\u06FF]/.test(env.asked ?? "") && /[\u0600-\u06FF]/.test(String(a.title))) throw new Error("The user didn't write in Arabic: give title and prompt in the language of their message.");
         if (kind === "task" && !String(a.prompt ?? "").trim()) throw new Error("A scheduled task needs a prompt.");
         const once = typeof a.in_minutes === "number" ? new Date(Date.now() + a.in_minutes * 60_000) : typeof a.at === "string" && a.at ? localToUtc(a.at, env.tz) : null;
         if (!once && typeof a.time !== "string") throw new Error("Give time (repeating), or at / in_minutes (once).");

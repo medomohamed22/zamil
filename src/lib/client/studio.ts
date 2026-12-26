@@ -36,12 +36,14 @@ export class Studio {
   constructor(
     readonly frame: HTMLIFrameElement,
     private onError?: (e: string) => void,
+    private onFull?: (on: boolean) => void,
   ) {
     this.ready = new Promise((ok) => {
       this.onMessage = (e: MessageEvent) => {
-        const d = e.data as { studio?: number; ready?: boolean; id?: number; progress?: number; error?: string } & StudioAnswer;
+        const d = e.data as { studio?: number; ready?: boolean; id?: number; progress?: number; error?: string; full?: boolean } & StudioAnswer;
         if (!d?.studio || e.source !== frame.contentWindow) return;
         if (d.ready) return ok();
+        if (d.full !== undefined) return this.onFull?.(d.full);
         const w = d.id === undefined ? undefined : this.waiting.get(d.id);
         if (!w) return void (d.error && this.onError?.(d.error));
         if (d.progress !== undefined) return w.progress?.(d.progress);
@@ -59,6 +61,10 @@ export class Studio {
       this.waiting.set(id, { done, progress });
       this.frame.contentWindow?.postMessage({ ...args, id, op }, "*");
     });
+  }
+  /** Tell the player something that has no answer. */
+  tell(op: string, args: Record<string, unknown> = {}) {
+    this.frame.contentWindow?.postMessage({ ...args, op }, "*");
   }
   close() {
     window.removeEventListener("message", this.onMessage);

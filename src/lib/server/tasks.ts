@@ -176,6 +176,7 @@ const TEXTS = {
   limit: { ar: "لم تكفِ رسائل اليوم لتشغيل هذه المهمة.", en: "There weren't enough messages left today to run this task." },
   plan: { ar: "المهام الخلفية تحتاج باقة نشطة.", en: "Background tasks need an active pass." },
   budget: { ar: "وصلت إلى حد الاستخدام العادل لباقتك.", en: "Your pass reached its fair-use limit." },
+  paused: { ar: "المهام متوقفة مؤقتًا. جرّب تشغيلها مرة أخرى بعد قليل.", en: "Tasks are paused for a short while. Try running it again soon." },
   failed: { ar: "تعذّر إكمال المهمة. جرّب تشغيلها مرة أخرى.", en: "The task couldn't be finished. Try running it again." },
 } as const;
 
@@ -218,6 +219,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(t.uid)]);
     const budget = budgetState(tier, spent);
     if (budget === "stop") return await fail("budget");
+    if (cfg.off.chat) return await fail("paused");
     if (!t.state && t.attempts === 1) {
       const paid = await piQuota(t.uid, "message", t.input.scheduled ? SCHEDULED_UNITS : TASK_UNITS);
       if (!paid.ok) return await fail("limit");
@@ -236,6 +238,7 @@ export async function runTask(id?: string): Promise<boolean> {
       meter,
       callbackUrl: `https://${HOST}/connected`,
       onClaude,
+      off: cfg.off,
       memoryOn: false,
       message: turns[turns.length - 1],
       typed: `${t.title} ${t.input.prompt}`,

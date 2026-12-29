@@ -312,7 +312,7 @@ export function LandingStart({ lang, limits, trial }: { lang: "en" | "ar"; limit
               </div>
             )}
             {buying?.phase === "done" && <p role="status" className="mb-3 flex items-center gap-2 text-sm font-semibold text-green-700 dark:text-green-400"><Icon name="check" className="h-4 w-4" />{t(lang, "payDone")}</p>}
-            {buying?.phase === "error" && <p role="alert" className="mb-3 text-sm text-red-600">{t(lang, buying.detail === "lower_than_current" ? "payLower" : "payError")}</p>}
+            {buying?.phase === "error" && <p role="alert" className="mb-3 text-sm text-red-600">{t(lang, buying.detail === "lower_than_current" ? "payLower" : buying.detail === "payments_paused" ? "payPaused" : "payError")}</p>}
             {buying?.phase === "cancelled" && <p role="status" className="mb-3 text-sm text-neutral-500">{t(lang, "payCancelled")}</p>}
             {signInError && <p role="alert" className="mb-3 text-sm text-red-600">{s.failed}</p>}
             <div className="flex gap-2.5">

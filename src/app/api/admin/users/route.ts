@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { USER_FILTERS, USER_SORTS } from "@/lib/adminUsers";
 import { ownerOnly } from "@/lib/server/adminGate";
-import { agentDb } from "@/lib/server/pi";
+import { agentDb, tierLimits } from "@/lib/server/pi";
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T => list.find((x) => x === v) ?? list[0];
 
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
       : await agentDb(
           "admin_users",
           {
+            free: tierLimits().free.message,
             q: typeof b.q === "string" ? b.q.slice(0, 60) : "",
             filter: oneOf(USER_FILTERS, b.filter),
             sort: oneOf(USER_SORTS, b.sort),

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { piAuthHeader } from "@/lib/client/pi";
 import { biggestDrop, eventName, FUNNEL, groupOf, type EventGroup, type InsightEvent, type Insights } from "@/lib/events";
+import type { UserFilter } from "@/lib/adminUsers";
 import type { UILang } from "@/lib/i18n";
 
 const L = {
@@ -76,7 +77,16 @@ const box = "rounded-2xl border border-black/10 bg-white p-4 dark:border-white/1
 const hint = "text-xs text-neutral-500 dark:text-neutral-400";
 
 /** Which features are used, where people stop, and how many go from free to paid. */
-export function AdminInsights({ lang }: { lang: UILang }) {
+/** The people behind each step, as a list on the People tab. */
+const PEOPLE: Partial<Record<keyof Insights["funnel"], [filter: UserFilter, en: string, ar: string]>> = {
+  chat: ["silent", "who never wrote", "من لم يكتب شيئًا"],
+  trial_done: ["trial_done", "see them", "اعرضهم"],
+  plans: ["saw_plans", "who didn't buy", "من لم يشترِ"],
+  checkout: ["stalled", "who didn't finish", "من لم يكمل"],
+  paid: ["paid", "see them", "اعرضهم"],
+};
+
+export function AdminInsights({ lang, onList }: { lang: UILang; onList: (f: UserFilter) => void }) {
   const s = L[lang];
   const [days, setDays] = useState<7 | 30>(30);
   const [me, setMe] = useState(false);
@@ -159,6 +169,7 @@ export function AdminInsights({ lang }: { lang: UILang }) {
                     <span className="min-w-0 flex-1">
                       {f[lang]}
                       {worst === f.key && <span className="ms-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-300">{s.drop}</span>}
+                      {PEOPLE[f.key] && <button type="button" onClick={() => onList(PEOPLE[f.key]![0])} className="ms-2 min-h-8 text-xs underline underline-offset-4">{PEOPLE[f.key]![lang === "ar" ? 2 : 1]}</button>}
                     </span>
                     <span className="font-semibold tabular-nums">{d.funnel[f.key]}</span>
                     <span className="w-10 text-end tabular-nums text-neutral-500 dark:text-neutral-400">{pct(d.funnel[f.key], d.funnel.signup)}</span>

@@ -5,13 +5,14 @@ import { costName, itemLabel, money, USER_FILTERS, USER_SORTS, type AdminUserDet
 import { piAuthHeader } from "@/lib/client/pi";
 import { eventName } from "@/lib/events";
 import type { UILang } from "@/lib/i18n";
+import { ActionDialog, type Action } from "./AdminActions";
 import { Icon } from "./icons";
 
 const L = {
   en: {
     search: "Search by username", total: "{n} people", none: "No one matches.", more: "Show more", error: "Couldn't load. Try again.", retry: "Try again", back: "All people",
-    filters: { all: "Everyone", active: "Active, 7 days", pass: "Has a pass", free: "No pass", paid: "Ever paid" },
-    sorts: { last: "Last activity", new: "Newest", cost: "Highest cost" }, sort: "Sort by",
+    filters: { all: "Everyone", active: "Active, 7 days", pass: "Has a pass", free: "No pass", paid: "Ever paid", silent: "Never wrote", trial_done: "Trial finished", saw_plans: "Saw the plans, didn't buy", stalled: "Unfinished purchase", expiring: "Ends in 3 days", lapsed: "Didn't renew" },
+    sorts: { last: "Last activity", new: "Newest", cost: "Highest cost" }, sort: "Sort by", profit: "Profit", profitHint: "all paid − all cost", gift: "Send a gift", message: "Send a message", group: "Message this group",
     joined: "Joined", seen: "Last activity", messages: "Messages", images: "Pictures", searches: "Searches", apps: "App actions", cost: "Cost", paid: "Paid", days30: "30 days", allTime: "all time",
     until: "Pass until {d}", trial: "{n} free messages used", extraM: "{n} extra messages until {d}", extraI: "{n} extra pictures until {d}", notify: "Pi notifications on",
     costs: "What they cost you, 30 days", calls: "{n} calls", noCost: "Nothing spent in 30 days.", daily: "Day by day, 30 days", day: "Day", noDays: "No activity in 30 days.",
@@ -24,8 +25,8 @@ const L = {
   },
   ar: {
     search: "ابحث باسم المستخدم", total: "العدد: {n}", none: "لا يوجد مستخدم مطابق.", more: "عرض المزيد", error: "تعذّر التحميل. حاول مرة أخرى.", retry: "حاول مرة أخرى", back: "كل المستخدمين",
-    filters: { all: "الكل", active: "نشط خلال 7 أيام", pass: "لديه باقة", free: "بدون باقة", paid: "دفع من قبل" },
-    sorts: { last: "آخر نشاط", new: "الأحدث تسجيلًا", cost: "الأعلى تكلفة" }, sort: "الترتيب",
+    filters: { all: "الكل", active: "نشط خلال 7 أيام", pass: "لديه باقة", free: "بدون باقة", paid: "دفع من قبل", silent: "لم يكتب شيئًا", trial_done: "أنهى التجربة", saw_plans: "شاهد الباقات ولم يشترِ", stalled: "شراء لم يكتمل", expiring: "تنتهي خلال 3 أيام", lapsed: "لم يجدد" },
+    sorts: { last: "آخر نشاط", new: "الأحدث تسجيلًا", cost: "الأعلى تكلفة" }, sort: "الترتيب", profit: "الربح", profitHint: "كل ما دفعه − كل تكلفته", gift: "إرسال هدية", message: "إرسال رسالة", group: "راسل هذه المجموعة",
     joined: "التسجيل", seen: "آخر نشاط", messages: "الرسائل", images: "الصور", searches: "البحث", apps: "التطبيقات", cost: "التكلفة", paid: "المدفوع", days30: "30 يومًا", allTime: "الإجمالي",
     until: "الباقة سارية حتى {d}", trial: "الرسائل المجانية المستخدمة: {n}", extraM: "رسائل إضافية: {n} حتى {d}", extraI: "صور إضافية: {n} حتى {d}", notify: "إشعارات Pi مفعّلة",
     costs: "تكلفته عليك خلال 30 يومًا", calls: "العدد: {n}", noCost: "لا توجد تكلفة خلال 30 يومًا.", daily: "يومًا بيوم خلال 30 يومًا", day: "اليوم", noDays: "لا يوجد نشاط خلال 30 يومًا.",
@@ -41,6 +42,11 @@ const L = {
 const box = "rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950";
 const small = "text-xs text-neutral-500 dark:text-neutral-400";
 const pi = (n: number) => `${Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 })} π`;
+
+const profit = (usd: number, micros: number) => {
+  const n = Number(usd) - Number(micros) / 1e6;
+  return `${n < 0 ? "−" : ""}$${Math.abs(n) < 0.01 && n !== 0 ? Math.abs(n).toFixed(4) : Math.abs(n).toFixed(2)}`;
+};
 
 async function ask<T>(body: Record<string, unknown>): Promise<T> {
   const res = await fetch("/api/admin/users", { method: "POST", headers: { "Content-Type": "application/json", ...piAuthHeader() }, body: JSON.stringify(body) });
@@ -62,14 +68,15 @@ function Tier({ tier, lang }: { tier: string; lang: UILang }) {
 const Num = ({ children }: { children: React.ReactNode }) => <bdi dir="ltr" className="tabular-nums">{children}</bdi>;
 
 /** People: a list that loads 25 at a time, and one person's details when opened. */
-export function AdminUsers({ lang, open, onOpen }: { lang: UILang; open: string | null; onOpen: (uid: string | null) => void }) {
+export function AdminUsers({ lang, open, onOpen, first = "all" }: { lang: UILang; open: string | null; onOpen: (uid: string | null) => void; first?: UserFilter }) {
   const s = L[lang];
   const d = dates(lang);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<UserFilter>("all");
+  const [filter, setFilter] = useState<UserFilter>(first);
   const [sort, setSort] = useState<UserSort>("last");
   const [list, setList] = useState<{ total: number; users: AdminUserRow[] } | null>(null);
   const [state, setState] = useState<"busy" | "ok" | "error">("busy");
+  const [action, setAction] = useState<Action | null>(null);
   const turn = useRef(0);
 
   const load = useCallback(
@@ -115,7 +122,12 @@ export function AdminUsers({ lang, open, onOpen }: { lang: UILang; open: string 
           <button key={x} type="button" aria-pressed={filter === x} onClick={() => setFilter(x)} className={`min-h-9 rounded-full px-3.5 text-xs font-semibold ${filter === x ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/15 dark:border-white/20"}`}>{s.filters[x]}</button>
         ))}
       </div>
-      {list && <p className={`mt-3 ${small}`}>{s.total.replace("{n}", String(list.total))}</p>}
+      {list && (
+        <div className="mt-3 flex min-h-9 items-center gap-3">
+          <p className={small}>{s.total.replace("{n}", String(list.total))}</p>
+          {!q && list.total > 0 && <button type="button" onClick={() => setAction({ type: "message", filter, name: s.filters[filter] })} className="ms-auto min-h-9 rounded-full border border-black/15 px-3.5 text-xs font-semibold dark:border-white/20">{s.group}</button>}
+        </div>
+      )}
       {state === "error" && <p role="alert" className="mt-3 text-sm text-red-600">{s.error}</p>}
       {list && list.users.length === 0 && state === "ok" && <p className="mt-4 text-sm text-neutral-500">{s.none}</p>}
       <ul className={`mt-1 divide-y divide-black/5 dark:divide-white/10 ${state === "busy" && list ? "opacity-60" : ""}`}>
@@ -131,6 +143,7 @@ export function AdminUsers({ lang, open, onOpen }: { lang: UILang; open: string 
                 <span>{s.messages} <Num>{u.messages}</Num></span>
                 <span>{s.images} <Num>{u.images}</Num></span>
                 <span>{s.cost} <Num>{money(u.micros)}</Num></span>
+                {(u.payments > 0 || u.all_micros > 0) && <span>{s.profit} <Num>{profit(u.paid_usd, u.all_micros)}</Num></span>}
                 {u.payments > 0 && <span className="font-semibold text-green-700 dark:text-green-400">{s.paid} <Num>{pi(u.paid_pi)}</Num></span>}
               </span>
             </button>
@@ -142,6 +155,7 @@ export function AdminUsers({ lang, open, onOpen }: { lang: UILang; open: string 
         <button type="button" disabled={state === "busy"} onClick={() => void load(state === "error" ? 0 : (list?.users.length ?? 0))} className="mt-3 min-h-10 rounded-full border border-black/15 px-4 text-sm font-semibold disabled:opacity-50 dark:border-white/20">{state === "error" ? s.retry : s.more}</button>
       )}
       <p className={`mt-4 leading-5 ${small}`}>{s.note}</p>
+      {action && <ActionDialog action={action} lang={lang} onClose={() => setAction(null)} onDone={() => undefined} />}
     </section>
   );
 }
@@ -151,13 +165,15 @@ function Person({ uid, lang, onBack }: { uid: string; lang: UILang; onBack: () =
   const d = dates(lang);
   const [p, setP] = useState<AdminUserDetail | null>(null);
   const [bad, setBad] = useState(false);
+  const [action, setAction] = useState<Action | null>(null);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let alive = true;
     ask<AdminUserDetail>({ uid }).then((x) => alive && setP(x), () => alive && setBad(true));
     return () => {
       alive = false;
     };
-  }, [uid]);
+  }, [uid, turn]);
 
   const back = (
     <button type="button" onClick={onBack} className="mt-4 flex min-h-10 items-center gap-1.5 rounded-full border border-black/15 px-4 text-sm font-semibold dark:border-white/20">
@@ -202,8 +218,13 @@ function Person({ uid, lang, onBack }: { uid: string; lang: UILang; onBack: () =
       <section className={`mt-3 ${box}`}>
         <h2 className="flex items-center gap-2 text-lg font-bold"><bdi dir="ltr" className="min-w-0 truncate">@{u.username ?? "?"}</bdi><Tier tier={u.tier} lang={lang} /></h2>
         <ul className={`mt-2 space-y-1 ${small}`}>{facts.map((f) => <li key={f}>{f}</li>)}</ul>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {(["gift", "message"] as const).map((type) => <button key={type} type="button" onClick={() => setAction({ type, uid: u.uid, name: `@${u.username ?? "?"}` })} className={`min-h-10 rounded-full px-4 text-sm font-semibold ${type === "gift" ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/15 dark:border-white/20"}`}>{s[type]}</button>)}
+        </div>
+        {action && <ActionDialog action={action} lang={lang} onClose={() => setAction(null)} onDone={() => setTurn((n) => n + 1)} />}
       </section>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {card(s.profit, profit(p.paid.usd, p.costs.reduce((n, c) => n + Number(c.all_micros), 0)), s.profitHint)}
         {card(s.cost, money(cost), s.days30)}
         {card(s.paid, pi(p.paid.pi), `$${Number(p.paid.usd).toFixed(2)} · ${s.allTime}`)}
         {card(s.messages, String(sum("messages")), s.days30)}

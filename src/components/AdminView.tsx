@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { inPiBrowser, piAuthHeader, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
-import { itemLabel, money } from "@/lib/adminUsers";
+import { itemLabel, money, type UserFilter } from "@/lib/adminUsers";
 import { AdminAi } from "./AdminAi";
 import { AdminQuality } from "./AdminQuality";
 import { AdminSecurity } from "./AdminSecurity";
 import { AdminPages } from "./AdminPages";
 import { AdminInsights } from "./AdminInsights";
+import { AdminCalc } from "./AdminCalc";
+import { AdminToday } from "./AdminToday";
 import { AdminUsers } from "./AdminUsers";
 
-const TABS = ["overview", "users", "usage", "quality", "security"] as const;
+const TABS = ["today", "overview", "users", "profit", "usage", "quality", "security"] as const;
 type Tab = (typeof TABS)[number];
 
 interface Stats {
@@ -51,7 +53,7 @@ interface Stats {
 const L = {
   en: {
     title: "Zamil admin",
-    tabs: { overview: "Overview", users: "People", usage: "How it is used", quality: "Quality and AI", security: "Security" },
+    tabs: { today: "Today", overview: "Overview", users: "People", profit: "Pass calculator", usage: "How it is used", quality: "Quality and AI", security: "Security" },
     again: "For your safety this page needs a sign-in from the last 24 hours.",
     againButton: "Sign in with Pi again",
     atSale: "at the price of the day",
@@ -94,7 +96,7 @@ const L = {
   },
   ar: {
     title: "لوحة تحكم زميل",
-    tabs: { overview: "نظرة عامة", users: "المستخدمون", usage: "الاستخدام", quality: "الجودة والذكاء", security: "الأمان" },
+    tabs: { today: "اليوم", overview: "نظرة عامة", users: "المستخدمون", profit: "حاسبة الباقات", usage: "الاستخدام", quality: "الجودة والذكاء", security: "الأمان" },
     again: "لحمايتك، تحتاج هذه الصفحة إلى تسجيل دخول خلال آخر 24 ساعة.",
     againButton: "سجّل الدخول بـ Pi مرة أخرى",
     atSale: "بسعر يوم الشراء",
@@ -200,8 +202,14 @@ export function AdminView() {
     data?: Stats;
   }>({ status: "loading" });
 
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("today");
   const [person, setPerson] = useState<string | null>(null);
+  const [group, setGroup] = useState<UserFilter>("all");
+  const showGroup = (f: UserFilter) => {
+    setGroup(f);
+    setPerson(null);
+    setTab("users");
+  };
   const load = useCallback(async () => {
     const headers = piAuthHeader();
     if (!headers.Authorization) {
@@ -295,13 +303,15 @@ export function AdminView() {
         {d && (
           <div role="tablist" className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1">
             {TABS.map((x) => (
-              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => { setTab(x); setPerson(null); }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${tab === x ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/15 dark:border-white/20"}`}>{s.tabs[x]}</button>
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => { setTab(x); setPerson(null); setGroup("all"); }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${tab === x ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/15 dark:border-white/20"}`}>{s.tabs[x]}</button>
             ))}
           </div>
         )}
         {/* A tab asks for its numbers when it is opened, not before. */}
-        {d && tab === "users" && <AdminUsers lang={lang} open={person} onOpen={setPerson} />}
-        {d && tab === "usage" && <AdminInsights lang={lang} />}
+        {d && tab === "users" && <AdminUsers key={group} lang={lang} open={person} onOpen={setPerson} first={group} />}
+        {d && tab === "today" && <AdminToday lang={lang} onPerson={(uid) => { setTab("users"); setPerson(uid); }} onList={showGroup} />}
+        {d && tab === "profit" && <AdminCalc lang={lang} />}
+        {d && tab === "usage" && <AdminInsights lang={lang} onList={showGroup} />}
         {d && tab === "quality" && (
           <>
             <AdminQuality lang={lang} />

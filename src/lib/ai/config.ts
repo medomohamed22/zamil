@@ -16,6 +16,9 @@ import { CLAUDE_UNTIL, DRIVER_MODEL } from "./models";
 
 export type AiMode = "meta" | "admin" | "percent" | "all";
 
+export const SWITCHES = ["chat", "images", "search", "payments"] as const;
+export type SwitchName = (typeof SWITCHES)[number];
+
 export interface AiConfig {
   mode: AiMode;
   percent: number;
@@ -23,9 +26,13 @@ export interface AiConfig {
   dailyUsd: number;
   /** Meta's search is four times cheaper; Claude's is the backup. */
   search: "meta" | "claude";
+  /** Emergency switches: what is paused for everyone right now. */
+  off: Record<SwitchName, boolean>;
+  /** The owner's morning report. */
+  report: boolean;
 }
 
-export const DEFAULT_AI_CONFIG: AiConfig = { mode: "meta", percent: 10, dailyUsd: 10, search: "meta" };
+export const DEFAULT_AI_CONFIG: AiConfig = { mode: "meta", percent: 10, dailyUsd: 10, search: "meta", off: { chat: false, images: false, search: false, payments: false }, report: true };
 const KEY = "ai:config";
 
 export function parseAiConfig(raw: unknown): AiConfig {
@@ -37,6 +44,8 @@ export function parseAiConfig(raw: unknown): AiConfig {
     percent: Math.round(n(r.percent, d.percent, 0, 100)),
     dailyUsd: n(r.dailyUsd, d.dailyUsd, 0.1, 1000),
     search: r.search === "claude" ? "claude" : "meta",
+    off: Object.fromEntries(SWITCHES.map((k) => [k, (r.off as Record<string, unknown> | undefined)?.[k] === true])) as AiConfig["off"],
+    report: r.report !== false,
   };
 }
 

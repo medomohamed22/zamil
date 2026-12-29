@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { sharedLimit } from "@/lib/server/rateLimit";
+import { aiConfig } from "@/lib/ai/config";
 import { noteSecurity } from "@/lib/server/security";
 import { track } from "@/lib/server/track";
 import { catalog, itemName, newQuoteId, piAmount, piDb, piPriceUsd, authSession, type Item } from "@/lib/server/pi";
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
   }
   const item = catalog().find((c) => c.id === body.item);
   if (!item) return NextResponse.json({ error: "bad_item" }, { status: 400 });
+  if ((await aiConfig()).off.payments) return NextResponse.json({ error: "payments_paused" }, { status: 503 });
   let price: number;
   try {
     price = (await piPriceUsd(req.signal)).price;

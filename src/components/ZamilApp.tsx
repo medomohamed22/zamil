@@ -3,6 +3,7 @@
 import { toast } from "@/lib/client/toast";
 import { addChatAll, addTombs, chatIsDead, loadTombs, mergeTombs, saveTombs, withoutDead } from "@/lib/client/tombstones";
 import { fetchMe } from "@/lib/client/me";
+import { OwnerNote, type Note } from "./OwnerNote";
 import { Toaster } from "@/components/Toaster";
 import { ApprovalSheet } from "@/components/ApprovalSheet";
 import { ConnectorsCard } from "@/components/ConnectorsCard";
@@ -315,6 +316,7 @@ export default function ZamilApp() {
   const [usageTick, setUsageTick] = useState(0);
   // Free trial: the message box has a length limit (the server enforces it too).
   const [trialChars, setTrialChars] = useState<number | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   useEffect(() => {
     // Refresh usage after each finished reply.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -859,7 +861,8 @@ export default function ZamilApp() {
     if (!account) return;
     let alive = true;
     void (async () => {
-      const me = await fetchMe<{ user?: { tier?: string; extra_messages?: number }; trialInputChars?: number }>(await authHeader());
+      const me = await fetchMe<{ user?: { tier?: string; extra_messages?: number }; trialInputChars?: number; note?: Note | null }>(await authHeader());
+      if (alive) setNote(me?.note ?? null);
       if (alive) setTrialChars(me?.user?.tier === "free" && !me.user.extra_messages ? (me.trialInputChars ?? 500) : null);
     })();
     return () => {
@@ -1034,6 +1037,10 @@ export default function ZamilApp() {
             quota: "user",
           });
           setUsageTick((v) => v + 1);
+          return;
+        }
+        if (data.error === "paused") {
+          updateAgentMessage(chatId, agentId, { text: t(lang, "paused"), error: true });
           return;
         }
         if (data.error === "budget_reached") {
@@ -1585,6 +1592,7 @@ export default function ZamilApp() {
 
   return (
     <div className="flex h-dvh bg-white dark:bg-black">
+      {account && !showWelcome && <OwnerNote note={note} lang={lang} />}
       <Sidebar
         lang={lang}
         open={drawerOpen}

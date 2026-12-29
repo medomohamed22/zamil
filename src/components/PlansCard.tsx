@@ -215,7 +215,7 @@ export function PlansCard({ lang, authHeader }: { lang: UILang; authHeader: () =
           {t(lang, "payDone")}
         </p>
       )}
-      {state?.phase === "error" && <p className="mt-3 text-sm text-red-600">{t(lang, state.detail === "lower_than_current" ? "payLower" : "payError")}</p>}
+      {state?.phase === "error" && <p className="mt-3 text-sm text-red-600">{t(lang, state.detail === "lower_than_current" ? "payLower" : state.detail === "payments_paused" ? "payPaused" : "payError")}</p>}
       {state?.phase === "cancelled" && <p className="mt-3 text-sm text-neutral-500">{t(lang, "payCancelled")}</p>}
 
       <p className="mt-4 text-xs leading-6 text-neutral-500">

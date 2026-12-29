@@ -182,6 +182,8 @@ export async function POST(req: NextRequest) {
   // Who answers: the site-wide setting, unless this user's pass or the whole
   // site has already spent its money (then the cheapest model, or a stop).
   const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(session.uid, req.signal)]);
+  // The owner paused the chat: nothing is counted or spent.
+  if (cfg.off.chat && !isAdmin(session)) return NextResponse.json({ error: "paused" }, { status: 503, headers: { "Retry-After": "600" } });
   const siteOver = (spent?.today_all ?? 0) >= cfg.dailyUsd * 1_000_000;
   const claudeUser = usesClaude(cfg, session) && !siteOver;
   // A pass that spent its money (very long chats) goes on from the user's message pack.
@@ -258,6 +260,7 @@ export async function POST(req: NextRequest) {
     meter,
     callbackUrl: `https://${req.headers.get("host") ?? "zamil-two.vercel.app"}/connected`,
     onClaude,
+    off: cfg.off,
     memoryOn,
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),

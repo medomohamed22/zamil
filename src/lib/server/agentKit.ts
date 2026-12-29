@@ -66,6 +66,8 @@ export interface KitOptions {
   later: (work: () => Promise<unknown>) => void;
   /** Specialised assistant this chat is with. */
   assistantId?: string;
+  /** Paused by the owner right now. */
+  off?: { images: boolean; search: boolean };
   /** Background run: can't start more background work. */
   background?: boolean;
 }
@@ -102,6 +104,8 @@ interface UserData {
 }
 const NOTHING: UserData = { skills: [], assistant: null, files: [] };
 
+const PAUSED = "This is paused for everyone for a short while, and nothing was used up. Don't try it again now. Tell the user plainly that it will be back soon, and help in another way if you can.";
+
 export async function buildKit(o: KitOptions): Promise<Kit> {
   const trial = o.tier === "free";
   const abilities = AGENT_LIMITS[o.tier];
@@ -112,6 +116,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       if (!r.ok) throw new Error(piQuotaToolError("video", o.tier));
       return;
     }
+    if (o.off?.[kind === "image" ? "images" : "search"]) throw new Error(PAUSED);
     const r = await piQuota(o.uid, kind, amount, o.signal);
     if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
     if (kind === "image" && !r.fromPack) o.meter.add("image", IMAGE_MICROS * amount, amount);
@@ -196,6 +201,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         description: "deep_research: many searches at once and a sourced report",
         tools: [
           researchTool(async () => {
+            if (o.off?.search) throw new Error(PAUSED);
             const m = await piQuota(o.uid, "message", RESEARCH_UNITS, o.signal);
             if (!m.ok) throw new Error(`Deep research uses ${RESEARCH_UNITS} messages and fewer are left today. Do a normal web_search instead and say so.`);
           }, driverModel(o.onClaude)),

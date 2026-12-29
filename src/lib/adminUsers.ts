@@ -1,7 +1,7 @@
 /** What the owner's page shows about people: daily totals and times (see zamil_admin_users in the database). */
 import type { UILang } from "@/lib/i18n";
 
-export const USER_FILTERS = ["all", "active", "pass", "free", "paid"] as const;
+export const USER_FILTERS = ["all", "active", "pass", "free", "paid", "silent", "trial_done", "saw_plans", "stalled", "expiring", "lapsed"] as const;
 export type UserFilter = (typeof USER_FILTERS)[number];
 export const USER_SORTS = ["last", "new", "cost"] as const;
 export type UserSort = (typeof USER_SORTS)[number];
@@ -20,6 +20,8 @@ export interface AdminUserRow {
   /** All time. */
   payments: number;
   paid_pi: number;
+  paid_usd: number;
+  all_micros: number;
 }
 
 export interface AdminUserDetail {
@@ -56,6 +58,7 @@ const COST: Record<string, [en: string, ar: string]> = {
   summary: ["Chat summaries", "تلخيص المحادثات"],
   review: ["Checking the work", "مراجعة العمل"],
   plan: ["Planning", "التخطيط"],
+  admin: ["Your questions here", "أسئلتك هنا"],
   read: ["Reading files", "قراءة الملفات"],
   assistant: ["Making assistants", "إنشاء المساعدين"],
   publish: ["Checking pages", "فحص الصفحات"],

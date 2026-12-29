@@ -134,6 +134,9 @@ function forged(headers: Headers): boolean {
   return Boolean(t) && !verifySession(t, 0);
 }
 
+/** Seconds since this sign-in happened. */
+export const sessionAge = (s: Pick<Session, "exp">, now = Date.now()): number => Math.floor(now / 1000) - (s.exp - SESSION_DAYS * 86400);
+
 /* ------------------------------ Revocation ------------------------------ */
 
 /** Per-instance cache: sid → revoked?, with when it was checked. */

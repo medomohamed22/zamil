@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
-import { piAuthHeader } from "@/lib/client/pi";
+import { inPiBrowser, piAuthHeader, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
+import { itemLabel, money } from "@/lib/adminUsers";
 import { AdminAi } from "./AdminAi";
 import { AdminQuality } from "./AdminQuality";
 import { AdminSecurity } from "./AdminSecurity";
 import { AdminPages } from "./AdminPages";
 import { AdminInsights } from "./AdminInsights";
-import type { DayStats } from "@/lib/admin";
+import { AdminUsers } from "./AdminUsers";
+
+const TABS = ["overview", "users", "usage", "quality", "security"] as const;
+type Tab = (typeof TABS)[number];
 
 interface Stats {
   generated_at: string;
-  piUsd: number | null;
   users: {
     total: number;
     new_today: number;
@@ -29,9 +32,10 @@ interface Stats {
     pi_30d: number;
     completed_all: number;
     pi_all: number;
-    by_item_30d: Record<string, { n: number; pi: number }>;
+    usd_30d: number;
     recent: {
       username: string;
+      uid: string;
       item: string;
       amount_pi: number;
       status: string;
@@ -39,15 +43,20 @@ interface Stats {
       ts: string;
     }[];
   };
-  daily: (DayStats & {
-    cost: { tokens: number; media: number; total: number };
-  })[];
+  micros_30d: number;
+  daily: { day: string; new_users: number; active: number; messages: number; images: number; searches: number; micros: number }[];
   storage: { db_bytes: number; chat_bytes: number; chats: number };
 }
 
 const L = {
   en: {
     title: "Zamil admin",
+    tabs: { overview: "Overview", users: "People", usage: "How it is used", quality: "Quality and AI", security: "Security" },
+    again: "For your safety this page needs a sign-in from the last 24 hours.",
+    againButton: "Sign in with Pi again",
+    atSale: "at the price of the day",
+    cost30: "in 30 days",
+    searches: "Searches",
     refresh: "Refresh",
     back: "Back to chat",
     signIn: "Sign in with Pi in the app first, then open this page again.",
@@ -60,9 +69,7 @@ const L = {
     revenue: "Revenue (30 days)",
     payments: "payments",
     cost: "AI cost today",
-    cost14: "in 14 days",
     storage: "Database",
-    of: "of",
     chats: "synced chats",
     plans: "Plans now",
     usageToday: "Usage today",
@@ -80,13 +87,19 @@ const L = {
     status: "Status",
     when: "When",
     none: "Nothing yet.",
-    note: "Cost is an estimate from recorded tokens, images, searches and videos at list prices. The spending table above is exact per call.",
+    note: "Cost is what was really spent on each call, from the ledger, tests included. Days follow Cairo time.",
     allTime: "all time",
     notify: "with notifications on",
     paid: "paid",
   },
   ar: {
     title: "لوحة تحكم زميل",
+    tabs: { overview: "نظرة عامة", users: "المستخدمون", usage: "الاستخدام", quality: "الجودة والذكاء", security: "الأمان" },
+    again: "لحمايتك، تحتاج هذه الصفحة إلى تسجيل دخول خلال آخر 24 ساعة.",
+    againButton: "سجّل الدخول بـ Pi مرة أخرى",
+    atSale: "بسعر يوم الشراء",
+    cost30: "في 30 يوم",
+    searches: "بحث",
     refresh: "تحديث",
     back: "رجوع للمحادثة",
     signIn: "سجّل دخول بـ Pi من التطبيق الأول، وبعدين افتح الصفحة دي تاني.",
@@ -99,9 +112,7 @@ const L = {
     revenue: "الإيرادات (30 يوم)",
     payments: "عملية دفع",
     cost: "تكلفة الذكاء الاصطناعي النهارده",
-    cost14: "في 14 يوم",
     storage: "قاعدة البيانات",
-    of: "من",
     chats: "محادثة متزامنة",
     plans: "الباقات دلوقتي",
     usageToday: "استهلاك النهارده",
@@ -119,7 +130,7 @@ const L = {
     status: "الحالة",
     when: "الوقت",
     none: "لسه مفيش.",
-    note: "التكلفة تقديرية من التوكنز والصور والبحث والفيديو المسجلين، بالأسعار الرسمية. جدول المصروف فوق أدق لأنه بيتحسب لكل طلب.",
+    note: "التكلفة هي المصروف الفعلي لكل طلب من السجل، ومعها تكلفة الاختبارات. الأيام بتوقيت القاهرة.",
     allTime: "الإجمالي",
     notify: "مفعّلين الإشعارات",
     paid: "مدفوع",
@@ -128,26 +139,23 @@ const L = {
 
 const KIND_LABEL: Record<UILang, Record<string, string>> = {
   en: {
-    message: "Messages",
+    message: "Messages from passes",
+    trial: "Free trial messages",
+    pack: "Messages from packs",
     image: "Images",
-    code: "Code runs",
-    smart: "Expert answers",
-    deep: "Deep answers",
     search: "Web searches",
-    video: "Videos",
+    app: "App actions",
   },
   ar: {
-    message: "رسائل",
+    message: "رسائل الباقات",
+    trial: "رسائل التجربة المجانية",
+    pack: "رسائل الباقات الإضافية",
     image: "صور",
-    code: "تشغيل كود",
-    smart: "ردود الخبير",
-    deep: "ردود عميقة",
     search: "بحث في الويب",
-    video: "فيديو",
+    app: "عمليات التطبيقات",
   },
 };
 
-const usd = (n: number) => `$${n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
 const pi = (n: number) =>
   `${Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 })} π`;
 const MB = 1_048_576;
@@ -188,10 +196,12 @@ export function AdminView() {
   }, []);
   const s = L[lang];
   const [state, setState] = useState<{
-    status: "loading" | "ok" | "signin" | "forbidden" | "error";
+    status: "loading" | "ok" | "signin" | "again" | "forbidden" | "error";
     data?: Stats;
   }>({ status: "loading" });
 
+  const [tab, setTab] = useState<Tab>("overview");
+  const [person, setPerson] = useState<string | null>(null);
   const load = useCallback(async () => {
     const headers = piAuthHeader();
     if (!headers.Authorization) {
@@ -201,7 +211,7 @@ export function AdminView() {
     setState((prev) => ({ ...prev, status: prev.data ? "ok" : "loading" }));
     try {
       const res = await fetch("/api/admin/stats", { method: "POST", headers });
-      if (res.status === 401) return setState({ status: "signin" });
+      if (res.status === 401) return setState({ status: ((await res.json().catch(() => ({}))) as { error?: string }).error === "sign_in_again" ? "again" : "signin" });
       if (res.status === 403) return setState({ status: "forbidden" });
       if (!res.ok) return setState({ status: "error" });
       setState({ status: "ok", data: (await res.json()) as Stats });
@@ -216,9 +226,19 @@ export function AdminView() {
     void load();
   }, [load]);
 
-  const d = state.data;
+  async function signInAgain() {
+    try {
+      if (inPiBrowser()) {
+        await signInInPiBrowser();
+        await load();
+      } else await signInWithPiRedirect();
+    } catch {
+      setState({ status: "error" });
+    }
+  }
+
+  const d = state.status === "ok" ? state.data : undefined;
   const today = d?.daily.at(-1);
-  const cost14 = d?.daily.reduce((n, x) => n + x.cost.total, 0) ?? 0;
   const maxMsgs = Math.max(1, ...(d?.daily.map((x) => x.messages) ?? [1]));
   const dbMb = d ? d.storage.db_bytes / MB : 0;
   const paid = d
@@ -259,6 +279,12 @@ export function AdminView() {
         {state.status === "signin" && (
           <p className="mt-10 text-sm">{s.signIn}</p>
         )}
+        {state.status === "again" && (
+          <div className="mt-10 text-sm">
+            <p>{s.again}</p>
+            <button type="button" onClick={() => void signInAgain()} className="mt-4 min-h-11 rounded-full bg-black px-5 font-semibold text-white dark:bg-white dark:text-black">{s.againButton}</button>
+          </div>
+        )}
         {state.status === "forbidden" && (
           <p className="mt-10 text-sm">{s.forbidden}</p>
         )}
@@ -267,6 +293,29 @@ export function AdminView() {
         )}
 
         {d && (
+          <div role="tablist" className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1">
+            {TABS.map((x) => (
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => { setTab(x); setPerson(null); }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${tab === x ? "bg-black text-white dark:bg-white dark:text-black" : "border border-black/15 dark:border-white/20"}`}>{s.tabs[x]}</button>
+            ))}
+          </div>
+        )}
+        {/* A tab asks for its numbers when it is opened, not before. */}
+        {d && tab === "users" && <AdminUsers lang={lang} open={person} onOpen={setPerson} />}
+        {d && tab === "usage" && <AdminInsights lang={lang} />}
+        {d && tab === "quality" && (
+          <>
+            <AdminQuality lang={lang} />
+            <AdminAi lang={lang} />
+          </>
+        )}
+        {d && tab === "security" && (
+          <>
+            <AdminSecurity lang={lang} />
+            <AdminPages lang={lang} />
+          </>
+        )}
+
+        {d && tab === "overview" && (
           <>
             <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Card
@@ -282,12 +331,12 @@ export function AdminView() {
               <Card
                 label={s.revenue}
                 value={pi(d.payments.pi_30d)}
-                sub={`${d.payments.completed_30d} ${s.payments}${d.piUsd ? ` · ≈ ${usd(d.payments.pi_30d * d.piUsd)}` : ""} · ${s.allTime} ${pi(d.payments.pi_all)}`}
+                sub={`${d.payments.completed_30d} ${s.payments} · \u2066$${Number(d.payments.usd_30d).toFixed(2)}\u2069 ${s.atSale} · ${s.allTime} ${pi(d.payments.pi_all)}`}
               />
               <Card
                 label={s.cost}
-                value={usd(today?.cost.total ?? 0)}
-                sub={`${usd(cost14)} ${s.cost14}`}
+                value={money(today?.micros ?? 0)}
+                sub={`${money(d.micros_30d)} ${s.cost30}`}
               />
             </div>
 
@@ -295,7 +344,7 @@ export function AdminView() {
               <section className="rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950">
                 <h2 className="text-sm font-bold">{s.storage}</h2>
                 <p dir="ltr" className="mt-2 text-sm tabular-nums">
-                  {dbMb.toFixed(1)} MB {s.of} {FREE_DB_MB} MB
+                  {dbMb.toFixed(1)} / {FREE_DB_MB} MB
                 </p>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-900">
                   <div
@@ -315,7 +364,7 @@ export function AdminView() {
                 <ul className="mt-2 space-y-1 text-sm">
                   {["free", "weekly", "plus", "pro"].map((k) => (
                     <li key={k} className="flex justify-between">
-                      <span className="capitalize">{k}</span>
+                      <span>{itemLabel(k, lang)}</span>
                       <span className="tabular-nums">{d.tiers[k] ?? 0}</span>
                     </li>
                   ))}
@@ -331,22 +380,13 @@ export function AdminView() {
                     <li key={k} className="flex justify-between">
                       <span>{KIND_LABEL[lang][k]}</span>
                       <span className="tabular-nums">
-                        {k === "video"
-                          ? (today?.videos ?? 0)
-                          : (d.usage_today[k] ?? 0)}
+                        {d.usage_today[k] ?? 0}
                       </span>
                     </li>
                   ))}
                 </ul>
               </section>
             </div>
-
-            <AdminSecurity lang={lang} />
-            <AdminPages lang={lang} />
-            <AdminQuality lang={lang} />
-            <AdminInsights lang={lang} />
-
-            <AdminAi lang={lang} />
 
             <section className="mt-3 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950">
               <h2 className="text-sm font-bold">{s.daily}</h2>
@@ -368,6 +408,9 @@ export function AdminView() {
                       </th>
                       <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.images}
+                      </th>
+                      <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
+                        {s.searches}
                       </th>
                       <th className="px-1 py-1.5 sm:px-2 text-start font-semibold">
                         {s.costShort}
@@ -403,8 +446,9 @@ export function AdminView() {
                           </div>
                         </td>
                         <td className="px-1 py-1.5 sm:px-2 tabular-nums">{x.images}</td>
+                        <td className="px-1 py-1.5 sm:px-2 tabular-nums">{x.searches}</td>
                         <td className="px-1 py-1.5 sm:px-2 tabular-nums">
-                          <span dir="ltr">{usd(x.cost.total)}</span>
+                          <span dir="ltr">{money(x.micros)}</span>
                         </td>
                       </tr>
                     ))}
@@ -449,9 +493,9 @@ export function AdminView() {
                           className="border-t border-black/5 dark:border-white/10"
                         >
                           <td className="px-1 py-1.5 sm:px-2">
-                            <span dir="ltr" className="[overflow-wrap:anywhere]">@{p.username}</span>
+                            <button type="button" dir="ltr" onClick={() => { setTab("users"); setPerson(p.uid); }} className="min-h-8 text-start underline underline-offset-4 [overflow-wrap:anywhere]">@{p.username}</button>
                           </td>
-                          <td className="px-1 py-1.5 sm:px-2 capitalize">{p.item}</td>
+                          <td className="px-1 py-1.5 sm:px-2">{itemLabel(p.item, lang)}</td>
                           <td className="px-1 py-1.5 sm:px-2 tabular-nums">
                             <span dir="ltr" className="whitespace-nowrap">{pi(p.amount_pi)}</span>
                           </td>

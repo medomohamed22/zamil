@@ -1,22 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ownerOnly } from "@/lib/server/adminGate";
-import { dayCost, type DayStats } from "@/lib/admin";
-import { piDb, piPriceUsd } from "@/lib/server/pi";
+import { piDb } from "@/lib/server/pi";
+import { noteSecurity } from "@/lib/server/security";
 
-/**
- * POST /api/admin/stats — owner dashboard numbers. Only for the Pi usernames
- * in lib/admin (the session is signed by us after Pi verified the user).
- */
+/** The totals look at every table, so a reload within this time reuses them. */
+const KEEP_MS = 30_000;
+let kept: { at: number; stats: unknown } | null = null;
+
+/** POST /api/admin/stats: the owner's totals. Cost is what was really spent, from the ledger. Owner only. */
 export async function POST(req: NextRequest) {
   const no = await ownerOnly(req.headers, "admin/stats");
   if (no) return no;
+  // Every opening of the page is written down, so the owner would notice someone else's.
+  noteSecurity("admin_open", req.headers, "admin");
   try {
-    const [stats, price] = await Promise.all([
-      piDb<{ daily?: DayStats[] } & Record<string, unknown>>("admin_stats", {}, req.signal),
-      piPriceUsd(req.signal).then((p) => p.price).catch(() => null),
-    ]);
-    const daily = (stats.daily ?? []).map((d) => ({ ...d, cost: dayCost(d) }));
-    return NextResponse.json({ ...stats, daily, piUsd: price }, { headers: { "Cache-Control": "no-store" } });
+    if (!kept || Date.now() - kept.at > KEEP_MS) kept = { at: Date.now(), stats: await piDb("admin_stats", {}, req.signal) };
+    return NextResponse.json(kept.stats, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 502 });
   }

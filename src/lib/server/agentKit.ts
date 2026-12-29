@@ -115,6 +115,8 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     const r = await piQuota(o.uid, kind, amount, o.signal);
     if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
     if (kind === "image" && !r.fromPack) o.meter.add("image", IMAGE_MICROS * amount, amount);
+    // Paid by the image pack: its own line in the ledger, so it doesn't use up the pass.
+    if (kind === "image" && r.fromPack) await piDb("spend_add", { uid: `img:${o.uid}`, items: [{ kind: "image", micros: IMAGE_MICROS * amount, calls: amount }] }).catch(() => undefined);
   };
 
   const appLimits = appLimitsFor(o.username ?? "", () => isAdmin(o));

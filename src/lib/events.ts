@@ -79,7 +79,7 @@ export function groupOf(event: string): EventGroup {
   if (event.startsWith("view_")) return "place";
   if (event.startsWith("welcome_")) return "welcome";
   if (event.startsWith("open_")) return "device";
-  return event === "pay_start" || event === "liked" ? "other" : "feature";
+  return event === "pay_start" || event === "login" || event === "liked" ? "other" : "feature";
 }
 
 const NAMES: Record<string, [en: string, ar: string]> = {
@@ -148,6 +148,9 @@ const NAMES: Record<string, [en: string, ar: string]> = {
   view_library: ["Library", "المكتبة"],
   view_projects: ["Projects", "المشاريع"],
   view_tasks: ["Tasks", "المهام"],
+  login: ["Signed in", "تسجيل دخول"],
+  liked: ["Liked a reply", "رد أعجبه"],
+  pay_start: ["Started paying", "بدأ الدفع"],
   open_web: ["Website", "الموقع"],
   open_pi: ["Pi Browser", "Pi Browser"],
   open_android: ["Android app", "تطبيق Android"],

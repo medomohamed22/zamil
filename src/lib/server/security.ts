@@ -10,9 +10,9 @@ import { clientIp } from "./ipKey";
 import { agentDb, dbConfigured, notifyPi, piAppForHost } from "./pi";
 import { pushToUsers } from "./push";
 
-export type SecurityKind = "bad_token" | "login_failed" | "admin_refused" | "bad_secret" | "payment_rejected" | "rate_limited" | "csp";
+export type SecurityKind = "bad_token" | "login_failed" | "admin_refused" | "bad_secret" | "payment_rejected" | "rate_limited" | "admin_open" | "csp";
 
-/** How many in an hour is worth telling the owner about ("csp" is only for reading). */
+/** How many in an hour is worth telling the owner about ("csp" and "admin_open" are only for reading). */
 export const ALERT_AT: Partial<Record<SecurityKind, number>> = {
   bad_token: 100,
   login_failed: 60,

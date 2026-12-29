@@ -370,9 +370,11 @@ export async function POST(req: NextRequest) {
     // Now and then a model ends its turn with nothing at all: ask once more before saying so.
     if (!result.reply.text.trim() && !result.toolsUsed.length && !result.refused && !runSignal.aborted) result = await answer();
     // Metrics (metadata only — never the key or the user's content).
+    // Read now: the name is taken off the reply below.
+    const ranOn = result.reply.usage?.model || model;
     after(() =>
       logRun({
-        model: result.reply.usage?.model ?? model,
+        model: ranOn,
         escalated: result.escalated,
         escalation_reason: result.escalated ? "tool-errors" : undefined,
         steps: result.steps,

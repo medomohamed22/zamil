@@ -1,7 +1,8 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { piAppForHost, piDb, signSession, verifyPiAccessToken, type PiUser } from "@/lib/server/pi";
 import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
 import { noteSecurity } from "@/lib/server/security";
+import { track } from "@/lib/server/track";
 
 /**
  * POST /api/pi/login { accessToken } — verifies the Pi access token with
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
       req.signal,
     );
     const session = signSession({ uid: me.uid, username: me.username ?? "", net: app.network });
+    after(() => track(me.uid, ["login"]));
     return NextResponse.json({ token: session, user });
   } catch (err) {
     console.error("pi login failed", err instanceof Error ? err.message : err);

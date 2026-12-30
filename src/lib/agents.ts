@@ -69,6 +69,8 @@ export interface ChatMessage {
   memoryNotes?: { action: "saved" | "forgot"; text: string }[];
   /** Connected-app actions waiting for (or after) the user's approval. */
   approvals?: PendingApproval[];
+  /** Other sites this message asks the user to connect. */
+  sites?: import("@/lib/sites").SiteCard[];
   /** What the user added while this reply was running; ok = it reached the model. */
   added?: { text: string; ok: boolean }[];
   /** The user's own skill this reply followed. */

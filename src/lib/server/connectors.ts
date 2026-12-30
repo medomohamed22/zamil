@@ -206,6 +206,7 @@ export function appTools(defs: OpenAiFunctionTool[], openSession: () => Promise<
           console.info(JSON.stringify({ event: "app_tool", tool: t.function.name, result: r.resultType, logId: r.logId }));
           // From now on this turn holds the user's private data (see web_fetch).
           ctx.privateDataSeen = true;
+          (ctx.privateFrom ??= new Set()).add("apps");
           if (r.resultType !== "completed") {
             // Why each action failed (from Composio's result), for the model and the logs. No content, just errors.
             const why = failureReasons(r.data).slice(0, 3).join(" | ").slice(0, 600);

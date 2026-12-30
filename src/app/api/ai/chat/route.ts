@@ -29,6 +29,7 @@ import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config"
 import { isClaude } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isBeta, siteHost } from "@/lib/edition";
+import { approvedResult } from "@/lib/server/sites";
 import { betaCap, pickModel, rememberModel } from "@/lib/server/beta";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
@@ -116,6 +117,7 @@ export async function POST(req: NextRequest) {
   }
 
   const allTurns = normalizeTurns(body.messages);
+  let siteSeen: string | undefined;
   if (allTurns.length === 0 || allTurns[allTurns.length - 1].role !== "user") {
     return NextResponse.json({ error: "A user message is required" }, { status: 400 });
   }
@@ -225,6 +227,15 @@ export async function POST(req: NextRequest) {
     after(() => track(session.uid, ["stop_budget"]));
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
+  // An action on a connected site that the person just approved: its answer goes to the model with this message.
+  if (beta && body.approved) {
+    const result = await approvedResult(session.uid, body.approved);
+    const last = allTurns[allTurns.length - 1];
+    if (result) {
+      siteSeen = result;
+      last.content = typeof last.content === "string" ? last.content + result : [...last.content, { type: "text", text: result }];
+    }
+  }
   const onClaude = pick ? isClaude(pick.id) : claudeUser;
   const model = pick?.id ?? driverModel(onClaude);
   const meter = new SpendMeter();
@@ -273,6 +284,7 @@ export async function POST(req: NextRequest) {
     onClaude,
     off: cfg.off,
     room: beta?.room,
+    siteSeen,
     memoryOn,
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),
@@ -371,6 +383,7 @@ export async function POST(req: NextRequest) {
           // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
           ...stickyGroups(body.toolGroups),
           ...(appsReady ? ["apps"] : []),
+          ...(siteSeen ? ["sites"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),

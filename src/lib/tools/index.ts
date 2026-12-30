@@ -119,6 +119,7 @@ const ROUTES: { group: string; re: RegExp }[] = [
   },
   { group: "study", re: /بطاقات|فلاش ?كارد|flash ?cards?|راجعني|راجع معايا|راجعلي/i },
   { group: "places", re: /أقرب|اقرب|قريب(ة|ه)? مني|المسافة|المسافه|📍|\bnearest\b|\bnear me\b|\bnearby\b|\bhow far\b|\bdistance (from|between|to)\b/iu },
+  { group: "sites", re: /\bmcp\b|[اأ]?رب[ّ]?ط(ني|لي|ه|ها)? .{0,30}(موقع|حساب|خدمة|خدمه|بـ|ب )|(وص[ّ]?ل|اوصل).{0,20}(موقع|خدمة)|\bconnect (my |to |the )?.{0,20}(account|site|server|service)\b|magnific/iu },
   { group: "research", re: /بحث (عميق|شامل|معمق)|ابحث بعمق|دراسة سوق|deep research|in-depth research|market research/ },
   {
     group: "code",

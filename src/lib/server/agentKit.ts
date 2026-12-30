@@ -3,6 +3,9 @@
  * background task: core tools, groups to load on demand, connected apps, the
  * expert, and the daily limits behind them.
  */
+import { isBeta } from "@/lib/edition";
+import { listSites } from "./sites";
+import { SITES_GUIDE, sitesNote, siteTools } from "@/lib/tools/sites";
 import { driverModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
 import type { ChatTurn, MemoryItem, Tool, ToolContext } from "@/lib/agent/types";
@@ -70,6 +73,8 @@ export interface KitOptions {
   off?: { images: boolean; search: boolean };
   /** Test edition: the most this work may cost (micro-dollars). */
   room?: number;
+  /** Test edition: what an action approved a moment ago answered (its picture addresses may be shown). */
+  siteSeen?: string;
   /** Background run: can't start more background work. */
   background?: boolean;
 }
@@ -129,9 +134,10 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
 
   const appLimits = appLimitsFor(o.username ?? "", () => isAdmin(o));
   const appsAllowed = appLimits[o.tier].app > 0;
-  const [{ skills, assistant, files, lists = [] }, apps] = await Promise.all([
+  const [{ skills, assistant, files, lists = [] }, apps, sites] = await Promise.all([
     trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
+    isBeta() ? listSites(o.uid, o.signal).catch(() => []) : null,
   ]);
 
   // An assistant with its own files looks only in those.
@@ -211,6 +217,23 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         ],
       });
     }
+    if (sites) {
+      groups.push({
+        name: "sites",
+        description: "connect any other website or service through its MCP address (the user pastes its instructions, or asks to link a service such as Magnific), and use everything the connected sites can do",
+        tools: siteTools({
+          uid: o.uid,
+          sites,
+          background: o.background === true,
+          seen: o.siteSeen,
+          beforeCall: async () => {
+            const q = await piQuota(o.uid, "app", 1, o.signal);
+            if (!q.ok) throw new Error(piQuotaToolError("app", q.tier, q.limit));
+          },
+        }),
+        guide: SITES_GUIDE,
+      });
+    }
     if (apps?.tools.length) {
       groups.push({
         name: "apps",
@@ -228,7 +251,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsReady: Boolean(apps?.tools.length && apps.asked),
     appsAllowed,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${o.computer && !trial ? computerText(o.computer) : ""}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

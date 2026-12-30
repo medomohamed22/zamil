@@ -47,6 +47,8 @@ const ProjectsView = dynamic(() => import("@/components/ProjectsView").then((m) 
 import { PlansCard } from "@/components/PlansCard";
 import { UsageRing } from "@/components/UsageRing";
 import { BetaBar, BetaCard, BETA_STOP, chosenModel } from "@/components/BetaBar";
+import { SitesCard } from "@/components/SiteCards";
+import { siteCall } from "@/lib/client/sites";
 import { BetaSignIn } from "@/components/BetaSignIn";
 import { isBeta } from "@/lib/edition";
 import { SignInGate } from "@/components/SignInGate";
@@ -754,6 +756,9 @@ export default function ZamilApp() {
       } else if (event.type === "approval") {
         const card = { ...event.approval, at: Date.now() };
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
+      } else if (event.type === "site") {
+        const card = event.site;
+        updateAgentMessage(chatId, agentId, (m) => ({ sites: [...(m.sites ?? []).filter((x) => x.id !== card.id), card] }));
       } else if (event.type === "memory") {
         const change = event.change;
         if (change.action === "forgot") dropPortrait();
@@ -876,9 +881,21 @@ export default function ZamilApp() {
   }, [account, usageTick, authHeader]);
 
   /** The user's answer on an approval card: the server runs the action only on Approve. */
-  async function decideApproval(chatId: string, msgId: string, id: string, approve: boolean) {
+  async function decideApproval(chatId: string, msgId: string, id: string, approve: boolean, always = false) {
     const set = (patch: Partial<PendingApproval>) =>
       updateAgentMessage(chatId, msgId, (m) => ({ approvals: (m.approvals ?? []).map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
+    if (chats.find((c) => c.id === chatId)?.messages.find((m) => m.id === msgId)?.approvals?.find((a) => a.id === id)?.site) {
+      try {
+        const d = await siteCall<{ status: PendingApproval["status"]; result?: string; images?: ChatMessage["images"]; go?: boolean }>({ op: "decide", id, approve, always });
+        set({ status: d.status, ...(d.result ? { result: d.result } : {}) });
+        if (d.images?.length) updateAgentMessage(chatId, msgId, (m) => ({ images: [...(m.images ?? []), ...d.images!] }));
+        // The model goes on with what the site answered.
+        if (d.go) setGoOn({ chatId, id });
+      } catch {
+        set({ status: "failed" });
+      }
+      return;
+    }
     try {
       const res = await fetch("/api/connectors", {
         method: "POST",
@@ -1010,7 +1027,7 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
-          ...(isBeta() ? { model: chosenModel() } : {}),
+          ...(isBeta() ? { model: chosenModel(), ...takeApproved(approvedRef) } : {}),
           runId,
           steer: true,
           ...(assistantId ? { assistantId } : {}),
@@ -1160,6 +1177,15 @@ export default function ZamilApp() {
   useEffect(() => {
     sendRef.current = sendMessage;
   });
+  /** An approved action on a connected site has run: once the reply has ended, the chat goes on with its result. */
+  const [goOn, setGoOn] = useState<{ chatId: string; id: string } | null>(null);
+  const approvedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!goOn || sending) return;
+    approvedRef.current = goOn.id;
+    setGoOn(null);
+    void sendRef.current?.(lang === "ar" ? "وافقت، أكمل." : "Approved. Go on.", undefined, undefined, undefined, goOn.chatId);
+  }, [goOn, sending, lang]);
 
   /** Which list, deck or page "My space" opens at (from a card in the chat). */
   const [spaceAt, setSpaceAt] = useState<ReturnType<typeof spaceTarget>>();
@@ -1827,6 +1853,7 @@ export default function ZamilApp() {
                       )}
                       {isBeta() ? <BetaCard lang={lang} login={account.name} authHeader={authHeader} /> : <PlansCard lang={lang} authHeader={authHeader} />}
                       <ConnectorsCard lang={lang} />
+                      {isBeta() && <SitesCard lang={lang} />}
                     </>
                   ) : null
                 }
@@ -1842,7 +1869,7 @@ export default function ZamilApp() {
           key={pendingApproval.card.id}
           lang={lang}
           approval={pendingApproval.card}
-          onDecide={(approve) => decideApproval(pendingApproval.chatId, pendingApproval.msgId, pendingApproval.card.id, approve)}
+          onDecide={(approve, always) => decideApproval(pendingApproval.chatId, pendingApproval.msgId, pendingApproval.card.id, approve, always)}
         />
       )}
     </div>
@@ -1855,6 +1882,13 @@ function textOnly(history: ApiOutMessage[]): { role: string; content: string }[]
     role: m.role,
     content: typeof m.content === "string" ? m.content : m.content.map((p) => (p.type === "text" ? p.text : "[image]")).join("\n"),
   }));
+}
+
+/** The approved action whose result this message carries (used once). */
+function takeApproved(ref: { current: string | null }): { approved?: string } {
+  const approved = ref.current;
+  ref.current = null;
+  return approved ? { approved } : {};
 }
 
 let storageWarned = false;

@@ -11,6 +11,8 @@ const L = {
     approve: "Approve",
     reject: "Reject",
     working: "Working…",
+    always: "Approve, and don't ask for this one again",
+    siteNote: "These details are sent only if you approve, to",
     note: "Nothing is sent or changed unless you approve.",
   },
   ar: {
@@ -18,6 +20,8 @@ const L = {
     approve: "موافقة",
     reject: "رفض",
     working: "جاري التنفيذ…",
+    always: "موافقة، ولا تسألني عن هذه مرة أخرى",
+    siteNote: "لا تُرسل هذه التفاصيل إلا بموافقتك، إلى",
     note: "مفيش حاجة بتتبعت أو بتتغير إلا لو وافقت.",
   },
 } as const;
@@ -50,14 +54,15 @@ export function ApprovalSheet({
 }: {
   lang: UILang;
   approval: PendingApproval;
-  onDecide: (approve: boolean) => Promise<void>;
+  /** always: from now on this action needs no question (connected sites only). */
+  onDecide: (approve: boolean, always?: boolean) => Promise<void>;
 }) {
   const s = L[lang];
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
-  const decide = async (approve: boolean) => {
-    setBusy(approve ? "approve" : "reject");
+  const [busy, setBusy] = useState<"approve" | "always" | "reject" | null>(null);
+  const decide = async (approve: boolean, always = false) => {
+    setBusy(!approve ? "reject" : always ? "always" : "approve");
     try {
-      await onDecide(approve);
+      await onDecide(approve, always);
     } finally {
       setBusy(null);
     }
@@ -96,7 +101,7 @@ export function ApprovalSheet({
             ))}
           </dl>
         )}
-        <p className="mt-2.5 text-xs text-neutral-500 dark:text-neutral-400">{s.note}</p>
+        <p className="mt-2.5 text-xs text-neutral-500 dark:text-neutral-400">{approval.site ? s.siteNote : s.note} {approval.site && <bdi dir="ltr">{approval.site.host}</bdi>}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -114,6 +119,11 @@ export function ApprovalSheet({
           >
             {busy === "approve" ? s.working : s.approve}
           </button>
+          {approval.site && (
+            <button type="button" disabled={busy !== null} onClick={() => void decide(true, true)} className="col-span-2 min-h-11 rounded-full border border-black/15 text-sm font-semibold disabled:opacity-40 dark:border-white/20">
+              {busy === "always" ? s.working : s.always}
+            </button>
+          )}
         </div>
       </div>
     </div>

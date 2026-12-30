@@ -224,6 +224,8 @@ export type AgentEvent =
   | { type: "video"; video: ProducedVideo }
   | { type: "memory"; change: MemoryChange }
   | { type: "approval"; approval: PendingApproval }
+  /** Asks the user to connect another site (test edition). */
+  | { type: "site"; site: import("@/lib/sites").SiteCard }
   /** Code the user's own browser runs; the answer comes back through /api/ai/client-result. */
   | ClientToolEvent
   /** What the user added while the reply was running has reached the model. */
@@ -241,6 +243,8 @@ export interface PendingApproval {
   /** The main fields of the action (recipient, subject, body…), shortened. */
   details: { label: string; value: string }[];
   status: "pending" | "approved" | "denied" | "failed" | "expired";
+  /** An action on a site the user connected themselves: decided through /api/sites, and the chat goes on by itself. */
+  site?: { name: string; host: string };
   /** Short outcome shown after the decision. */
   result?: string;
   /** When the card reached this device (ms); cards expire on the server after 30 minutes. */
@@ -312,6 +316,8 @@ export interface ToolContext {
   emit: (event: AgentEvent) => void;
   /** Set once a connected app returned the user's private data in this turn. */
   privateDataSeen?: boolean;
+  /** Where it came from: "apps", or the id of a connected site. */
+  privateFrom?: Set<string>;
   /** URLs the user typed or a search returned: the only ones web_fetch may open after private data was read. */
   trustedUrls?: Set<string>;
 }

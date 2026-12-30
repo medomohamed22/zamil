@@ -203,7 +203,12 @@ export function betaDb<T = unknown>(action: string, args: Record<string, unknown
   return rpc<T>("zamil_beta_call", action, args, signal);
 }
 
-async function rpc<T>(fn: string, action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+/** Test edition: other sites a person connected (see lib/server/sites). */
+export function siteDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  return rpc<T>("zamil_beta_sites", action, args, signal, "a");
+}
+
+async function rpc<T>(fn: string, action: string, args: Record<string, unknown>, signal?: AbortSignal, argsName = "p_args"): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const secret = process.env.ZAMIL_MEDIA_SECRET;
@@ -211,7 +216,7 @@ async function rpc<T>(fn: string, action: string, args: Record<string, unknown>,
   const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_secret: secret, p_action: action, p_args: args }),
+    body: JSON.stringify({ p_secret: secret, p_action: action, [argsName]: args }),
     signal,
     cache: "no-store",
   });

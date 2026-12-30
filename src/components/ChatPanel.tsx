@@ -8,6 +8,7 @@ import { copyText, sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { ImageGallery, VideoGallery } from "./ImageGallery";
 import { MarkdownText } from "./Markdown";
+import { SiteConnectCard } from "./SiteCards";
 import {
   detectFileRequest,
   DraftInline,
@@ -414,6 +415,7 @@ export function ChatPanel({
                         ))}
                       </div>
                     )}
+                    {msg.sites?.map((c) => <SiteConnectCard key={c.id} site={c} lang={lang} onAsk={sending ? undefined : (text) => onSend(text)} />)}
                     {msg.approvals && msg.approvals.length > 0 && (
                       <div className="mt-2 flex flex-col gap-1.5">
                         {msg.approvals.map((ap) => (

@@ -9,6 +9,8 @@
  * in an iframe and iOS blocks its cookies).
  */
 
+import { isBeta } from "@/lib/edition";
+
 export interface PiPaymentDTO {
   identifier: string;
   user_uid: string;
@@ -55,6 +57,7 @@ const SDK_URL = "https://sdk.minepi.com/pi-sdk.js";
 
 /** True inside the Pi Browser (or the Pi Sandbox), where Pi.authenticate and payments work. */
 export function inPiBrowser(): boolean {
+  if (isBeta()) return false;
   if (typeof window === "undefined") return false;
   if (/PiBrowser/i.test(navigator.userAgent)) return true;
   // Pi Browser and the Sandbox load apps in an iframe from a Pi domain.
@@ -145,6 +148,16 @@ export async function loginWithAccessToken(accessToken: string): Promise<PiAccou
   const user = { uid: d.user.uid, username: d.user.username ?? "Pioneer" };
   saveSession(d.token, user);
   return user;
+}
+
+/** Test edition: username and password. "change" = a first password, a new one must be chosen before going in. */
+export async function betaSignIn(login: string, password: string, newPassword?: string): Promise<PiAccount | "change"> {
+  const res = await fetch("/api/beta/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login, password, newPassword }) });
+  const d = (await res.json().catch(() => ({}))) as { change?: boolean; token?: string; user?: PiAccount; error?: string };
+  if (res.ok && d.change) return "change";
+  if (!res.ok || !d.token || !d.user) throw new Error(d.error ?? "login_failed");
+  saveSession(d.token, d.user);
+  return d.user;
 }
 
 /* ------------------------------ Sign-in ------------------------------ */

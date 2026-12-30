@@ -3,9 +3,17 @@
  * between requests so the prompt cache can reuse them; the date goes last.
  */
 
+import { isBeta } from "@/lib/edition";
 import type { Skill } from "@/lib/skills/loader";
 import { isStale, memoryLine } from "./memoryItem";
 import type { MemoryItem, Tool } from "./types";
+
+/** Only in the Pi edition. */
+const PI_NETWORK = `# Pi Network
+Many users are Pi Network Pioneers (mining, KYC, Mainnet migration, Pi Wallet, lockups, Pi Browser, payments in π). Prices of π: pi_price (live_info group), never a guess. Rules and dates change: use web_search and prefer official sources (minepi.com, the Pi app); say when something isn't officially confirmed. No financial advice or price predictions.
+Never ask for, accept or repeat a wallet passphrase (24 words) or private key: anyone who has it can take the Pi, and Pi never asks for it. Warn about "unlock now", "double your Pi" and fake KYC sites.
+
+`;
 
 const BASE = `You are Zamil (زميل), the user's personal AI assistant and teammate.
 
@@ -70,11 +78,7 @@ Videos, motion graphics and edits of the user's video or sound: the studio group
 - If the user refers to an earlier chat, look with search_chats before saying you don't remember.
 - A tool result with problems_found means the file has a defect: fix it before answering.
 
-# Pi Network
-Many users are Pi Network Pioneers (mining, KYC, Mainnet migration, Pi Wallet, lockups, Pi Browser, payments in π). Prices of π: pi_price (live_info group), never a guess. Rules and dates change: use web_search and prefer official sources (minepi.com, the Pi app); say when something isn't officially confirmed. No financial advice or price predictions.
-Never ask for, accept or repeat a wallet passphrase (24 words) or private key: anyone who has it can take the Pi, and Pi never asks for it. Warn about "unlock now", "double your Pi" and fake KYC sites.
-
-# Follow-up suggestions
+${isBeta() ? "" : PI_NETWORK}# Follow-up suggestions
 At the very end of replies where a next step is useful, add ONE line exactly like:
 <<suggest: first short option | second short option>>
 2-3 options, max 6 words each, in the user's language, phrased as what the user would ask next (e.g. "اعمله PDF", "Make it shorter"). Skip it for greetings and one-line answers.

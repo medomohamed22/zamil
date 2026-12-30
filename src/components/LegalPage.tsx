@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isBeta } from "@/lib/edition";
 
 export interface LegalSection {
   title: string;
@@ -39,7 +40,7 @@ export function LegalPage({
         </Link>
         <nav className="flex gap-4 text-sm font-semibold">
           <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
+          {!isBeta() && <Link href="/terms">Terms</Link>}
         </nav>
       </header>
       <main className="mx-auto max-w-3xl px-5 py-8">

@@ -1,3 +1,4 @@
+import { siteHost } from "@/lib/edition";
 import { NextResponse, type NextRequest } from "next/server";
 import { appStates, connectApp, connectorsEnabled, CONNECTOR_TOOLKITS, decideApproval, disconnectApp, userSession } from "@/lib/server/connectors";
 import { isAdmin } from "@/lib/admin";
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
       ? NextResponse.json({ error: "plan_required" }, { status: 403 })
       : NextResponse.json({ enabled: true, locked: true, limit: 0, apps: [] });
   }
-  const host = req.headers.get("host") ?? "zamil-two.vercel.app";
+  const host = req.headers.get("host") ?? siteHost();
   const callbackUrl = `https://${host}/connected`;
   try {
     if (body.op === "approval" && typeof body.id === "string") {

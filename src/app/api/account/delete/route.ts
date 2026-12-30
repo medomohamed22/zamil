@@ -1,3 +1,4 @@
+import { isBeta } from "@/lib/edition";
 import { NextResponse, type NextRequest } from "next/server";
 import { disconnectEverything } from "@/lib/server/connectors";
 import { agentDb, authSession, forgetSessions, revokeSession } from "@/lib/server/pi";
@@ -12,6 +13,8 @@ export const maxDuration = 60;
  * deleted and the user can try again. Every sign-in of the account stops working.
  */
 export async function POST(req: NextRequest) {
+  // There the owner made the account, and removes it.
+  if (isBeta()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as { confirm?: unknown };

@@ -26,7 +26,10 @@ import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/age
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { budgetState, packSpent, turnCapMicros } from "@/lib/ai/budget";
 import { aiConfig, claudeReady, driverModel, usesClaude } from "@/lib/ai/config";
+import { isClaude } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
+import { isBeta, siteHost } from "@/lib/edition";
+import { betaCap, pickModel, rememberModel } from "@/lib/server/beta";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
 import { logRun } from "@/lib/server/media";
@@ -51,7 +54,7 @@ import { isArabicText } from "@/lib/i18n";
 export const maxDuration = 300;
 
 /** Server-key requests per IP per hour (users with their own key are not limited). */
-const SERVER_KEY_LIMIT = 30;
+const SERVER_KEY_LIMIT = isBeta() ? 120 : 30;
 const SERVER_KEY_WINDOW_MS = 60 * 60 * 1000;
 /** Token budget for the chat history sent to the model. */
 const HISTORY_BUDGET = 32_000;
@@ -184,6 +187,13 @@ export async function POST(req: NextRequest) {
   const [cfg, spent] = await Promise.all([aiConfig(), spendStatus(session.uid, req.signal)]);
   // The owner paused the chat: nothing is counted or spent.
   if (cfg.off.chat && !isAdmin(session)) return NextResponse.json({ error: "paused" }, { status: 503, headers: { "Retry-After": "600" } });
+  // Test edition: the person's own limit and model (nothing is spent when either can't be read).
+  const beta = isBeta() ? spent?.beta : undefined;
+  if (isBeta() && !beta) return NextResponse.json({ error: "upstream_error" }, { status: 503 });
+  if (beta?.stop) return NextResponse.json({ error: "beta_stop", why: beta.stop }, { status: 429 });
+  const pick = beta ? await pickModel(session.uid, beta, body.model) : null;
+  if (beta && !pick) return NextResponse.json({ error: "model_unavailable" }, { status: 503 });
+  if (pick) after(() => rememberModel(session.uid, pick.key));
   const siteOver = (spent?.today_all ?? 0) >= cfg.dailyUsd * 1_000_000;
   const claudeUser = usesClaude(cfg, session) && !siteOver;
   // A pass that spent its money (very long chats) goes on from the user's message pack.
@@ -214,8 +224,8 @@ export async function POST(req: NextRequest) {
     after(() => track(session.uid, ["stop_budget"]));
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
-  const onClaude = claudeUser;
-  const model = driverModel(onClaude);
+  const onClaude = pick ? isClaude(pick.id) : claudeUser;
+  const model = pick?.id ?? driverModel(onClaude);
   const meter = new SpendMeter();
   const userKey: string | undefined = undefined;
   const memoryOn = body.memory === true;
@@ -258,9 +268,10 @@ export async function POST(req: NextRequest) {
     tier: msgQuota.tier,
     signal: runSignal,
     meter,
-    callbackUrl: `https://${req.headers.get("host") ?? "zamil-two.vercel.app"}/connected`,
+    callbackUrl: `https://${req.headers.get("host") ?? siteHost()}/connected`,
     onClaude,
     off: cfg.off,
+    room: beta?.room,
     memoryOn,
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),
@@ -307,7 +318,7 @@ export async function POST(req: NextRequest) {
       thinking,
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
-      maxTurnMicros: turnCapMicros(msgQuota.tier, fromPack),
+      maxTurnMicros: beta ? betaCap(beta) : turnCapMicros(msgQuota.tier, fromPack),
       // "Add to this while it runs": only for clients that send the messages that didn't make it.
       ...(runId && body.steer === true && !trial
         ? {
@@ -364,7 +375,8 @@ export async function POST(req: NextRequest) {
         ]),
       ],
       // If Claude is unavailable, Meta's everyday model finishes the reply.
-      fallbackModel: onClaude ? driverModel(false) : undefined,
+      // Not in a test: there the answer must come from the model that was chosen.
+      fallbackModel: onClaude && !beta ? driverModel(false) : undefined,
       // One cache key per conversation: its prefix (system + tools + history)
       // grows append-only, so every step and every turn reuses the cache.
       promptCacheKey: `zamil-${createHash("sha256").update(chatKey).digest("hex").slice(0, 24)}`,
@@ -426,7 +438,7 @@ export async function POST(req: NextRequest) {
     }
     // The owner sees what each reply cost; nobody else gets these numbers.
     // Nor the names of the models behind Zamil.
-    if (reply.usage) reply.usage = isAdmin(session) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: "", expert: undefined };
+    if (reply.usage) reply.usage = isAdmin(session) ? { ...reply.usage, cost: meter.bill() } : { ...reply.usage, model: beta && !beta.hide ? model : "", expert: undefined };
     // Follow-up suggestions: the model ends with <<suggest: a | b>>.
     const sug = /\n*<<suggest:\s*([^>]*)>>[\s"'»”.]*$/.exec(reply.text);
     if (sug) {

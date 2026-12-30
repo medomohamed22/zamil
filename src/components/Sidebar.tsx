@@ -5,6 +5,7 @@ import type { ChatConversation } from "@/lib/agents";
 import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
 import type { Account } from "@/lib/client/sync";
+import { isBeta } from "@/lib/edition";
 import { PiSignInButton } from "./PiSignInButton";
 
 export type View = "chat" | "settings" | "library" | "projects" | "tasks" | "assistants" | "space";
@@ -252,7 +253,7 @@ function SidebarBody(props: SidebarProps & { onAfterNavigate: () => void }) {
               {t(lang, "signOut")}
             </button>
           </div>
-        ) : props.authAvailable ? (
+        ) : props.authAvailable && !isBeta() ? (
           <PiSignInButton lang={lang} onClick={() => props.onSignIn?.()} className="mb-1" />
         ) : null}
         {nav("settings", "settings", t(lang, "settings"))}

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Arabic, Inter, Playfair_Display } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { isBeta, siteHost } from "@/lib/edition";
 import "./globals.css";
 
 const inter = Inter({
@@ -24,10 +25,12 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Zamil — your AI teammate on Pi",
-  description:
+  title: isBeta() ? "Zamil (test version)" : "Zamil — your AI teammate on Pi",
+  // The test edition is for invited people, not for search engines.
+  ...(isBeta() ? { robots: { index: false, follow: false } } : {}),
+  description: isBeta() ? "Zamil, an AI assistant. Invited testers only." :
     "Zamil is an AI assistant app on Pi Network: it chats, writes, designs, makes files and gets tasks done in your language. Sign in with Pi, pay in Pi.",
-  metadataBase: new URL("https://zamil-two.vercel.app"),
+  metadataBase: new URL(`https://${siteHost()}`),
   applicationName: "Zamil",
   openGraph: { siteName: "Zamil", type: "website", images: ["/icon-512.png"] },
   appleWebApp: { capable: true, title: "Zamil", statusBarStyle: "default" },

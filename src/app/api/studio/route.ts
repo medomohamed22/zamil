@@ -1,3 +1,4 @@
+import { spentOut } from "@/lib/server/beta";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { track } from "@/lib/server/track";
 import { randomBytes } from "node:crypto";
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest) {
     if (b.action === "draft_assistant") {
       const idea = str(b.idea, 1_000);
       if (!idea) return no("bad_request");
+      if (await spentOut(uid)) return no("budget", 429);
       if (!(await sharedLimit("assistant", uid, 12, 3_600_000)).ok) return no("rate_limited", 429);
       const meter = new SpendMeter();
       try {

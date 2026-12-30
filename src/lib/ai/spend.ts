@@ -1,5 +1,6 @@
 /** Collects what one request cost, then writes it to the user's ledger in one database call. */
 import type { BilledTokens, ReplyCost } from "@/lib/agent/types";
+import type { BetaState } from "@/lib/beta";
 import { piDb, type Tier } from "@/lib/server/pi";
 
 export class SpendMeter {
@@ -40,6 +41,8 @@ export interface SpendStatus {
   /** Message packs of the last month: what they cost us (micro-dollars) and what they were sold for. */
   pack30?: number;
   pack_usd?: number;
+  /** Test edition: this person's own limit (then the numbers above are not used). */
+  beta?: BetaState;
 }
 
 export function spendStatus(uid: string, signal?: AbortSignal): Promise<SpendStatus | null> {

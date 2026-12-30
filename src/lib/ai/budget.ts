@@ -6,6 +6,7 @@
  *   ok   – everything on
  *   stop – past 90% of the price: no more replies until older days drop out of the window
  */
+import { isBeta } from "@/lib/edition";
 import { catalog, type Tier } from "@/lib/server/pi";
 import type { SpendStatus } from "./spend";
 
@@ -19,6 +20,8 @@ const TURN_CAP = 100_000;
 const PACK_TURN_CAP = 25_000;
 
 export function budgetState(tier: Tier, s: SpendStatus | null): BudgetState {
+  // Test edition: without a clear yes from the database nothing is spent.
+  if (isBeta()) return s?.beta && s.beta.stop === null ? "ok" : "stop";
   const pass = catalog().find((c) => c.id === tier);
   if (!pass || !s) return "ok"; // free: a few short messages, limited for life
   const share = (pass.days <= 7 ? s.d7 : s.d30) / (pass.usd * 1_000_000);

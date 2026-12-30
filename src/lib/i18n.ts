@@ -7,6 +7,7 @@
  * the demo fallback in lib/ai/fallback.ts).
  */
 
+import { isBeta } from "@/lib/edition";
 export type UILang = "en" | "ar";
 
 export const LANG_STORAGE_KEY = "zamil-ui-lang";
@@ -799,8 +800,19 @@ const AR: Dict = {
 
 export type DictKey = keyof typeof EN;
 
+const BETA_TEXT: Record<UILang, Partial<Record<DictKey, string>>> = {
+  en: {
+    memoryNote: EN.memoryNote.replace("Pi account", "account"),
+  },
+  ar: {
+    memoryNote: AR.memoryNote?.replace("مع حساب Pi الخاص بك", "مع حسابك"),
+  },
+};
+
 export function t(lang: UILang, key: DictKey): string {
   const dict = lang === "ar" ? AR : EN;
+  // The test edition has no Pi accounts.
+  if (isBeta() && key in BETA_TEXT[lang]) return BETA_TEXT[lang][key]!;
   return dict[key] ?? EN[key] ?? key;
 }
 

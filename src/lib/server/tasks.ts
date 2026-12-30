@@ -17,7 +17,7 @@ import type { AgentEvent, AgentReply, ChatTurn, PendingApproval, ProducedFile, T
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { budgetState } from "@/lib/ai/budget";
 import { aiConfig, driverModel, usesClaude } from "@/lib/ai/config";
-import { DRIVER_MODEL } from "@/lib/ai/models";
+import { DRIVER_MODEL, isClaude } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isAdmin } from "@/lib/admin";
 import { madeStore } from "@/lib/server/made";
@@ -31,9 +31,10 @@ import { assessDifficulty, effortFor, routeGroups } from "@/lib/tools";
 import { validTz, type TaskInput } from "@/lib/tools/automation";
 import { buildKit } from "./agentKit";
 import { agentDb, notifyPi, piAppForHost, piQuota, sameSecret, type Tier } from "./pi";
+import { siteHost } from "@/lib/edition";
+import { betaCap, lastModel, pickModel } from "./beta";
 import { pushToUsers } from "./push";
 
-const HOST = "zamil-two.vercel.app";
 /** Hand over to the next run after this long (the function may live 300 s). */
 const SLICE_MS = 150_000;
 const SAVE_EVERY_MS = 4_000;
@@ -69,7 +70,7 @@ export function validTick(headers: Headers, now = Date.now()): boolean {
 /** Ask for a fresh function to continue the work. */
 async function nudge(): Promise<void> {
   const ts = String(Math.floor(Date.now() / 1000));
-  await fetch(`https://${HOST}/api/tasks/tick`, { method: "POST", headers: { "x-zamil-ts": ts, "x-zamil-sig": sign(ts) }, signal: AbortSignal.timeout(8_000) }).catch(() => undefined);
+  await fetch(`https://${siteHost()}/api/tasks/tick`, { method: "POST", headers: { "x-zamil-ts": ts, "x-zamil-sig": sign(ts) }, signal: AbortSignal.timeout(8_000) }).catch(() => undefined);
 }
 
 /** Start a task right after the current response. */
@@ -224,8 +225,10 @@ export async function runTask(id?: string): Promise<boolean> {
       const paid = await piQuota(t.uid, "message", t.input.scheduled ? SCHEDULED_UNITS : TASK_UNITS);
       if (!paid.ok) return await fail("limit");
     }
-    const onClaude = usesClaude(cfg, user) && (spent?.today_all ?? 0) < cfg.dailyUsd * 1e6;
-    const model = onClaude ? DRIVER_MODEL : driverModel(false);
+    const pick = spent?.beta ? await pickModel(t.uid, spent.beta, await lastModel(t.uid)) : null;
+    if (spent?.beta && !pick) return await fail("failed");
+    const onClaude = pick ? isClaude(pick.id) : usesClaude(cfg, user) && (spent?.today_all ?? 0) < cfg.dailyUsd * 1e6;
+    const model = pick?.id ?? (onClaude ? DRIVER_MODEL : driverModel(false));
     const auth = { apiKey: process.env.META_API_KEY?.trim() ?? "", baseURL: baseUrlFromEnv() };
     const tz = validTz(t.input.tz);
     const memories = t.input.memories ?? [];
@@ -236,9 +239,10 @@ export async function runTask(id?: string): Promise<boolean> {
       tier,
       signal: ctrl.signal,
       meter,
-      callbackUrl: `https://${HOST}/connected`,
+      callbackUrl: `https://${siteHost()}/connected`,
       onClaude,
       off: cfg.off,
+      room: spent?.beta?.room,
       memoryOn: false,
       message: turns[turns.length - 1],
       typed: `${t.title} ${t.input.prompt}`,
@@ -282,12 +286,12 @@ export async function runTask(id?: string): Promise<boolean> {
       clientId: t.uid,
       memories,
       maxSteps: 30,
-      maxTurnMicros: t.input.scheduled ? SCHEDULED_CAP_MICROS : TASK_CAP_MICROS,
+      maxTurnMicros: spent?.beta ? betaCap(spent.beta, true) : t.input.scheduled ? SCHEDULED_CAP_MICROS : TASK_CAP_MICROS,
       spend: meter.add,
       search: { provider: cfg.search },
       background: true,
       // Also for a job that began on Claude and goes on after the credit ended.
-      fallbackModel: driverModel(false),
+      fallbackModel: pick ? undefined : driverModel(false),
       promptCacheKey: `zamil-task-${t.id}`,
       resume: t.state?.cp,
       onStep: async (cp) => {

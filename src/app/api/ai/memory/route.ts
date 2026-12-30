@@ -1,3 +1,4 @@
+import { spentOut } from "@/lib/server/beta";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { EMPTY_OPS, extractMemoryOps, worthChecking } from "@/lib/agent/memoryExtract";
 import { parseMemories } from "@/lib/agent/request";
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const apiKey = process.env.META_API_KEY?.trim();
   if (!apiKey) return NextResponse.json(EMPTY_OPS);
+  if (await spentOut(session.uid)) return NextResponse.json(EMPTY_OPS);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (body.action === "tidy") return tidy(session, body, apiKey);
   const user = typeof body.user === "string" ? body.user.trim() : "";

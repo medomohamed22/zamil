@@ -1,4 +1,5 @@
 /** Pages people publish from the chat: checked before they go public, and closed off while they run. */
+import { siteHost } from "@/lib/edition";
 import { createHash } from "node:crypto";
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { claudeReady, driverModel } from "@/lib/ai/config";
@@ -7,7 +8,7 @@ import type { SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { agentDb } from "./pi";
 
-export const SITE = "https://zamil-two.vercel.app";
+export const SITE = `https://${siteHost()}`;
 export const isPageId = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9]{10}$/.test(v);
 
 const CHECK = `You decide whether a small web page may be put on a public link. The page can't send data anywhere. Refuse only if it:

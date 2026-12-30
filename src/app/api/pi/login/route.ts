@@ -1,3 +1,4 @@
+import { isBeta } from "@/lib/edition";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { piAppForHost, piDb, signSession, verifyPiAccessToken, type PiUser } from "@/lib/server/pi";
 import { clientIp, sharedLimit } from "@/lib/server/rateLimit";
@@ -10,6 +11,7 @@ import { track } from "@/lib/server/track";
  * returns our session token (sent back as Authorization: Bearer ...).
  */
 export async function POST(req: NextRequest) {
+  if (isBeta()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const limit = await sharedLimit("pi-login", clientIp(req.headers), 300, 3_600_000);
   if (!limit.ok) {
     noteSecurity("rate_limited", req.headers, "pi/login");

@@ -389,7 +389,7 @@ export function MessageActions({
             <Icon name={f === "like" ? "thumb-up" : "thumb-down"} className={`h-4 w-4 ${message.feedback === f ? "fill-current" : ""}`} />
           </button>
         ))}
-      {message.usage?.cost && engineLabel(message.usage.expert ?? message.usage.model) && (
+      {message.usage && engineLabel(message.usage.expert ?? message.usage.model) && (
         <span dir="ltr" className="ms-1 text-[11px] text-neutral-500 dark:text-neutral-400">
           {engineLabel(message.usage.expert ?? message.usage.model)}
         </span>

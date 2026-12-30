@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { detectInitialLang, type UILang } from "@/lib/i18n";
 import { inPiBrowser, piAuthHeader, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
@@ -12,9 +13,11 @@ import { AdminPages } from "./AdminPages";
 import { AdminInsights } from "./AdminInsights";
 import { AdminCalc } from "./AdminCalc";
 import { AdminToday } from "./AdminToday";
+import { AdminTesters } from "./AdminTesters";
 import { AdminUsers } from "./AdminUsers";
+import { isBeta } from "@/lib/edition";
 
-const TABS = ["today", "overview", "users", "profit", "usage", "quality", "security"] as const;
+const TABS = isBeta() ? (["testers", "usage", "quality", "security"] as const) : (["today", "overview", "users", "profit", "usage", "quality", "security"] as const);
 type Tab = (typeof TABS)[number];
 
 interface Stats {
@@ -53,7 +56,7 @@ interface Stats {
 const L = {
   en: {
     title: "Zamil admin",
-    tabs: { today: "Today", overview: "Overview", users: "People", profit: "Pass calculator", usage: "How it is used", quality: "Quality and AI", security: "Security" },
+    tabs: { testers: "Testers", today: "Today", overview: "Overview", users: "People", profit: "Pass calculator", usage: "How it is used", quality: "Quality and AI", security: "Security" },
     again: "For your safety this page needs a sign-in from the last 24 hours.",
     againButton: "Sign in with Pi again",
     atSale: "at the price of the day",
@@ -96,7 +99,7 @@ const L = {
   },
   ar: {
     title: "لوحة تحكم زميل",
-    tabs: { today: "اليوم", overview: "نظرة عامة", users: "المستخدمون", profit: "حاسبة الباقات", usage: "الاستخدام", quality: "الجودة والذكاء", security: "الأمان" },
+    tabs: { testers: "المختبرون", today: "اليوم", overview: "نظرة عامة", users: "المستخدمون", profit: "حاسبة الباقات", usage: "الاستخدام", quality: "الجودة والذكاء", security: "الأمان" },
     again: "لحمايتك، تحتاج هذه الصفحة إلى تسجيل دخول خلال آخر 24 ساعة.",
     againButton: "سجّل الدخول بـ Pi مرة أخرى",
     atSale: "بسعر يوم الشراء",
@@ -190,6 +193,7 @@ function Card({
 }
 
 export function AdminView() {
+  const router = useRouter();
   // English on the server render; the saved language right after hydration.
   const [lang, setLang] = useState<UILang>("en");
   useEffect(() => {
@@ -202,10 +206,11 @@ export function AdminView() {
     data?: Stats;
   }>({ status: "loading" });
 
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<Tab>(isBeta() ? "testers" : "today");
   const [person, setPerson] = useState<string | null>(null);
   const [group, setGroup] = useState<UserFilter>("all");
   const showGroup = (f: UserFilter) => {
+    if (isBeta()) return setTab("testers");
     setGroup(f);
     setPerson(null);
     setTab("users");
@@ -235,6 +240,7 @@ export function AdminView() {
   }, [load]);
 
   async function signInAgain() {
+    if (isBeta()) return router.push("/?next=/admin");
     try {
       if (inPiBrowser()) {
         await signInInPiBrowser();
@@ -285,12 +291,12 @@ export function AdminView() {
           <p className="mt-10 text-sm text-neutral-500">…</p>
         )}
         {state.status === "signin" && (
-          <p className="mt-10 text-sm">{s.signIn}</p>
+          isBeta() ? <Link href="/?next=/admin" className="mt-10 inline-flex min-h-11 items-center underline underline-offset-4">{lang === "ar" ? "تسجيل الدخول" : "Sign in"}</Link> : <p className="mt-10 text-sm">{s.signIn}</p>
         )}
         {state.status === "again" && (
           <div className="mt-10 text-sm">
             <p>{s.again}</p>
-            <button type="button" onClick={() => void signInAgain()} className="mt-4 min-h-11 rounded-full bg-black px-5 font-semibold text-white dark:bg-white dark:text-black">{s.againButton}</button>
+            <button type="button" onClick={() => void signInAgain()} className="mt-4 min-h-11 rounded-full bg-black px-5 font-semibold text-white dark:bg-white dark:text-black">{isBeta() ? (lang === "ar" ? "تسجيل الدخول" : "Sign in") : s.againButton}</button>
           </div>
         )}
         {state.status === "forbidden" && (
@@ -310,12 +316,13 @@ export function AdminView() {
         {/* A tab asks for its numbers when it is opened, not before. */}
         {d && tab === "users" && <AdminUsers key={group} lang={lang} open={person} onOpen={setPerson} first={group} />}
         {d && tab === "today" && <AdminToday lang={lang} onPerson={(uid) => { setTab("users"); setPerson(uid); }} onList={showGroup} />}
+        {d && tab === "testers" && <AdminTesters lang={lang} />}
         {d && tab === "profit" && <AdminCalc lang={lang} />}
         {d && tab === "usage" && <AdminInsights lang={lang} onList={showGroup} />}
         {d && tab === "quality" && (
           <>
             <AdminQuality lang={lang} />
-            <AdminAi lang={lang} />
+            {!isBeta() && <AdminAi lang={lang} />}
           </>
         )}
         {d && tab === "security" && (

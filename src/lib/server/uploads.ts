@@ -50,7 +50,7 @@ async function record(uid: string, id: string): Promise<UploadRecord | null> {
 const save = (id: string, r: UploadRecord) => piDb("kv_put", { key: key(id), value: r });
 
 async function store<T>(action: "sign" | "read" | "remove" | "sweep", id = ""): Promise<T> {
-  const url = process.env.ZAMIL_MEDIA_FUNCTION_URL?.trim().replace(/zamil-media\/?$/, "zamil-upload");
+  const url = process.env.ZAMIL_MEDIA_FUNCTION_URL?.trim().replace(/-media\/?$/, "-upload");
   const res = await fetch(`${url}?action=${action}`, {
     method: "POST",
     headers: { "x-zamil-secret": process.env.ZAMIL_MEDIA_SECRET ?? "", "Content-Type": "application/json" },

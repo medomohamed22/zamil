@@ -1,3 +1,4 @@
+import { spentOut } from "@/lib/server/beta";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { track } from "@/lib/server/track";
 import { AGENT_LIMITS, TASK_UNITS } from "@/lib/agentLimits";
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest) {
         return ok(await agentDb("skill_put", { uid, name, description: str(b.description, 240) || name, body }));
       }
       case "draft_skill": {
+        if (await spentOut(uid)) return no("budget", 429);
         if (!(await sharedLimit("skill", uid, 12, 3_600_000)).ok) return no("rate_limited", 429);
         if (!AGENT_LIMITS[await tierOf()].tasks) return no("paid_only", 403);
         const name = str(b.skill, 60);
@@ -87,6 +89,7 @@ export async function POST(req: NextRequest) {
         return ok(await agentDb("schedule_toggle", { uid, id, enabled: b.enabled === true, max: b.kind === "reminder" ? lim.reminders : lim.schedules }));
       }
       case "plan": {
+        if (await spentOut(uid)) return no("budget", 429);
         const prompt = str(b.prompt, 12_000);
         if (!prompt) return no("bad_request");
         if (!(await sharedLimit("plan", uid, 20, 3_600_000)).ok) return no("rate_limited", 429);

@@ -21,6 +21,7 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { isBeta } from "@/lib/edition";
 import { noteSecurity } from "./security";
 
 export const PI_API = "https://api.minepi.com/v2";
@@ -189,15 +190,20 @@ export function sameSecret(given: string | null | undefined, expected: string | 
 export const dbConfigured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && process.env.ZAMIL_MEDIA_SECRET);
 
 export function piDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  return rpc<T>("zamil_pi_call", action, args, signal);
+  return rpc<T>(isBeta() ? "zamil_beta_pi_call" : "zamil_pi_call", action, args, signal);
 }
 
 /** Tasks, schedules, saved skills and chat search. */
 export function agentDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  return rpc<T>("zamil_agent_call", action, args, signal);
+  return rpc<T>(isBeta() ? "zamil_beta_agent_call" : "zamil_agent_call", action, args, signal);
 }
 
-async function rpc<T>(fn: "zamil_pi_call" | "zamil_agent_call", action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+/** The test edition's accounts and limits. */
+export function betaDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  return rpc<T>("zamil_beta_call", action, args, signal);
+}
+
+async function rpc<T>(fn: string, action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const secret = process.env.ZAMIL_MEDIA_SECRET;
@@ -242,6 +248,11 @@ const num = (v: string | undefined, d: number) => {
 /** Daily limits per tier, set so a pass used to the limit every day still costs less than its price
  * (checked in tests/budget.test.ts, enforced by lib/ai/budget.ts). Override with ZAMIL_LIMIT_<TIER>_<KIND>, e.g. ZAMIL_LIMIT_PRO_MESSAGE=60. */
 export function tierLimits(): Record<Tier, Record<LimitKind, number>> {
+  // Testers are limited by money, not by a daily count (see lib/server/beta).
+  if (isBeta()) {
+    const all = { message: 1_000, image: 200, code: 0, smart: 0, app: 300, search: 300, deep: 20 };
+    return { free: { ...all, message: 0 }, weekly: all, plus: all, pro: all };
+  }
   const e = process.env;
   const t = (tier: string, kind: string, d: number) => Math.round(num(e[`ZAMIL_LIMIT_${tier}_${kind}`], d));
   return {
@@ -458,7 +469,7 @@ export interface PiChatGate extends PiQuota {
 }
 
 /** Messages per window per user, shared by all server instances. */
-export const CHAT_RATE = { limit: 30, windowS: 3600 };
+export const CHAT_RATE = { limit: isBeta() ? 120 : 30, windowS: 3600 };
 
 /**
  * One database call per chat message: burst limit and the daily message quota, then

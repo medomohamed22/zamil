@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { piDb } from "@/lib/server/pi";
 import { isAdmin } from "@/lib/admin";
+import { isBeta } from "@/lib/edition";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
 import { CLAUDE_UNTIL, DRIVER_MODEL } from "./models";
 
@@ -84,6 +85,8 @@ export const claudeReady = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim()) 
 
 export function usesClaude(cfg: AiConfig, user: { uid: string; username?: string | null }): boolean {
   if (!claudeReady()) return false;
+  // Test edition: only the work around the chat asks here (memory, file notes); the chat has the person's own model.
+  if (isBeta()) return true;
   if (cfg.mode === "all") return true;
   if (cfg.mode === "meta") return false;
   if (isAdmin(user)) return true;

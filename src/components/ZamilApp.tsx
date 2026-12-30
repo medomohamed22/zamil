@@ -46,6 +46,9 @@ const LibraryView = dynamic(() => import("@/components/LibraryView").then((m) =>
 const ProjectsView = dynamic(() => import("@/components/ProjectsView").then((m) => m.ProjectsView));
 import { PlansCard } from "@/components/PlansCard";
 import { UsageRing } from "@/components/UsageRing";
+import { BetaBar, BetaCard, BETA_STOP, chosenModel } from "@/components/BetaBar";
+import { BetaSignIn } from "@/components/BetaSignIn";
+import { isBeta } from "@/lib/edition";
 import { SignInGate } from "@/components/SignInGate";
 import { projectForApi, readProjects, saveProjects, type Project } from "@/lib/client/projects";
 import {
@@ -65,7 +68,7 @@ import {
   type Account,
 } from "@/lib/client/sync";
 import { saveLang } from "@/lib/client/saveLang";
-import { inPiBrowser, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
+import { clearSession, inPiBrowser, signInInPiBrowser, signInWithPiRedirect } from "@/lib/client/pi";
 import { Icon } from "@/components/icons";
 import { LANG_STORAGE_KEY,
   detectInitialLang,
@@ -151,6 +154,8 @@ export default function ZamilApp() {
   const isPi = inPiBrowser();
 
   async function startSignIn() {
+    // The sign-in form is what the chat shows when signed out.
+    if (isBeta()) return setView("chat");
     setSignInError("");
     setSigningIn(true);
     try {
@@ -1005,6 +1010,7 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
+          ...(isBeta() ? { model: chosenModel() } : {}),
           runId,
           steer: true,
           ...(assistantId ? { assistantId } : {}),
@@ -1025,8 +1031,13 @@ export default function ZamilApp() {
         const data = (await res.json()) as { mode?: string; reply?: ApiReply };
         await applyJsonReply(chatId, agentId, data);
       } else {
-        const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number };
+        const data = (await res.json().catch(() => ({}))) as { error?: string; tier?: string; limit?: number; why?: string };
         if (data.error === "auth_required") {
+          if (isBeta()) {
+            // Stopped, or the password changed: back to the sign-in form.
+            clearSession();
+            setAccount(null);
+          }
           updateAgentMessage(chatId, agentId, { text: t(lang, "authExpired"), error: true, quota: "guest" });
           return;
         }
@@ -1041,6 +1052,11 @@ export default function ZamilApp() {
         }
         if (data.error === "paused") {
           updateAgentMessage(chatId, agentId, { text: t(lang, "paused"), error: true });
+          return;
+        }
+        if (data.error === "beta_stop" || data.error === "model_unavailable") {
+          updateAgentMessage(chatId, agentId, { text: BETA_STOP[lang][data.error === "beta_stop" ? (data.why ?? "limit") : "model"], error: true });
+          setUsageTick((v) => v + 1);
           return;
         }
         if (data.error === "budget_reached") {
@@ -1650,7 +1666,7 @@ export default function ZamilApp() {
             </span>
           )}
           {account && view === "chat" && (
-            <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
+            isBeta() ? <BetaBar lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpen={() => go("settings")} /> : <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
           )}
           {view === "chat" && (!activeChat || activeChat.messages.length === 0) && (
             <button
@@ -1692,7 +1708,9 @@ export default function ZamilApp() {
           <p className="shrink-0 text-center text-xs text-neutral-500 dark:text-neutral-400">{t(lang, "tempChatHint")}</p>
         )}
         <main className="min-h-0 flex-1 bg-white dark:bg-black">
-          {authAvailable && !account && view !== "settings" ? (
+          {isBeta() && !account ? (
+            <div className="h-full overflow-y-auto"><BetaSignIn lang={lang} onDone={() => setAccount(currentAccount())} /></div>
+          ) : authAvailable && !account && view !== "settings" ? (
             authChecked || !isPi ? (
               <SignInGate lang={lang} onSignIn={() => void startSignIn()} busy={signingIn} error={signInError} inPi={isPi} />
             ) : null
@@ -1780,7 +1798,7 @@ export default function ZamilApp() {
               <SettingsView
                 lang={lang}
                 onClearHistory={clearHistory}
-                onDeleted={account ? emptyDevice : undefined}
+                onDeleted={account && !isBeta() ? emptyDevice : undefined}
                 onSetLang={setLangAndClose}
                 theme={theme}
                 onSetTheme={setTheme}
@@ -1807,7 +1825,7 @@ export default function ZamilApp() {
                           <span aria-hidden="true">{lang === "ar" ? "←" : "→"}</span>
                         </Link>
                       )}
-                      <PlansCard lang={lang} authHeader={authHeader} />
+                      {isBeta() ? <BetaCard lang={lang} login={account.name} authHeader={authHeader} /> : <PlansCard lang={lang} authHeader={authHeader} />}
                       <ConnectorsCard lang={lang} />
                     </>
                   ) : null

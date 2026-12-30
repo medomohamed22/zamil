@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { isBeta } from "@/lib/edition";
 import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = { title: "Terms of Service — Zamil", description: "Terms of Zamil, an AI assistant app on Pi Network" };
 
 export default function TermsPage() {
+  if (isBeta()) redirect("/privacy");
   return (
     <LegalPage
       title={{ ar: "شروط الاستخدام", en: "Terms of Service" }}

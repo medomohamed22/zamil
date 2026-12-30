@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { BETA_PRIVACY } from "@/lib/betaPrivacy";
+import { isBeta } from "@/lib/edition";
 import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = { title: "Privacy Policy — Zamil", description: "How Zamil, an AI assistant app on Pi Network, handles your data" };
 
 export default function PrivacyPage() {
+  if (isBeta()) return <LegalPage title={{ ar: "ما نحفظه وما نراه", en: "What we keep and see" }} updated="December 30, 2026" en={BETA_PRIVACY.en} ar={BETA_PRIVACY.ar} />;
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}

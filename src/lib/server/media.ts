@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isBeta } from "@/lib/edition";
 /**
  * Generated media storage (Supabase, 30 days) and compression.
  *
@@ -36,7 +37,7 @@ export function isStoredMediaUrl(raw: string): boolean {
   if (!host) return false;
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" && u.host === host && u.pathname.startsWith("/storage/v1/object/sign/zamil-media/");
+    return u.protocol === "https:" && u.host === host && u.pathname.startsWith(`/storage/v1/object/sign/${isBeta() ? "zamil-beta-media" : "zamil-media"}/`);
   } catch {
     return false;
   }

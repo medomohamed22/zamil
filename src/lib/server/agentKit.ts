@@ -68,6 +68,8 @@ export interface KitOptions {
   assistantId?: string;
   /** Paused by the owner right now. */
   off?: { images: boolean; search: boolean };
+  /** Test edition: the most this work may cost (micro-dollars). */
+  room?: number;
   /** Background run: can't start more background work. */
   background?: boolean;
 }
@@ -117,6 +119,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       return;
     }
     if (o.off?.[kind === "image" ? "images" : "search"]) throw new Error(PAUSED);
+    if (o.room !== undefined && o.meter.bill().micros + (kind === "image" ? IMAGE_MICROS * amount : 0) >= o.room) throw new Error("This person's test budget is used up. Tell them plainly and finish with what you have.");
     const r = await piQuota(o.uid, kind, amount, o.signal);
     if (!r.ok) throw new Error(piQuotaToolError(kind, r.tier, r.limit));
     if (kind === "image" && !r.fromPack) o.meter.add("image", IMAGE_MICROS * amount, amount);

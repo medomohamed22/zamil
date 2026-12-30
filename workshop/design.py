@@ -441,6 +441,13 @@ def covers(path, text):
         return False
 
 
+def heft(ink):
+    """How thick the strokes are, compared with the height of the words."""
+    m = (ink > 0).astype(np.uint8)
+    edge = int(cv2.morphologyEx(m, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)).sum())
+    return 4.0 * float(m.sum()) / max(1, edge) / m.shape[0]
+
+
 def match_fonts(mask_crop, old, top=6):
     """Installed fonts by how much the old text, set in them, looks like what is in the design."""
     H = 160
@@ -448,6 +455,8 @@ def match_fonts(mask_crop, old, top=6):
     W = max(20, int(w * H / h))
     target = cv2.GaussianBlur(cv2.resize(mask_crop.astype(np.float32) * 255, (W, H), interpolation=cv2.INTER_AREA), (0, 0), 2.2)
     tn = target - target.mean()
+    big = cv2.resize(mask_crop, (max(20, int(w * 150 / h)), 150), interpolation=cv2.INTER_NEAREST)
+    thick = heft(big)
     out = []
     for f, fam, style in fonts():
         if "Noto" in fam and "Arabic" not in fam and "Naskh" not in fam and "Kufi" not in fam and fam not in ("Noto Sans", "Noto Serif"):
@@ -465,7 +474,10 @@ def match_fonts(mask_crop, old, top=6):
         s = cv2.GaussianBlur(cv2.resize(a.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA), (0, 0), 2.2)
         sn = s - s.mean()
         sim = float((sn * tn).sum() / (np.sqrt((sn ** 2).sum() * (tn ** 2).sum()) + 1e-6))
-        out.append((sim - 0.5 * abs(np.log(shape)), f, fam, style))
+        # When no font is the same one, the closest in thickness looks right; a hairline script never does.
+        k = 150 / a.shape[0]
+        same = cv2.resize(a, (max(20, int(a.shape[1] * k)), 150), interpolation=cv2.INTER_AREA) > 100
+        out.append((sim - 0.5 * abs(np.log(shape)) - 0.45 * max(0.0, abs(np.log(max(1e-3, heft(same)) / thick)) - 0.1), f, fam, style))
     out.sort(reverse=True)
     seen, best = set(), []
     for s, f, fam, style in out:
@@ -551,7 +563,7 @@ def plan(px, b, a):
         if not best:
             sys.exit("Give --font: no installed font has the letters of --old.")
         font = best[0][1:]
-        note.append("closest fonts: " + ", ".join(f"{x[2]} {x[3]} ({x[0]})" for x in best[:4]))
+        note.append("closest fonts: " + ", ".join(f"{x[2]} {x[3]} ({x[0]})" for x in best[:5]))
         if best[0][0] < 0.55:
             note.append("no close match: compare, and choose --font yourself if it looks wrong")
     else:
@@ -610,7 +622,7 @@ def plan_line(px, ln, lines, text, a, old):
         if not best:
             sys.exit("Give --font: no installed font has these letters.")
         score, font = best[0][0], best[0][1:]
-        note.append("closest fonts: " + ", ".join(f"{x[2]} {x[3]} ({x[0]})" for x in best[:4]))
+        note.append("closest fonts: " + ", ".join(f"{x[2]} {x[3]} ({x[0]})" for x in best[:5]))
         if score < 0.7:
             note.append("the exact font isn't installed; the closest one was used")
         letters = best is one and score > 0.62
@@ -695,7 +707,7 @@ def plan_line(px, ln, lines, text, a, old):
 # ---------------------------------------------------------------- changing the file
 
 
-def clear_line(kind, thing, pno, px, ln, mask, b):
+def clear_line(kind, thing, pno, px, ln, mask, b, busy=None):
     """Take out exactly this line's letters, each by its own bounds."""
     if kind == "raster":
         m = 12
@@ -703,7 +715,7 @@ def clear_line(kind, thing, pno, px, ln, mask, b):
         at = [max(0, b[0] - m), max(0, b[1] - m), min(W, b[2] + m), min(H, b[3] + m)]
         big = np.zeros((at[3] - at[1], at[2] - at[0]), np.uint8)
         big[b[1] - at[1]:b[3] - at[1], b[0] - at[0]:b[2] - at[0]] = mask
-        return clear_raster(thing, at, big)
+        return clear_raster(thing, at, big, None if busy is None else busy[at[1]:at[3], at[0]:at[2]])
     page = thing[pno - 1]
     s = px.shape[1] / page.rect.width
     for p in ln["p"]:
@@ -758,11 +770,15 @@ def cmd_lines(a, kind, thing, px, jobs, lines):
             plans.append((ln, plan_line(px, ln, lines, text, a, old)))
     for ln, p in plans:
         p["mask"], p["at"], p["bits"] = wipe_mask(px, ln, lines)
+    busy = np.zeros(px.shape[:2], np.uint8)
+    for o in lines:
+        for q in (x["r"] for x in o["p"]):
+            busy[max(0, int(q[1]) - 7):int(q[3]) + 8, max(0, int(q[0]) - 7):int(q[2]) + 8] = 1
     if kind == "vector" and any(ln.get("picture") for ln, _ in plans):
         kind, thing = "raster", Image.fromarray(px)
         done.append("this page is a picture inside a pdf, so it was edited as a picture")
     for ln, p in plans:
-        thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"])
+        thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"], busy)
         for q in p["bits"] if kind == "vector" and not ln.get("live") else []:
             clear_vector(thing[a.page - 1], q, W / thing[a.page - 1].rect.width, live=False)
     clean = seen_px(kind, thing, a.page, W)
@@ -777,7 +793,7 @@ def cmd_lines(a, kind, thing, px, jobs, lines):
         kind, thing = "raster", Image.fromarray(px)
         done.append("these letters can't be separated as vectors, so the page became a picture of %d px" % W)
         for ln, p in plans:
-            thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"])
+            thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"], busy)
         clean = seen_px(kind, thing, a.page, W)
     for ln, p in plans:
         left = stays(px, clean, p["mask"], p["at"])
@@ -920,7 +936,7 @@ def ghost(clean, mask, b):
     return worst
 
 
-def clear_raster(im, b, mask):
+def clear_raster(im, b, mask, other=None):
     """Paint out only the text: a smooth background is rebuilt from around it, a busy one is inpainted."""
     a = np.array(im)
     x0, y0, x1, y1 = b
@@ -929,13 +945,17 @@ def clear_raster(im, b, mask):
     part = a[y0:y1, x0:x1, :3].copy()
     wide = cv2.dilate(m, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
     calm = (cv2.dilate(wide, np.ones((4 * pad + 1, 4 * pad + 1), np.uint8)) > 0) & (wide == 0)
+    if other is not None and (calm & (other == 0)).sum() > 60:
+        calm &= other == 0  # the edges of neighbouring lines are not background
     if calm.any():
         off = np.abs(part.astype(np.float32) - np.median(part[calm], axis=0)).max(axis=2)
         m = m | ((wide > 0) & (off > 3) & (off < 60)).astype(np.uint8)
     around = (cv2.dilate(m, np.ones((6 * pad + 1, 6 * pad + 1), np.uint8)) > 0) & (m == 0)
+    if other is not None and (around & (other == 0)).sum() > 200:
+        around &= other == 0
     surface = paper(part, m, around)
     if surface is not None:
-        part = np.where((m > 0)[..., None], surface, part).clip(0, 255).astype(np.uint8)
+        part = np.where((m > 0)[..., None], np.rint(surface), part).clip(0, 255).astype(np.uint8)
     else:
         part = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(part, cv2.COLOR_RGB2BGR), m, 3 + pad, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
     a[y0:y1, x0:x1, :3] = part

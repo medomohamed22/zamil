@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
 """design: exact edits of finished designs (certificates, cards, posters, invoices…), without redrawing them.
 
-  design info FILE                      what is in it, and preview.png with a percent grid
-  design replace FILE -o OUT --box L,T,R,B --text NEW [--old OLD] [--font NAME] [--color #hex] [--align auto|left|center|right] [--scale 1.0]
-  design erase FILE -o OUT --box L,T,R,B
+  design info FILE                      every line of text, numbered, and preview.png with the same numbers
+  design replace FILE --set "7=New text" [--set "9=…"] -o OUT.pdf [-o OUT.png] [--print A4]
+         options for the new text: [--old "7=what is written there"] [--font NAME] [--color #hex] [--align left|center|right] [--scale 1.0]
+         or --box L,T,R,B --text NEW --old OLD, for something info has no number for
+  design erase FILE --line 7 -o OUT      (or --box L,T,R,B)
   design write FILE -o OUT --box L,T,R,B --text NEW --font NAME [--color #hex] [--align …]
   design place FILE -o OUT --box L,T,R,B --image LOGO.png
-  design fonts --box L,T,R,B --old OLD FILE   the installed fonts that look most like the old text
+  design fonts FILE --line 7 [--old "TEXT"]   the installed fonts that look most like it
   design export FILE -o OUT [--size keep|A4|A3|A5|Letter|WxH(mm)] [--fit cover|contain] [--dpi 300] [--page 1]
 
-Boxes are percent of the page (left,top,right,bottom), drawn loosely AROUND the text: the exact ink inside is
-found by itself. Anything that crosses the edge of the box (lines, background shapes) is left alone.
-Vector files (pdf, ai, eps, svg) stay vector when OUT is pdf or svg; pictures keep every pixel outside the text.
-Give --old (the text that is there now): then the font, size and baseline are matched to it.
+replace finds font, size, colour, baseline and side by itself, checks its own work, and fails (saving nothing) when
+old letters would stay visible. Vector files (pdf, ai, eps, svg) stay vector when OUT is pdf or svg.
+Boxes are percent of the page: left,top,right,bottom.
 """
 import argparse, json, os, re, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 from html import escape
 
 import cv2
-import fitz
+
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -124,6 +131,225 @@ def hexed(c):
     return "#%02x%02x%02x" % tuple(int(v) for v in c)
 
 
+# ---------------------------------------------------------------- finding the lines of text
+
+
+def pieces_vector(page, px):
+    """Letters drawn as outlines: small filled shapes, with their exact bounds (in pixels of px)."""
+    s = px.shape[1] / page.rect.width
+    H, W = px.shape[:2]
+    out, seen = [], set()
+    for g in page.get_drawings():
+        c = g.get("fill")
+        q = g["rect"]
+        x0, y0, x1, y1 = q.x0 * s, q.y0 * s, q.x1 * s, q.y1 * s
+        w, h = x1 - x0, y1 - y0
+        if c is None or h < 0.003 * H or h > 0.25 * H or w > 0.8 * W or w < 1 or x0 < -2 or y0 < -2 or x1 > W + 2 or y1 > H + 2:
+            continue
+        if len(g["items"]) < 3 and h < 0.006 * H:
+            continue  # a rule
+        if w > 0.12 * W and len(g["items"]) < 40:
+            continue  # a plain shape, not a word drawn as one outline
+        key = (round(x0), round(y0), round(x1), round(y1))
+        if key in seen:
+            continue
+        col = np.array([v * 255 for v in (c if len(c) == 3 else (c[0],) * 3)])
+        part = px[max(0, int(y0)):int(np.ceil(y1)), max(0, int(x0)):int(np.ceil(x1))].reshape(-1, 3).astype(float)
+        if not len(part) or (np.linalg.norm(part - col, axis=1) < 40).mean() < 0.06:
+            continue  # covered by something else
+        seen.add(key)
+        out.append({"r": [x0, y0, x1, y1], "c": col})
+    return out
+
+
+def pieces_raster(px):
+    """Letters in a picture: small patches of one colour that stand out from what is around them."""
+    H, W = px.shape[:2]
+    k = min(1.0, 2000 / max(H, W))
+    im = cv2.resize(px, (round(W * k), round(H * k)), interpolation=cv2.INTER_AREA) if k < 1 else px
+    h, w = im.shape[:2]
+    small = cv2.resize(im, (max(8, w // 4), max(8, h // 4)), interpolation=cv2.INTER_AREA)
+    n = max(5, (min(small.shape[:2]) // 9) | 1)
+    bg = cv2.resize(cv2.medianBlur(small, min(n, 101)), (w, h), interpolation=cv2.INTER_LINEAR)
+    far = np.linalg.norm(im.astype(np.float32) - bg.astype(np.float32), axis=2)
+    mask = (far > 45).astype(np.uint8)
+    cnt, lab, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    out = []
+    for i in range(1, min(cnt, 6000)):
+        x, y, bw, bh, a = st[i]
+        if bh < 0.006 * h or bh > 0.25 * h or bw > 0.7 * w or a < 12 or x == 0 or y == 0 or x + bw >= w or y + bh >= h:
+            continue
+        fill = a / (bw * bh)
+        if (bw > 12 * bh and fill > 0.5) or fill > 0.97 and bw > 3 * bh:
+            continue  # a rule or a bar
+        m = lab[y:y + bh, x:x + bw] == i
+        d = far[y:y + bh, x:x + bw][m]
+        col = np.median(im[y:y + bh, x:x + bw][m][d >= np.percentile(d, 60)], axis=0)
+        out.append({"r": [x / k, y / k, (x + bw) / k, (y + bh) / k], "c": col.astype(float)})
+    return out
+
+
+def group(pieces, near=45):
+    """Pieces of one colour next to each other, at one height, are a line of text."""
+    left = sorted(pieces, key=lambda p: p["r"][0])
+    lines = []
+    for p in left:
+        x0, y0, x1, y1 = p["r"]
+        best = None
+        for ln in lines:
+            if np.linalg.norm(ln["c"] - p["c"]) > near:
+                continue
+            hs = ln["h"]
+            tail = ln["p"][-6:]
+            ty0, ty1 = float(np.median([q["r"][1] for q in tail])), float(np.median([q["r"][3] for q in tail]))
+            over = min(y1, ty1) - max(y0, ty0)
+            if over < 0.45 * min(y1 - y0, ty1 - ty0):
+                continue
+            big, low = max(hs, y1 - y0), min(hs, y1 - y0)
+            gap = x0 - ln["x1"]
+            if gap > 1.9 * hs + 0.2 * big or (low < 0.12 * big):
+                continue
+            if best is None or gap < best[0]:
+                best = (gap, ln)
+        if best:
+            ln = best[1]
+            ln["p"].append(p)
+            ln["x1"] = max(ln["x1"], x1)
+            ln["h"] = float(np.median([q["r"][3] - q["r"][1] for q in ln["p"]]))
+        else:
+            lines.append({"p": [p], "x1": x1, "h": y1 - y0, "c": p["c"]})
+    # Dots, accents and commas belong to the line whose bounds they touch.
+    lines.sort(key=lambda ln: -len(ln["p"]))
+    kept = []
+    for ln in lines:
+        ln["r"] = bounds(ln["p"])
+        home = None
+        if len(ln["p"]) <= 2:
+            for k in kept:
+                a, b = ln["r"], k["r"]
+                if np.linalg.norm(k["c"] - ln["c"]) <= near and a[0] >= b[0] - k["h"] and a[2] <= b[2] + k["h"] and a[1] >= b[1] - 0.6 * k["h"] and a[3] <= b[3] + 0.6 * k["h"] and a[3] - a[1] < 1.1 * (b[3] - b[1]):
+                    home = k
+                    break
+        if home:
+            home["p"] += ln["p"]
+            home["r"] = bounds(home["p"])
+        else:
+            kept.append(ln)
+    return kept
+
+
+def bounds(ps):
+    return [min(p["r"][0] for p in ps), min(p["r"][1] for p in ps), max(p["r"][2] for p in ps), max(p["r"][3] for p in ps)]
+
+
+def line_mask(px, ln):
+    """The letters' own pixels: (mask, its whole-pixel rectangle)."""
+    H, W = px.shape[:2]
+    r = ln["r"]
+    b = [max(0, int(r[0]) - 1), max(0, int(r[1]) - 1), min(W, int(np.ceil(r[2])) + 1), min(H, int(np.ceil(r[3])) + 1)]
+    part = px[b[1]:b[3], b[0]:b[2]].astype(np.float32)
+    inside = np.zeros(part.shape[:2], bool)
+    for p in ln["p"]:
+        q = p["r"]
+        inside[max(0, int(q[1]) - b[1]):int(np.ceil(q[3])) - b[1] + 1, max(0, int(q[0]) - b[0]):int(np.ceil(q[2])) - b[0] + 1] = True
+    dc = np.linalg.norm(part - ln["c"], axis=2)
+    away = part[dc > 90]
+    bg = np.median(away, axis=0) if len(away) else 255 - ln["c"]
+    ln["bg"] = bg
+    return ((dc < np.linalg.norm(part - bg, axis=2)) & inside).astype(np.uint8), b
+
+
+def read(px, ln):
+    """What the line says, as far as it can be read by machine: (text, confidence)."""
+    m, _ = line_mask(px, ln)
+    k = 60 / max(6, min(m.shape[0], 2.2 * ln["h"]))
+    im = cv2.resize((1 - m) * 255, None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+    im = cv2.copyMakeBorder(im, 25, 25, 25, 25, cv2.BORDER_CONSTANT, value=255)
+    f = tmp(".png")
+    cv2.imwrite(f, im)
+    best = ("", 0.0)
+    for lang in ("eng", "ara"):
+        try:
+            tsv = subprocess.run(["tesseract", f, "-", "-l", lang, "--psm", "7", "tsv"], capture_output=True, text=True, timeout=20, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+        except Exception:
+            break
+        ws = [(c[11], float(c[10])) for c in (x.split("\t") for x in tsv.splitlines()[1:]) if len(c) > 11 and c[11].strip()]
+        if ws:
+            t, c = " ".join(w for w, _ in ws), sum(v for _, v in ws) / len(ws)
+            if c > best[1]:
+                best = (t, c)
+        if best[1] > 75:
+            break
+    return best
+
+
+def text_lines(kind, thing, pno, px):
+    """All lines of text on the page, top to bottom, numbered from 1."""
+    H, W = px.shape[:2]
+    lines = []
+    if kind == "vector":
+        page = thing[pno - 1]
+        s = W / page.rect.width
+        for bl in page.get_text("dict")["blocks"]:
+            for l in bl.get("lines", []):
+                sp = [x for x in l["spans"] if x["text"].strip()]
+                if not sp:
+                    continue
+                c = sp[0]["color"]
+                col = np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float)
+                ps = [{"r": [v * s for v in x["bbox"]], "c": col} for x in sp]
+                lines.append({"p": ps, "r": bounds(ps), "c": col, "h": sp[0]["size"] * s * 0.6, "live": True, "text": "".join(x["text"] for x in l["spans"]).strip(), "conf": 100, "font": sp[0]["font"]})
+        found = group(pieces_vector(page, px))
+        if len(found) + len(lines) < 2 and page.get_images():
+            found = group(pieces_raster(px), 80)
+            for ln in found:
+                ln["picture"] = True
+    else:
+        found = group(pieces_raster(px), 80)
+    found = [ln for ln in found if len(ln["p"]) >= 2 or ln["r"][2] - ln["r"][0] > 2.5 * (ln["r"][3] - ln["r"][1])]
+    found.sort(key=lambda ln: -(ln["r"][2] - ln["r"][0]) * ln["h"])
+    found = found[:45]
+    with ThreadPoolExecutor(4) as ex:
+        for ln, (t, c) in zip(found, ex.map(lambda ln: read(px, ln), found)):
+            ln["text"], ln["conf"] = t, round(c)
+    for ln in found:
+        letters = len(re.sub(r"[\W\d_]", "", ln["text"])) + len(re.sub(r"\D", "", ln["text"]))
+        wide = (ln["r"][2] - ln["r"][0]) > 2.2 * (ln["r"][3] - ln["r"][1])
+        if (letters >= 2 and ln["conf"] >= 35) or (len(ln["p"]) >= 4 and wide):
+            lines.append(ln)
+    lines.sort(key=lambda ln: (round((ln["r"][1] + ln["r"][3]) / 2 / (0.012 * H)), ln["r"][0]))
+    for i, ln in enumerate(lines, 1):
+        ln["n"] = i
+    return lines
+
+
+def pct(r, w, h):
+    return [round(r[0] / w * 100, 1), round(r[1] / h * 100, 1), round(r[2] / w * 100, 1), round(r[3] / h * 100, 1)]
+
+
+def side_of(ln, lines, W):
+    """Which side the line is set to (the one it shares with its neighbours), and the width its column has."""
+    x0, x1 = ln["r"][0], ln["r"][2]
+    tol = 0.012 * W
+    votes = {"center": [], "right": [], "left": []}
+    for o in lines:
+        if o is ln or o["conf"] < 35:
+            continue
+        a, b = o["r"][0], o["r"][2]
+        if min(x1, b) - max(x0, a) <= 0:
+            continue
+        d = {"center": abs((a + b) - (x0 + x1)) / 2, "right": abs(b - x1), "left": abs(a - x0)}
+        k = min(d, key=d.get)
+        if d[k] < tol:
+            votes[k].append(o)
+    side = max(votes, key=lambda k: len(votes[k]))
+    if not votes[side]:
+        side = "center"
+    mates = votes[side] + [ln]
+    room = max(o["r"][2] - o["r"][0] for o in mates)
+    return side, max(room, (x1 - x0) * (1.0 if len(mates) > 1 else 1.1))
+
+
 # ---------------------------------------------------------------- text
 
 _fonts = None
@@ -135,7 +361,7 @@ def fonts():
         _fonts = []
         for line in subprocess.run(["fc-list", "--format", "%{file}\t%{family[0]}\t%{style[0]}\n"], capture_output=True, text=True).stdout.splitlines():
             f, fam, style = (line.split("\t") + ["", ""])[:3]
-            if f.lower().endswith((".ttf", ".otf")):
+            if f.lower().endswith((".ttf", ".otf")) and not re.search(r"D050000L|Symbol|Dingbat|Emoji|Math", fam):
                 _fonts.append((f, fam, style))
         _fonts.sort()
     return _fonts
@@ -218,7 +444,44 @@ def match_fonts(mask_crop, old, top=6):
     return best[:top]
 
 
-def text_pdf(text, font, colour, size_px=400):
+def by_letters(px, ln, old, top=6):
+    """Fonts compared letter by letter: works also when the letters are spaced or joined in another way."""
+    chars = [c for c in old if not c.isspace()]
+    ps = sorted(ln["p"], key=lambda p: (p["r"][0] + p["r"][2]) / 2)
+    if ln.get("live") or not 3 <= len(chars) <= 40 or len(ps) != len(chars) or re.search(r"[\u0590-\u08ff]", old):
+        return []
+    m, b = line_mask(px, ln)
+    N, want = 48, []
+    tall = max(p["r"][3] - p["r"][1] for p in ps)
+    for p in ps:
+        q = [int(p["r"][0]) - b[0], int(p["r"][1]) - b[1], int(np.ceil(p["r"][2])) - b[0], int(np.ceil(p["r"][3])) - b[1]]
+        g = m[max(0, q[1]):q[3] + 1, max(0, q[0]):q[2] + 1].astype(np.float32)
+        if g.size < 9:
+            return []
+        want.append((cv2.GaussianBlur(cv2.resize(g, (N, N), interpolation=cv2.INTER_AREA), (0, 0), 1.6), (p["r"][2] - p["r"][0]) / max(1, p["r"][3] - p["r"][1]), (p["r"][3] - p["r"][1]) / tall))
+    out = []
+    for f, fam, style in fonts():
+        if ("Noto" in fam and fam not in ("Noto Sans", "Noto Serif")) or not covers(f, old):
+            continue
+        try:
+            gl = {c: ink_image(f, c, 90) for c in set(chars)}
+        except Exception:
+            continue
+        if any(v is None for v in gl.values()):
+            continue
+        t = max(v[0].shape[0] for v in gl.values())
+        s = 0.0
+        for c, (g, ar, ht) in zip(chars, want):
+            a = gl[c][0]
+            k = cv2.GaussianBlur(cv2.resize(a.astype(np.float32) / 255, (N, N), interpolation=cv2.INTER_AREA), (0, 0), 1.6)
+            x, y = k - k.mean(), g - g.mean()
+            s += float((x * y).sum() / (np.sqrt((x ** 2).sum() * (y ** 2).sum()) + 1e-6)) - 0.35 * abs(np.log(a.shape[1] / a.shape[0] / ar)) - 0.35 * abs(np.log(a.shape[0] / t / ht))
+        out.append((round(s / len(chars), 3), f, fam, style))
+    out.sort(reverse=True)
+    return out[:top]
+
+
+def text_pdf(text, font, colour, size_px=400, spacing=0.0):
     """The text as outlines on its own PDF page (shaping, kerning and Arabic by Pango); returns (doc, ink rect)."""
     _, fam, style = font
     s = style.lower()
@@ -226,10 +489,12 @@ def text_pdf(text, font, colour, size_px=400):
     italic = "italic" if "italic" in s or "oblique" in s else "normal"
     rtl = bool(re.search(r"[\u0590-\u08ff\ufb50-\ufeff]", text))
     W, H = max(4000, int(len(text) * size_px * 1.4)), size_px * 5
+    # Capitals stay plain letters: some fonts would join them into fancy pairs.
+    caps = "font-feature-settings:'liga' 0,'dlig' 0,'clig' 0;" if text.upper() == text and not rtl else ""
     svg = tmp(".svg")
     open(svg, "w").write(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}"><text x="{W/2}" y="{H*0.6}" text-anchor="middle" '
-        f'{"direction=" + chr(34) + "rtl" + chr(34) if rtl else ""} xml:space="preserve" style="font-family:\'{escape(fam)}\';font-weight:{weight};font-style:{italic};font-size:{size_px}px;fill:{colour}">{escape(text)}</text></svg>'
+        f'{"direction=" + chr(34) + "rtl" + chr(34) if rtl else ""} xml:space="preserve" style="font-family:\'{escape(fam)}\';font-weight:{weight};font-style:{italic};font-size:{size_px}px;letter-spacing:{spacing * size_px:.2f}px;{caps}fill:{colour}">{escape(text)}</text></svg>'
     )
     pdf = tmp(".pdf")
     run("inkscape", svg, "--export-type=pdf", "--export-text-to-path", f"--export-filename={pdf}")
@@ -289,7 +554,251 @@ def plan(px, b, a):
     return {"mask": mask, "old": r, "bg": bg, "noise": noise, "doc": d, "ink": ir, "to": [x0, y0, x0 + w, y0 + ir.height * k], "font": f"{font[1]} {font[2]}", "colour": colour, "note": note}
 
 
+def plan_line(px, ln, lines, text, a, old):
+    """The new text for one numbered line: font, size, baseline, side and place, all taken from the old one."""
+    W = px.shape[1]
+    mask, b = line_mask(px, ln)
+    ys, xs = np.where(mask)
+    if len(ys) < 20:
+        sys.exit(f"Line {ln['n']} can't be seen on the page.")
+    r = [b[0] + int(xs.min()), b[1] + int(ys.min()), b[0] + int(xs.max()) + 1, b[1] + int(ys.max()) + 1]
+    crop = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    note, score, letters = [], 1.0, False
+    if a.font:
+        font = find_font(a.font)
+        score = 0.0
+        if old and covers(font[0], old):
+            o = ink_image(font[0], old, 150)
+            score = 0.9 if o is not None and abs(np.log(o[0].shape[1] / o[0].shape[0] / (crop.shape[1] / crop.shape[0]))) < 0.12 else 0.0
+    else:
+        if not old:
+            sys.exit(f'Line {ln["n"]} could not be read by machine. Look at preview.png and add --old "{ln["n"]}=what is written there" (the font is matched from it).')
+        one, two = by_letters(px, ln, old), match_fonts(crop, old)
+        whole = two[0][0] if two else -1
+        best = two if whole > 0.85 or not one or whole > one[0][0] else one
+        if not best:
+            sys.exit("Give --font: no installed font has these letters.")
+        score, font = best[0][0], best[0][1:]
+        note.append("closest fonts: " + ", ".join(f"{x[2]} {x[3]} ({x[0]})" for x in best[:4]))
+        if score < 0.7:
+            note.append("the exact font isn't installed; the closest one was used")
+        letters = best is one and score > 0.62
+        score = whole if best is two else min(score, 0.6)
+    if not covers(font[0], text):
+        plainish = re.search(r"sans|inter|poppins|montserrat|roboto|lato|raleway|oswald|bebas|anton|nunito|work|arial|helvet", (font[1] + " " + font[2]).lower())
+        font = next((f for f in (find_font(n) for n in (["Cairo"] if plainish else ["Amiri"]) + ["Noto Sans"]) if covers(f[0], text)), font)
+        note.append(f"the design's font has no letters for this text, so {font[1]} was used")
+        score = 0.0
+    colour = a.color or hexed(ln["c"])
+    ow, oh = r[2] - r[0], r[3] - r[1]
+    spacing = 0.0
+    if letters and score:
+        # The same font with the letters set apart: measure size and spacing from the letters themselves.
+        ps = sorted(ln["p"], key=lambda p: (p["r"][0] + p["r"][2]) / 2)
+        em = float(np.median([(p["r"][3] - p["r"][1]) / ink_image(font[0], c, 600)[0].shape[0] for p, c in zip(ps, [c for c in old if not c.isspace()])]))
+        plain = ink_image(font[0], old, 600)[0].shape[1]
+        spacing = (ow - plain * em) / max(1, len(old) - 1) / (600 * em)
+        spacing = spacing if 0.01 < spacing < 1 and not re.search(r"[\u0590-\u08ff]", text) else 0.0
+    d, ir, base, unit = text_pdf(text, font, colour, spacing=spacing)
+    same = ink_image(font[0], old, 600) if old and score > 0.75 else None
+    if letters and score:
+        size, baseline = 600 * em, float(np.median([p["r"][3] for p in ln["p"]]))
+    elif same is not None:
+        size, baseline = 600 * ow / same[0].shape[1], r[1] + same[1] * (oh / same[0].shape[0])
+    else:
+        # Another font: letters as high as the old ones, standing on the same line.
+        hs = [p["r"][3] - p["r"][1] for p in ln["p"]]
+        if len(ln["p"]) >= 4 and not ln.get("live"):
+            baseline = float(np.median([p["r"][3] for p in ln["p"]]))
+            of = old if old and covers(font[0], old) else text
+            ref = [v[0].shape[0] for v in (ink_image(font[0], c, 600) for c in of if not c.isspace()) if v is not None]
+            size = 600 * float(np.median(hs)) / float(np.median(ref))
+        else:
+            size, baseline = unit * oh / ir.height, r[1] + (base - ir.y0) * oh / ir.height
+    size *= a.scale
+    k = size / unit
+    side, room = side_of(ln, lines, W)
+    if a.align != "auto":
+        side = a.align
+    w = ir.width * k
+    if w > room:
+        note.append(f"made {round(room / w * 100)}% as large, to fit its column")
+        k *= room / w
+        w = room
+    x0 = r[0] if side == "left" else r[2] - w if side == "right" else (r[0] + r[2] - w) / 2
+    y0 = baseline - (base - ir.y0) * k
+    return {"mask": mask, "at": b, "old": r, "doc": d, "ink": ir, "to": [x0, y0, x0 + w, y0 + ir.height * k], "said": {"line": ln["n"], "was": old or ln["text"], "now": text, "font": f"{font[1]} {font[2]}", "colour": colour, "side": side, **({"notes": note} if note else {})}}
+
+
 # ---------------------------------------------------------------- changing the file
+
+
+def clear_line(kind, thing, pno, px, ln, mask, b):
+    """Take out exactly this line's letters, each by its own bounds."""
+    if kind == "raster":
+        m = 12
+        H, W = px.shape[:2]
+        at = [max(0, b[0] - m), max(0, b[1] - m), min(W, b[2] + m), min(H, b[3] + m)]
+        big = np.zeros((at[3] - at[1], at[2] - at[0]), np.uint8)
+        big[b[1] - at[1]:b[3] - at[1], b[0] - at[0]:b[2] - at[0]] = mask
+        return clear_raster(thing, at, big)
+    page = thing[pno - 1]
+    s = px.shape[1] / page.rect.width
+    for p in ln["p"]:
+        x0, y0, x1, y1 = [v / s for v in p["r"]]
+        if ln.get("live"):
+            t = (y1 - y0) * 0.3
+            page.add_redact_annot(fitz.Rect(x0 + 0.1, y0 + t, x1 - 0.1, y1 - t), fill=False, cross_out=False)
+        else:
+            page.add_redact_annot(fitz.Rect(x0 - 0.6, y0 - 0.6, x1 + 0.6, y1 + 0.6), fill=False, cross_out=False)
+    live = ln.get("live")
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE if live else fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=fitz.PDF_REDACT_TEXT_REMOVE if live else fitz.PDF_REDACT_TEXT_NONE)
+    return thing
+
+
+def seen_px(kind, thing, pno, width):
+    return np.array(thing.convert("RGB")) if kind == "raster" else pixels(thing[pno - 1], width)
+
+
+def stays(before, after, mask, b):
+    """How much of the old letters can still be seen (0 to 1)."""
+    x, y = before[b[1]:b[3], b[0]:b[2]].astype(int), after[b[1]:b[3], b[0]:b[2]].astype(int)
+    # One letter left standing is as bad as all of them.
+    n, lab, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    kept = np.abs(x - y).max(axis=2) < 25
+    for i in range(1, n):
+        if st[i][4] < 8:
+            continue
+        x0, y0, w, h = [int(v) for v in st[i][:4]]
+        c = lab[y0:y0 + h, x0:x0 + w] == i
+        if kept[y0:y0 + h, x0:x0 + w][c].mean() > 0.6:
+            big = np.pad(c.astype(np.uint8), 4)
+            ring = (cv2.dilate(big, np.ones((7, 7), np.uint8)) > 0) & (big == 0)
+            around = np.pad(x[y0:y0 + h, x0:x0 + w], ((4, 4), (4, 4), (0, 0)), constant_values=-999)[ring]
+            around = around[around[:, 0] >= 0]
+            own = np.median(x[y0:y0 + h, x0:x0 + w][c], axis=0)
+            if len(around) and (np.abs(around - own).max(axis=1) > 40).mean() > 0.4:
+                return 1.0
+    core = cv2.erode(mask, np.ones((3, 3), np.uint8)) > 0
+    core = core if core.sum() > 50 else mask > 0
+    return float((np.abs(x - y).max(axis=2)[core] < 25).mean())
+
+
+def cmd_lines(a, kind, thing, px, jobs, lines):
+    """Replace or erase numbered lines, then check the result before anything is saved."""
+    W = px.shape[1]
+    done, problems, zones = [], [], []
+    plans = []
+    for ln, text, old in jobs:
+        if text is None:
+            m, b = line_mask(px, ln)
+            plans.append((ln, {"mask": m, "at": b, "said": {"line": ln["n"], "erased": ln["text"]}}))
+        else:
+            plans.append((ln, plan_line(px, ln, lines, text, a, old)))
+    if kind == "vector" and any(ln.get("picture") for ln, _ in plans):
+        kind, thing = "raster", Image.fromarray(px)
+        done.append("this page is a picture inside a pdf, so it was edited as a picture")
+    for ln, p in plans:
+        thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"])
+    clean = seen_px(kind, thing, a.page, W)
+    if kind == "vector":
+        again = [p for ln, p in plans if not ln.get("live") and stays(px, clean, p["mask"], p["at"]) > 0.05]
+        for p in again:
+            # Letters joined into one outline: take what lies inside the whole line.
+            clear_vector(thing[a.page - 1], p["at"], W / thing[a.page - 1].rect.width, live=False)
+        clean = seen_px(kind, thing, a.page, W) if again else clean
+    if kind == "vector" and any(stays(px, clean, p["mask"], p["at"]) > 0.05 for _, p in plans):
+        # Part of one large outline, or drawn in an unusual way: go on with the page as a large picture.
+        kind, thing = "raster", Image.fromarray(px)
+        done.append("these letters can't be separated as vectors, so the page became a picture of %d px" % W)
+        for ln, p in plans:
+            thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"])
+        clean = seen_px(kind, thing, a.page, W)
+    for ln, p in plans:
+        left = stays(px, clean, p["mask"], p["at"])
+        if left > 0.05:
+            problems.append(f"line {ln['n']}: old letters are still visible")
+        zones.append(p["at"])
+    for ln, p in plans:
+        if "doc" in p:
+            thing = put(kind, thing, a.page, W, p["doc"], p["ink"], p["to"])
+    after = seen_px(kind, thing, a.page, W)
+    H = px.shape[0]
+    outside = np.abs(after.astype(int) - px.astype(int)).max(axis=2) > 24
+    for ln, p in plans:
+        z = p["at"]
+        outside[max(0, z[1] - 9):z[3] + 9, max(0, z[0] - 9):z[2] + 9] = False
+        if "to" in p:
+            t = [int(p["to"][0]), int(p["to"][1]), int(np.ceil(p["to"][2])), int(np.ceil(p["to"][3]))]
+            zones.append(t)
+            outside[max(0, t[1] - 4):t[3] + 4, max(0, t[0] - 4):t[2] + 4] = False
+            if t[0] < 0 or t[1] < 0 or t[2] > W or t[3] > H:
+                problems.append(f"line {ln['n']}: the new text runs off the page; use a smaller --scale")
+            for o in lines:
+                if any(o is x for x, _ in plans):
+                    continue
+                q = o["r"]
+                ox, oy = min(t[2], q[2]) - max(t[0], q[0]), min(t[3], q[3]) - max(t[1], q[1])
+                if ox > 0 and oy > 0.35 * (q[3] - q[1]):
+                    new = np.abs(after[int(q[1]):int(q[3]), int(q[0]):int(q[2])].astype(int) - clean[int(q[1]):int(q[3]), int(q[0]):int(q[2])].astype(int)).max(axis=2) > 40
+                    m, mb = line_mask(px, o)
+                    m = m[int(q[1]) - mb[1]:, int(q[0]) - mb[0]:][:new.shape[0], :new.shape[1]] > 0
+                    if m.sum() and (new[:m.shape[0], :m.shape[1]] & m).sum() > 0.02 * m.sum():
+                        problems.append(f"line {ln['n']}: the new text covers line {o['n']} ({o['text'][:30]}); use a smaller --scale")
+    if outside.sum() > 0.0002 * H * W:
+        problems.append("something else on the page changed too")
+    z = [min(v[0] for v in zones), min(v[1] for v in zones), max(v[2] for v in zones), max(v[3] for v in zones)]
+    shot(kind, thing, a.page, [max(0, v) for v in z])
+    res = {"changes": [p["said"] for _, p in plans], **({"notes": done} if done else {})}
+    if problems:
+        print(json.dumps({"NOT SAVED": problems, **res, "look_at": ["after.png"]}, ensure_ascii=False))
+        sys.exit(1)
+    store(kind, thing, a, px)
+    print(json.dumps({"saved": a.out, "kind": kind, **res, "check": "the old letters are gone, the new text is on the page, nothing else changed", "look_at": ["after.png", "full.png"]}, ensure_ascii=False))
+
+
+def store(kind, thing, a, px):
+    for out in a.out:
+        if ext(out) == "pdf" and getattr(a, "print", None):
+            k, t, _, lost = sized(kind, thing, px, a.page, a.print, "cover")
+            if lost > 0.12:
+                k, t, _, lost = sized(kind, thing, px, a.page, a.print, "contain")
+            save(k, t, out)
+        else:
+            save(kind, thing, out, pno=a.page)
+
+
+def pick(lines, v):
+    m = re.match(r"^#?(\d+)$", str(v).strip())
+    ln = next((x for x in lines if m and x["n"] == int(m[1])), None)
+    if not ln:
+        sys.exit(f"There is no line {v}. " + listing(lines))
+    return ln
+
+
+def listing(lines):
+    return "Lines: " + "; ".join(f"{x['n']} = {x['text'] or '(not readable by machine)'}" for x in lines[:40])
+
+
+def find_line(lines, old, box=None):
+    """The line that says this, or that lies in the box."""
+    if box:
+        inside = []
+        for ln in lines:
+            r = ln["r"]
+            cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+            ox = max(0, min(r[2], box[2]) - max(r[0], box[0])) / max(1, r[2] - r[0])
+            if box[1] <= cy <= box[3] and ox > 0.5:
+                inside.append(ln)
+        if len(inside) == 1:
+            return inside[0]
+        lines = inside
+    if old:
+        n = lambda t: re.sub(r"\s+", "", t).lower()
+        s = sorted(((SequenceMatcher(None, n(old), n(ln["text"])).ratio(), ln["n"], ln) for ln in lines), reverse=True, key=lambda x: x[:2])
+        if s and s[0][0] > 0.6:
+            return s[0][2]
+    return None
 
 
 def clear_raster(im, b, mask):
@@ -312,12 +821,12 @@ def clear_raster(im, b, mask):
     return Image.fromarray(a, im.mode)
 
 
-def clear_vector(page, r, scale):
+def clear_vector(page, r, scale, live=True):
     """Take out the letters (live text, or outlines that lie wholly inside); shapes that go beyond stay."""
     pad = 1.5
     rect = fitz.Rect(r[0] / scale - pad, r[1] / scale - pad, r[2] / scale + pad, r[3] / scale + pad)
     page.add_redact_annot(rect, fill=False, cross_out=False)
-    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=fitz.PDF_REDACT_TEXT_REMOVE)
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=fitz.PDF_REDACT_TEXT_REMOVE if live else fitz.PDF_REDACT_TEXT_NONE)
 
 
 def put_raster(im, d, ir, to):
@@ -384,39 +893,68 @@ def cmd_info(a):
     else:
         pg = thing[a.page - 1]
         d.update(pages=len(thing), size_mm=[round(pg.rect.width * 25.4 / 72, 1), round(pg.rect.height * 25.4 / 72, 1)])
-        W, H = pg.rect.width, pg.rect.height
-        lines = []
-        for bl in pg.get_text("dict")["blocks"]:
-            for ln in bl.get("lines", []):
-                t = "".join(s["text"] for s in ln["spans"]).strip()
-                if t:
-                    x = ln["bbox"]
-                    s = ln["spans"][0]
-                    lines.append({"text": t[:120], "box": [round(x[0] / W * 100, 1), round(x[1] / H * 100, 1), round(x[2] / W * 100, 1), round(x[3] / H * 100, 1)], "font": s["font"], "pt": round(s["size"], 1), "colour": "#%06x" % s["color"]})
-        d["live_text"] = lines[:60]
-        if not lines:
-            d["note"] = "The letters are outlines (normal in stock designs). design replace handles them."
         d["pictures"] = len(pg.get_images())
+    lines = text_lines(kind, thing, a.page, px)
     im = Image.fromarray(px)
     im.thumbnail((1500, 1500))
+    k = im.width / w
     dr = ImageDraw.Draw(im, "RGBA")
-    f = ImageFont.truetype(find_font("Inter")[0], 13)
-    for i in range(0, 100, 5):
+    f, g = ImageFont.truetype(find_font("Inter")[0], 11), ImageFont.truetype(find_font("Inter")[0], 17)
+    for i in range(10, 100, 10):
         for v in (0, 1):
             p = (im.width if v == 0 else im.height) * i / 100
-            dr.line([(p, 0), (p, im.height)] if v == 0 else [(0, p), (im.width, p)], fill=(255, 0, 90, 130 if i % 10 == 0 else 45), width=1)
-            if i % 10 == 0 and i:
-                at = (p + 2, 1) if v == 0 else (1, p + 1)
-                dr.rectangle([at, (at[0] + 20, at[1] + 15)], fill=(255, 255, 255, 210))
-                dr.text(at, str(i), fill=(220, 0, 80, 255), font=f)
+            dr.line([(p, 0), (p, im.height)] if v == 0 else [(0, p), (im.width, p)], fill=(255, 0, 90, 60), width=1)
+            dr.text((p + 2, 1) if v == 0 else (1, p + 1), str(i), fill=(220, 0, 80, 255), font=f)
+    for ln in lines:
+        r = [v * k for v in ln["r"]]
+        dr.rectangle([r[0] - 3, r[1] - 2, r[2] + 3, r[3] + 2], outline=(0, 90, 255, 230), width=2)
+        t = str(ln["n"])
+        x = r[0] - 9 - 10 * len(t)
+        x = x if x > 0 else r[2] + 4
+        y = (r[1] + r[3]) / 2 - 11
+        dr.rectangle([x, y, x + 7 + 10 * len(t), y + 22], fill=(0, 90, 255, 255))
+        dr.text((x + 3, y + 1), t, fill=(255, 255, 255, 255), font=g)
     im.save("preview.png")
-    d["preview"] = "preview.png (grid = percent of the page)"
+    d["preview"] = "preview.png (blue numbers = lines of text; pink grid = percent of the page)"
+    d["lines"] = [f"{x['n']} = {x['text'] or '(not readable by machine: read it in preview.png)'}{'  [read with doubt: compare with preview.png]' if x['text'] and x['conf'] < 88 else ''}  box {','.join(str(v) for v in pct(x['r'], w, h))}  {hexed(x['c'])}{'  live text, ' + x['font'] if x.get('live') else ''}" for x in lines]
+    if not lines:
+        d["note"] = "No lines of text were found: use --box."
     print(json.dumps(d, ensure_ascii=False, indent=1))
+
+
+def split(v):
+    n, _, t = v.partition("=")
+    if not re.match(r"^#?\d+$", n.strip()) or not t.strip():
+        sys.exit('Write it as "7=New text": the number from design info, then the words.')
+    return n.strip().lstrip("#"), t.strip()
 
 
 def cmd_change(a):
     kind, thing, px = load(a.file, a.page)
     h, w = px.shape[:2]
+    if a.cmd in ("replace", "erase"):
+        lines = text_lines(kind, thing, a.page, px)
+        olds = dict(split(v) for v in a.old or [] if re.match(r"^#?\d+=", v)) if a.cmd == "replace" else {}
+        plain = next((v for v in (a.old or []) if not re.match(r"^#?\d+=", v)), None) if a.cmd == "replace" else None
+        jobs = []
+        if a.cmd == "erase":
+            jobs = [(pick(lines, v), None, None) for v in a.line or []]
+        for v in (a.set or []) if a.cmd == "replace" else []:
+            n, t = split(v)
+            ln = pick(lines, n)
+            jobs.append((ln, t, olds.get(n) or (plain if len(a.set) == 1 else None) or (ln["text"] if ln["conf"] >= 88 else None)))
+        jobs += [(pick(lines, v), None, None) for v in getattr(a, "drop", None) or []]
+        if not jobs:
+            ln = pick(lines, a.line[0]) if a.line else find_line(lines, plain, box_of(a.box, w, h) if a.box else None)
+            if ln:
+                jobs = [(ln, a.text if a.cmd == "replace" else None, plain or (ln["text"] if ln["conf"] >= 88 else None))]
+        if jobs:
+            if a.cmd == "replace" and not a.drop and any(not t for _, t, _ in jobs):
+                sys.exit('Say what to write: --set "7=New text".')
+            return cmd_lines(a, kind, thing, px, jobs, lines)
+        if not a.box:
+            sys.exit("Which line? " + listing(lines))
+        a.old = plain
     b = box_of(a.box, w, h)
     said = {}
     if a.cmd == "place":
@@ -475,7 +1013,13 @@ def cmd_change(a):
                 w = thing.width
         if a.cmd == "replace":
             thing = put(kind, thing, a.page, w, p["doc"], p["ink"], p["to"])
-    save(kind, thing, a.out, pno=a.page)
+    if a.cmd in ("replace", "erase"):
+        now = seen_px(kind, thing, a.page, w)
+        ghost = 0 if a.cmd == "replace" else stays(px, now, mask, b) if now.shape == px.shape and mask.shape == (b[3] - b[1], b[2] - b[0]) else 0
+        if ghost > 0.05:
+            shot(kind, thing, a.page, b)
+            sys.exit("NOT SAVED: part of the old letters is still visible. Draw the box larger around all of them.")
+    store(kind, thing, a, px)
     shot(kind, thing, a.page, b)
     print(json.dumps({"saved": a.out, "kind": kind, **said, "look_at": ["after.png (the changed part, large)", "full.png"]}, ensure_ascii=False))
 
@@ -490,45 +1034,98 @@ def put(kind, thing, pno, w, d, ir, to):
 
 
 def cmd_fonts(a):
-    _, _, px = load(a.file, a.page)
+    kind, thing, px = load(a.file, a.page)
     h, w = px.shape[:2]
-    b = box_of(a.box, w, h)
-    mask, r, col, _, _ = ink(px, b)
-    for s, f, fam, style in match_fonts(mask[r[1] - b[1]:r[3] - b[1], r[0] - b[0]:r[2] - b[0]], a.old, 10):
+    old = split(a.old[0])[1] if a.old and re.match(r"^#?\d+=", a.old[0]) else a.old[0] if a.old else None
+    lines = text_lines(kind, thing, a.page, px)
+    ln = pick(lines, a.line[0]) if a.line else find_line(lines, old, box_of(a.box, w, h) if a.box else None)
+    if ln:
+        old = old or ln["text"]
+        m, _ = line_mask(px, ln)
+        ys, xs = np.where(m)
+        two = match_fonts(m[ys.min():ys.max() + 1, xs.min():xs.max() + 1], old, 10)
+        res, col = (two if two and two[0][0] > 0.8 else by_letters(px, ln, old, 10) or two), ln["c"]
+    elif a.box and old:
+        b = box_of(a.box, w, h)
+        m, r, col, _, _ = ink(px, b)
+        res = match_fonts(m[r[1] - b[1]:r[3] - b[1], r[0] - b[0]:r[2] - b[0]], old, 10)
+    else:
+        sys.exit("Which line? " + listing(lines))
+    for s, f, fam, style in res:
         print(f"{s}\t{fam} {style}")
     print("colour", hexed(col))
+
+
+def sized(kind, thing, px, pno, size, fit):
+    """The page on paper of a given size: (kind, document, page number, part cut off)."""
+    h, w = px.shape[:2]
+    m = re.match(r"^([\d.]+)\s*[x×]\s*([\d.]+)$", size)
+    mm = (float(m[1]), float(m[2])) if m else SIZES.get(size.upper())
+    if not mm:
+        sys.exit("Paper size: A3, A4, A5, Letter or WIDTHxHEIGHT in mm")
+    if not m and w < h:
+        mm = mm[::-1]
+    d = fitz.open()
+    pg = d.new_page(width=mm[0] * 72 / 25.4, height=mm[1] * 72 / 25.4)
+    k = (max if fit == "cover" else min)(pg.rect.width / w, pg.rect.height / h)
+    r = fitz.Rect(0, 0, w * k, h * k) + ((pg.rect.width - w * k) / 2, (pg.rect.height - h * k) / 2, (pg.rect.width - w * k) / 2, (pg.rect.height - h * k) / 2)
+    if kind == "raster":
+        f = tmp(".png")
+        thing.save(f)
+        pg.insert_image(r, filename=f)
+    else:
+        pg.show_pdf_page(r, thing, pno - 1)
+    return "vector", d, 1, 1 - (pg.rect.width * pg.rect.height) / (r.width * r.height) if fit == "cover" else 0
 
 
 def cmd_export(a):
     kind, thing, px = load(a.file, a.page)
     if a.size.lower() != "keep":
-        h, w = px.shape[:2]
-        m = re.match(r"^([\d.]+)\s*[x×]\s*([\d.]+)$", a.size)
-        size = (float(m[1]), float(m[2])) if m else SIZES.get(a.size.upper())
-        if not size:
-            sys.exit("--size: keep, A3, A4, A5, Letter or WIDTHxHEIGHT in mm")
-        if not m and w < h:
-            size = size[::-1]
-        d = fitz.open()
-        pg = d.new_page(width=size[0] * 72 / 25.4, height=size[1] * 72 / 25.4)
-        k = (max if a.fit == "cover" else min)(pg.rect.width / w, pg.rect.height / h)
-        r = fitz.Rect(0, 0, w * k, h * k) + ((pg.rect.width - w * k) / 2, (pg.rect.height - h * k) / 2, (pg.rect.width - w * k) / 2, (pg.rect.height - h * k) / 2)
-        if kind == "raster":
-            f = tmp(".png")
-            thing.save(f)
-            pg.insert_image(r, filename=f)
-        else:
-            pg.show_pdf_page(r, thing, a.page - 1)
-        kind, thing, a.page = "vector", d, 1
-        lost = 1 - (pg.rect.width * pg.rect.height) / (r.width * r.height) if a.fit == "cover" else 0
+        kind, thing, a.page, lost = sized(kind, thing, px, a.page, a.size, a.fit)
         if lost > 0.03:
             print(f"note: {round(lost * 100)}% of the design is cut off at the edges; --fit contain shows all of it with margins")
-    save(kind, thing, a.out, a.dpi, a.page)
+    for out in a.out:
+        save(kind, thing, out, a.dpi, a.page)
+    a.out = a.out[-1]
     if ext(a.out) == "pdf":
         thing = fitz.open(a.out)
         p = Image.fromarray(pixels(thing[0], 1400))
         p.save("full.png")
     print(json.dumps({"saved": a.out, "bytes": os.path.getsize(a.out)}))
+
+
+def resolve(path):
+    """A download as it comes: the best design inside a zip, and photoshop files as a flat picture."""
+    if ext(path) == "zip":
+        import zipfile
+
+        where = os.path.splitext(path)[0] + "_files"
+        with zipfile.ZipFile(path) as z:
+            if sum(i.file_size for i in z.infolist()) > 1_500_000_000:
+                sys.exit("This zip is too large to open.")
+            z.extractall(where)
+        rank = ["ai", "eps", "svg", "pdf", "psd", "png", "tif", "tiff", "jpg", "jpeg", "webp"]
+        all_ = [os.path.join(d, f) for d, _, fs in os.walk(where) for f in fs if ext(f) in rank and not f.startswith(".") and "__MACOSX" not in d]
+        if not all_:
+            sys.exit("There is no design in this zip.")
+        all_.sort(key=lambda f: (rank.index(ext(f)), -os.path.getsize(f)))
+        for f in all_:
+            try:
+                if ext(f) in ("ai", "eps", "svg", "pdf"):
+                    open_vector(f)
+                print(f"opened from the zip: {f}" + (f" (also inside: {', '.join(x for x in all_ if x != f)[:300]})" if len(all_) > 1 else ""))
+                return resolve(f)
+            except (SystemExit, Exception):
+                continue
+        sys.exit("No design in this zip could be opened.")
+    if ext(path) == "psd":
+        out = os.path.splitext(path)[0] + "_flat.png"
+        if not os.path.exists(out):
+            from psd_tools import PSDImage
+
+            PSDImage.open(path).composite().convert("RGB").save(out)
+        return out
+    return path
 
 
 def main():
@@ -539,17 +1136,24 @@ def main():
         q.add_argument("file")
         q.add_argument("--page", type=int, default=1)
         if name not in ("info", "fonts"):
-            q.add_argument("-o", "--out", required=True)
+            q.add_argument("-o", "--out", required=True, action="append")
         if name in ("replace", "erase", "write", "place", "fonts"):
-            q.add_argument("--box", required=True)
+            q.add_argument("--box", required=name in ("write", "place"))
+        if name in ("replace", "erase", "fonts"):
+            q.add_argument("--line", action="append")
+        if name in ("replace", "erase", "write", "place"):
+            q.add_argument("--print", metavar="A4")
         if name in ("replace", "write"):
-            q.add_argument("--text", required=True)
+            q.add_argument("--text", required=name == "write")
             q.add_argument("--font", required=name == "write")
             q.add_argument("--color")
             q.add_argument("--align", default="auto", choices=["auto", "left", "center", "right"])
             q.add_argument("--scale", type=float, default=1.0)
         if name in ("replace", "fonts"):
-            q.add_argument("--old", required=name == "fonts")
+            q.add_argument("--old", action="append")
+        if name == "replace":
+            q.add_argument("--set", action="append", metavar="N=TEXT")
+            q.add_argument("--drop", action="append", metavar="N")
         if name == "place":
             q.add_argument("--image", required=True)
         if name == "export":
@@ -559,6 +1163,7 @@ def main():
     a = p.parse_args()
     if not os.path.exists(a.file):
         sys.exit(f"No file {a.file}. Files here: {', '.join(sorted(os.listdir('.')))[:400]}")
+    a.file = resolve(a.file)
     {"info": cmd_info, "fonts": cmd_fonts, "export": cmd_export}.get(a.cmd, cmd_change)(a)
 
 

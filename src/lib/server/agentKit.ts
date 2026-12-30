@@ -5,7 +5,7 @@
  */
 import { isBeta } from "@/lib/edition";
 import { listSites } from "./sites";
-import { WORKSHOP_GUIDE, WORKSHOP_NOTE, workshopTool } from "@/lib/tools/workshop";
+import { WORKSHOP_GUIDE, WORKSHOP_NOTE, designTextTool, workshopTool } from "@/lib/tools/workshop";
 import { SITES_GUIDE, sitesNote, siteTools } from "@/lib/tools/sites";
 import { driverModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
@@ -224,7 +224,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "workshop",
         description: "a real Linux computer for exact work on files and designs: change a name, price, date or logo on a finished certificate, poster or card without redrawing it; open zip, ai, eps, svg, psd, pdf; convert; make print-ready PDF",
-        tools: [workshopTool({ uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map(), later: o.later })],
+        tools: ((w) => [designTextTool(w), workshopTool(w)])({ uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map<string, string>(), later: o.later }),
         guide: WORKSHOP_GUIDE,
       });
     }

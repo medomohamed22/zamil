@@ -7,6 +7,7 @@
  * happens; the returned AgentReply is the same content, assembled.
  */
 
+import { settlePlan } from "@/lib/agent/plan";
 import { normalizeUrl, urlsIn } from "./urls";
 import { storeProducedFile } from "@/lib/server/media";
 import type { MetaAuth, WireMessage, WireTool, Usage } from "@/lib/meta/client";
@@ -41,7 +42,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, show_site_picture: 100_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design_text: 240_000, show_site_picture: 100_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -372,6 +373,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     text += d;
     input.emit({ type: "delta", text: d });
   };
+  /** For the plan at the end: something was left for the person to decide; how the last tool ended. */
+  let waiting = false;
+  let lastToolOk = false;
   const ctx: ToolContext = {
     apiKey: input.auth.apiKey,
     baseURL: input.auth.baseURL ?? "",
@@ -385,7 +389,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     clientId: input.clientId ?? "anonymous",
     memories: input.memories ?? [],
     projectId: input.projectId,
-    emit: input.emit,
+    emit: (e) => {
+      if (e.type === "approval" || e.type === "site") waiting = true;
+      input.emit(e);
+    },
     noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
     // Shared by every tool call of the turn (each gets a copy of this object).
     privateFrom: new Set(),
@@ -564,6 +571,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         // The tool works on its own copy: carry the flag back, or web_fetch's guard never sees it.
         if (own.privateDataSeen) ctx.privateDataSeen = true;
       });
+      if (tool.name !== "todo_write") lastToolOk = true;
       // Open what was made and look for problems while the model can still fix them.
       const problems = result.files?.length ? await checkFiles(result.files) : [];
       if (result.files) {
@@ -619,6 +627,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ...(result.videos?.length ? { videos: result.videos.map((v) => ({ video_id: v.id })) } : {}),
       });
     } catch (err) {
+      if (tool.name !== "todo_write") lastToolOk = false;
       if (input.signal?.aborted) throw err;
       const message = err instanceof Error ? err.message : "Tool failed.";
       input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(message) } });
@@ -726,7 +735,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     // Recite the open plan at the end of the context (keeps long tasks on track).
     const open = todos?.filter((t) => t.status !== "completed") ?? [];
     if (todos && open.length && turn.toolCalls.some((c) => c.function.name !== "todo_write")) {
-      messages.push({ role: "user", content: `[Plan check — still to do: ${open.map((t) => t.content).join(" · ")}]` });
+      messages.push({ role: "user", content: `[Plan check — still to do: ${open.map((t) => t.content).join(" · ")}. When a step is finished, send todo_write together with your next tool call.]` });
     }
     // view_image: show the requested images to the model on the next step.
     if (pendingViews.length) {
@@ -777,6 +786,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     return true;
   });
   await made.settle();
+  const settled = paused ? todos : settlePlan(todos, { finished: finished && !refused, waiting: waiting || !!draft || !!task, lastToolOk });
+  if (settled !== todos && settled) input.emit({ type: "todos", todos: (todos = settled) });
   const reply: AgentReply = {
     text: dedupeParagraphs(text.trim()),
     ...(sources.length ? { sources } : {}),

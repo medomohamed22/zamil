@@ -341,7 +341,7 @@ export function ChatPanel({
                     {msg.steps && msg.steps.length > 0 && (
                       <ToolSteps steps={msg.steps} lang={lang} live={!!msg.streaming || msg.task?.status === "running"} />
                     )}
-                    {msg.todos && msg.todos.length > 0 && <TodoList todos={msg.todos} lang={lang} />}
+                    {msg.todos && msg.todos.length > 0 && <TodoList todos={msg.todos} lang={lang} live={!!msg.streaming || msg.task?.status === "running"} />}
                     {msg.text && (
                       <div className="mt-1">
                         <MarkdownText

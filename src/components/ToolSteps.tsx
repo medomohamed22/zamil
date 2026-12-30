@@ -98,7 +98,7 @@ export function ToolSteps({ steps, lang, live }: { steps: ToolStep[]; lang: UILa
 }
 
 /** The agent's live task plan (todo_write), shown as a checklist. */
-export function TodoList({ todos, lang }: { todos: TodoItem[]; lang: UILang }) {
+export function TodoList({ todos, lang, live }: { todos: TodoItem[]; lang: UILang; live: boolean }) {
   if (todos.length === 0) return null;
   const done = todos.filter((t) => t.status === "completed").length;
   return (
@@ -116,7 +116,7 @@ export function TodoList({ todos, lang }: { todos: TodoItem[]; lang: UILang }) {
               <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded bg-black text-white dark:bg-white dark:text-black">
                 <Icon name="check" className="h-3 w-3" />
               </span>
-            ) : item.status === "in_progress" ? (
+            ) : live && item.status === "in_progress" ? (
               <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
                 <StatusIcon status="running" />
               </span>
@@ -125,7 +125,7 @@ export function TodoList({ todos, lang }: { todos: TodoItem[]; lang: UILang }) {
             )}
             <span
               dir="auto"
-              className={item.status === "completed" ? "text-neutral-400 line-through dark:text-neutral-500" : item.status === "in_progress" ? "font-medium" : ""}
+              className={item.status === "completed" ? "text-neutral-400 line-through dark:text-neutral-500" : live && item.status === "in_progress" ? "font-medium" : ""}
             >
               {item.content}
             </span>

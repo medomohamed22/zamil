@@ -5,18 +5,21 @@ const ran: string[] = [];
 const written: { path: string; content: unknown }[] = [];
 const disk = new Map<string, Buffer>();
 let exitCode = 0;
+let out = "ok";
+let zip = new Uint8Array([1, 2, 3]);
 const box = {
   writeFiles: async (f: { path: string; content: unknown }[]) => void written.push(...f),
   readFileToBuffer: async ({ path }: { path: string }) => disk.get(path) ?? null,
 };
-vi.mock("@/lib/server/workshop", () => ({ WORK: "/work", openWorkshop: async () => ({ box, fresh: false }), runInWorkshop: async (_: unknown, s: string) => (ran.push(s), { code: exitCode, out: "ok" }) }));
-vi.mock("@/lib/server/safeUrl", async (real) => ({ ...(await real<object>()), safeFetch: async (url: string) => ({ url, contentType: "application/zip", bytes: new Uint8Array([1, 2, 3]) }) }));
+vi.mock("@/lib/server/workshop", () => ({ WORK: "/work", openWorkshop: async () => ({ box, fresh: false }), runInWorkshop: async (_: unknown, s: string) => (ran.push(s), { code: exitCode, out }) }));
+vi.mock("@/lib/server/safeUrl", async (real) => ({ ...(await real<object>()), safeFetch: async (url: string) => ({ url, contentType: "application/zip", bytes: zip }) }));
 vi.mock("@/lib/server/media", async (real) => ({ ...(await real<object>()), storeMedia: async (i: { id: string }) => ({ url: `https://files.test/${i.id}`, bytes: 1, expiresAt: "" }) }));
 
 beforeEach(() => {
   ran.length = written.length = 0;
   disk.clear();
   exitCode = 0;
+  out = "ok";
   vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "beta");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -27,6 +30,40 @@ async function tool(files = new Map<string, string>()) {
   const t = workshopTool({ uid: "u", chat: "c", files, later: () => undefined });
   return (a: Record<string, unknown>) => t.run(a, ctx);
 }
+
+describe("changing words on a design", () => {
+  it("goes open, change, give, with everything the user typed kept away from the shell", async () => {
+    const { designTextTool } = await import("@/lib/tools/workshop");
+    const ctx = { emit: () => undefined, imageRefs: new Map(), siteUrls: new Set(["https://cdn.site.test/cert.zip"]) } as unknown as ToolContext;
+    const t = designTextTool({ uid: "u", chat: "c", files: new Map(), later: () => undefined });
+    out = "";
+    zip = new TextEncoder().encode("PK\u0003\u0004zip");
+    const file = "https://cdn.site.test/cert.zip";
+    await t.run({ file }, ctx);
+    expect(written[0].path).toMatch(/^\/work\/design_[0-9a-f]{10}\/source\.zip$/);
+    expect(ran.at(-1)).toContain("design info source.zip");
+    await t.run({ file, changes: [{ line: 4, was: "O'Neil", now: "M'$(id)" }, { line: 6, was: "x", now: "" }], name: "شهادة", paper: "A4; id" }, ctx);
+    expect(ran.at(-1)).toContain(`--set '4=M'\\''$(id)' --old '4=O'\\''Neil' --drop 6`);
+    expect(ran.at(-1)).toContain("-o 'شهادة.pdf' -o 'شهادة.png' --print A4 &&");
+    expect(ran.at(-1)).not.toContain("; id");
+    await expect(t.run({ file, give: true }, ctx)).rejects.toThrow("no finished result yet");
+    exitCode = 1;
+    const bad = await t.run({ file, changes: [{ line: 4, was: "a", now: "b" }] }, ctx);
+    expect(bad.text).toContain("Nothing was saved");
+    expect(bad.files).toBeUndefined();
+  });
+});
+
+describe("the plan when the answer ends", () => {
+  const plan = [{ content: "a", status: "completed" as const }, { content: "b", status: "in_progress" as const }, { content: "c", status: "pending" as const }];
+  it("is ticked only when the work came to its end, and never keeps spinning", async () => {
+    const { settlePlan } = await import("@/lib/agent/plan");
+    const st = (e: Parameters<typeof settlePlan>[1]) => settlePlan(plan, e)!.map((t) => t.status);
+    expect(st({ finished: true, waiting: false, lastToolOk: true })).toEqual(["completed", "completed", "completed"]);
+    for (const e of [{ finished: true, waiting: true, lastToolOk: true }, { finished: false, waiting: false, lastToolOk: true }, { finished: true, waiting: false, lastToolOk: false }]) expect(st(e)).toEqual(["completed", "pending", "pending"]);
+    expect(settlePlan(undefined, { finished: true, waiting: false, lastToolOk: true })).toBeUndefined();
+  });
+});
 
 describe("the workshop", () => {
   it("brings in only what belongs to this chat or came from a connected site", async () => {

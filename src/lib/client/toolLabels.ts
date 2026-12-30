@@ -58,6 +58,7 @@ export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string 
   edit_design: { icon: "edit", en: "Changed the design", ar: "تعديل التصميم" },
   edit_made_file: { icon: "edit", en: "Changed the file", ar: "تعديل الملف" },
   change_media: { icon: "edit", en: "Changed the montage", ar: "تعديل المونتاج" },
+  change_design_text: { icon: "edit", en: "Changed the design's text", ar: "تعديل نص التصميم" },
   workshop: { icon: "edit", en: "Worked on the file", ar: "العمل على الملف" },
   connect_site: { icon: "sparkle", en: "Prepared the connection", ar: "تجهيز الربط" },
   find_site_tools: { icon: "search", en: "Looked at the site's tools", ar: "البحث في أدوات الموقع" },

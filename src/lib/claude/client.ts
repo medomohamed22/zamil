@@ -45,7 +45,11 @@ function sdk(): Anthropic {
 function toError(err: unknown): unknown {
   if (err instanceof Anthropic.APIUserAbortError) return new DOMException("Aborted", "AbortError");
   if (err instanceof Anthropic.NotFoundError) return new ClaudeApiError(404, err.message, "model_not_found");
-  if (err instanceof Anthropic.APIConnectionError) return new ClaudeApiError(502, err.message);
+  if (err instanceof Anthropic.APIConnectionError) {
+    // The SDK says only "Connection error."; the reason is one or two causes down.
+    const why = [err.cause, (err.cause as { cause?: unknown } | undefined)?.cause].map((c) => (c instanceof Error ? `${(c as { code?: string }).code ?? c.name}: ${c.message}` : "")).filter(Boolean);
+    return new ClaudeApiError(502, [err.message, ...why].join(" | ").slice(0, 300));
+  }
   if (err instanceof Anthropic.APIError) return new ClaudeApiError(typeof err.status === "number" ? err.status : 502, err.message);
   return err instanceof Error && err.name === "AbortError" ? err : new ClaudeApiError(502, err instanceof Error ? err.message : "Claude call failed");
 }

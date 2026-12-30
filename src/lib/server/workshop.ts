@@ -43,6 +43,21 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
     await running.extendTimeout(LIVE_MS).catch(() => undefined);
     return { box: running, fresh: false };
   }
+  // Copies are made only from a machine that is completely prepared (it has a snapshot then).
+  const base = await Sandbox.get({ name: BASE, resume: false, signal }).catch((e: unknown) => {
+    if (status(e) === 404) return null;
+    throw new WorkshopError("The workshop didn't open. Try once more; if it fails again, say so.");
+  });
+  if (!base?.currentSnapshotId) {
+    const stuck = base && Date.now() - base.createdAt.getTime() > 15 * 60_000;
+    if (!base || stuck) {
+      later(async () => {
+        await base?.delete().catch(() => undefined);
+        await prepareWorkshop().catch((x: Error) => console.error(JSON.stringify({ event: "workshop_setup_failed", error: x.message.slice(0, 300) })));
+      });
+    }
+    throw new WorkshopError("The workshop is being prepared (only this once). Tell the user it is ready in about three minutes, and to ask again then. Don't do the work another way that would spoil the design.");
+  }
   try {
     await running?.delete().catch(() => undefined);
     const box = await Sandbox.fork({ sourceSandbox: BASE, name, persistent: false, timeout: LIVE_MS, networkPolicy: "deny-all", resources: { vcpus: 2 }, signal });
@@ -50,10 +65,6 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
     return { box, fresh: true };
   } catch (e) {
     console.error(JSON.stringify({ event: "workshop_open_failed", status: status(e), error: e instanceof Error ? e.message.slice(0, 300) : "" }));
-    if (status(e) === 404) {
-      later(() => prepareWorkshop().catch((x: Error) => console.error(JSON.stringify({ event: "workshop_setup_failed", error: x.message.slice(0, 300) }))));
-      throw new WorkshopError("The workshop is being prepared for the first time. Tell the user it is ready in about three minutes, and to ask again then.");
-    }
     if (status(e) === 402 || status(e) === 429) throw new WorkshopError("The workshop has no free time left right now. Say so, and help with the other file tools.");
     throw new WorkshopError("The workshop didn't open. Try once more; if it fails again, say so.");
   }

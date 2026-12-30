@@ -316,7 +316,7 @@ export async function POST(req: NextRequest) {
     const answer = () => runAgent({
       auth,
       model,
-      thinking,
+      thinking: pick?.effort ?? thinking,
       spend: meter.add,
       search: { provider: cfg.search === "claude" && claudeReady() ? "claude" : "meta" },
       maxTurnMicros: beta ? betaCap(beta) : turnCapMicros(msgQuota.tier, fromPack),

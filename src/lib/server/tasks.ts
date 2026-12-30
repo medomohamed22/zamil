@@ -270,7 +270,7 @@ export async function runTask(id?: string): Promise<boolean> {
     const result = await runAgent({
       auth,
       model,
-      thinking: effortFor(assessDifficulty(t.input.prompt)),
+      thinking: pick?.effort ?? effortFor(assessDifficulty(t.input.prompt)),
       systemPrompt: system.fixed,
       systemVolatile: kit.roleNote + system.volatile + known + kit.skillsNote + BACKGROUND_NOTE,
       turns,

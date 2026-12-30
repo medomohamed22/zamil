@@ -157,7 +157,7 @@ function thinkingFor(model: string, effort: string | undefined): Pick<Params, "t
   if (effort === "minimal") {
     return /haiku/.test(model) ? { thinking: { type: "disabled" }, output_config: { effort: "low" } } : { output_config: { effort: "low" } };
   }
-  return { output_config: { effort: effort === "high" ? "high" : effort === "medium" ? "medium" : "low" } };
+  return { output_config: { effort: effort === "xhigh" ? "xhigh" : effort === "high" ? "high" : effort === "medium" ? "medium" : "low" } };
 }
 
 export function buildClaudeRequest(req: ChatStreamRequest): Params {
@@ -171,7 +171,7 @@ export function buildClaudeRequest(req: ChatStreamRequest): Params {
     model: req.model,
     stream: true,
     // Thinking counts toward this limit, so small caps get some room.
-    max_tokens: req.maxTokens ? req.maxTokens + (req.reasoningEffort === "minimal" ? 200 : 1_200) : 16_000,
+    max_tokens: req.maxTokens ? req.maxTokens + (req.reasoningEffort === "minimal" ? 200 : 1_200) : req.reasoningEffort === "xhigh" ? 32_000 : 16_000,
     ...thinkingFor(req.model, req.reasoningEffort),
     ...(system?.role === "system"
       ? {

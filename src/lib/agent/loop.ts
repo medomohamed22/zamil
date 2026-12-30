@@ -64,7 +64,8 @@ async function runWithTimeout<T>(name: string, run: (signal: AbortSignal) => Pro
 export interface RunAgentInput {
   auth: MetaAuth;
   model: string;
-  thinking: ThinkingLevel;
+  /** xhigh: only where the owner chose it for a tester. */
+  thinking: ThinkingLevel | "xhigh";
   systemPrompt: string;
   /** End of the system prompt that changes per user or day (memories, date). */
   systemVolatile?: string;

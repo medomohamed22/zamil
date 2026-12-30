@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BETA_MODELS, BETA_MODEL_KEYS, isBetaModel, LOGIN_RULE, type BetaAccount, type BetaModel } from "@/lib/beta";
+import { BETA_EFFORTS, BETA_MODELS, BETA_MODEL_KEYS, isBetaEffort, isBetaModel, LOGIN_RULE, type BetaAccount, type BetaEfforts, type BetaModel } from "@/lib/beta";
 import { piAuthHeader } from "@/lib/client/pi";
 import type { UILang } from "@/lib/i18n";
 
@@ -26,7 +26,7 @@ const usd = (micros: number) => `$${(micros / 1e6).toFixed(2)}`;
 const L = {
   en: {
     caps: "Limit for the whole test", daily: "A day ($)", total: "In all ($)", save: "Save", saved: "Saved", today: "today {a} of {b}", all: "in all {a} of {b}", capNote: "When either is reached, everyone stops until you raise it (or until tomorrow, for the daily one). 0 stops the test now.",
-    new: "New tester", create: "Create the account", edit: "Edit", login: "Username", loginHint: "3–30 letters a–z, numbers, dot, dash. No spaces.", limit: "Spending limit ($)", models: "Models this person may use", about: "about {n} messages", hide: "Hide the names (Model A, Model B)", hideNote: "For a fair opinion. The order differs from person to person.",
+    new: "New tester", create: "Create the account", edit: "Edit", login: "Username", loginHint: "3–30 letters a–z, numbers, dot, dash. No spaces.", limit: "Spending limit ($)", models: "Models this person may use", about: "about {n} messages", effort: "Thinking level", efforts: { auto: "Automatic", low: "Low", medium: "Medium", high: "High", xhigh: "Very high" }, effortNote: "Automatic: low for easy requests, medium for hard ones. Higher levels are slower and cost more, so the money covers fewer messages than shown.", hide: "Hide the names (Model A, Model B)", hideNote: "For a fair opinion. The order differs from person to person.",
     expires: "Stops on (optional)", note: "Your note (only you see it)", cancel: "Cancel", close: "Close", error: "It didn't work. Check the fields and try again.", taken: "That username is taken.", bad_name: "The username isn't valid.", loadError: "Couldn't load. Try again.",
     given: "Give these to the tester", once: "The password is shown only now. They will choose their own at the first sign-in.", copy: "Copy", copied: "Copied", address: "Address", password: "First password",
     people: "Testers", none: "No testers yet. Create the first one.", you: "you", stopped: "Stopped", over: "Used up", ended: "Ended", waiting: "Not signed in yet", last: "Last sign-in {d}", until: "until {d}",
@@ -36,7 +36,7 @@ const L = {
   },
   ar: {
     caps: "سقف نسخة الاختبار كلها", daily: "في اليوم ($)", total: "الإجمالي ($)", save: "حفظ", saved: "تم الحفظ", today: "اليوم {a} من {b}", all: "الإجمالي {a} من {b}", capNote: "عند الوصول إلى أي منهما يتوقف الجميع حتى ترفعه، أو حتى الغد للسقف اليومي. الرقم 0 يوقف الاختبار الآن.",
-    new: "مختبر جديد", create: "إنشاء الحساب", edit: "تعديل", login: "اسم المستخدم", loginHint: "من 3 إلى 30 حرفًا إنجليزيًا أو رقمًا، بدون مسافات.", limit: "حد الصرف ($)", models: "النماذج المسموحة لهذا الشخص", about: "نحو {n} رسالة", hide: "إخفاء الأسماء (النموذج A والنموذج B)", hideNote: "ليكون الرأي محايدًا. الترتيب يختلف من شخص لآخر.",
+    new: "مختبر جديد", create: "إنشاء الحساب", edit: "تعديل", login: "اسم المستخدم", loginHint: "من 3 إلى 30 حرفًا إنجليزيًا أو رقمًا، بدون مسافات.", limit: "حد الصرف ($)", models: "النماذج المسموحة لهذا الشخص", about: "نحو {n} رسالة", effort: "مستوى التفكير", efforts: { auto: "تلقائي", low: "منخفض", medium: "متوسط", high: "عالٍ", xhigh: "عالٍ جدًا" }, effortNote: "تلقائي: منخفض للطلبات السهلة ومتوسط للصعبة. المستويات الأعلى أبطأ وتكلف أكثر، فيكفي الرصيد لرسائل أقل من العدد الظاهر.", hide: "إخفاء الأسماء (النموذج A والنموذج B)", hideNote: "ليكون الرأي محايدًا. الترتيب يختلف من شخص لآخر.",
     expires: "يتوقف في (اختياري)", note: "ملاحظتك (تراها أنت فقط)", cancel: "إلغاء", close: "إغلاق", error: "لم تنجح العملية. راجع البيانات وحاول مرة أخرى.", taken: "اسم المستخدم مستخدم من قبل.", bad_name: "اسم المستخدم غير صالح.", loadError: "تعذّر التحميل. حاول مرة أخرى.",
     given: "سلّم هذه البيانات للمختبر", once: "كلمة المرور تظهر الآن فقط. سيختار كلمته الخاصة عند أول دخول.", copy: "نسخ", copied: "تم النسخ", address: "الرابط", password: "كلمة المرور الأولى",
     people: "المختبرون", none: "لا يوجد مختبرون بعد. أنشئ الأول.", you: "أنت", stopped: "متوقف", over: "انتهى الرصيد", ended: "انتهت المدة", waiting: "لم يدخل بعد", last: "آخر دخول {d}", until: "حتى {d}",
@@ -142,7 +142,9 @@ function Person({ a, lang, day, onEdit, onChanged, onGiven }: { a: BetaAccount; 
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-900"><div className={`h-full ${used >= 90 ? "bg-red-600" : "bg-black dark:bg-white"}`} style={{ width: `${used}%` }} /></div>
       <p className={`mt-2 ${small}`}>
-        <bdi dir="ltr">{a.models.filter(isBetaModel).map((m) => BETA_MODELS[m].name).join(", ")}</bdi>{a.hide && a.models.length > 0 && " · A/B"}
+        {a.models.filter(isBetaModel).map((m, i) => (
+          <span key={m}>{i > 0 && (lang === "ar" ? "، " : ", ")}<bdi dir="ltr">{BETA_MODELS[m].name}</bdi>{isBetaEffort(a.efforts?.[m]) && ` (${s.efforts[a.efforts[m]]})`}</span>
+        ))}{a.hide && a.models.length > 0 && " · A/B"}
         {" · "}{a.last_login ? s.last.replace("{d}", day(a.last_login)) : s.waiting}{a.expires_at && ` · ${s.until.replace("{d}", day(a.expires_at))}`}
       </p>
       {a.note && <p dir="auto" className="mt-1 text-start text-sm">{a.note}</p>}
@@ -214,6 +216,7 @@ function Form({ a, lang, onClose, onDone }: { a: BetaAccount | null; lang: UILan
   const [login, setLogin] = useState("");
   const [limit, setLimit] = useState(a ? String(a.limit / 1e6) : "5");
   const [models, setModels] = useState<BetaModel[]>(a ? a.models.filter(isBetaModel) : ["haiku"]);
+  const [efforts, setEfforts] = useState<BetaEfforts>(a?.efforts ?? {});
   const [hide, setHide] = useState(a?.hide ?? false);
   const [until, setUntil] = useState(a?.expires_at?.slice(0, 10) ?? "");
   const [note, setNote] = useState(a?.note ?? "");
@@ -223,7 +226,7 @@ function Form({ a, lang, onClose, onDone }: { a: BetaAccount | null; lang: UILan
   const save = async () => {
     setState("busy");
     setError("");
-    const fields = { limit: Number(limit), models: BETA_MODEL_KEYS.filter((k) => models.includes(k)), hide, note, expires_at: until ? `${until}T21:59:00Z` : null };
+    const fields = { limit: Number(limit), models: BETA_MODEL_KEYS.filter((k) => models.includes(k)), efforts: Object.fromEntries(Object.entries(efforts).filter(([k, v]) => v && models.includes(k as BetaModel))), hide, note, expires_at: until ? `${until}T21:59:00Z` : null };
     try {
       if (a) {
         await call({ op: "update", uid: a.uid, ...fields });
@@ -251,12 +254,30 @@ function Form({ a, lang, onClose, onDone }: { a: BetaAccount | null; lang: UILan
         <fieldset className="mt-4">
           <legend className="text-sm font-semibold">{s.models}</legend>
           {BETA_MODEL_KEYS.map((k) => (
-            <label key={k} className="flex min-h-11 items-center gap-3 text-sm">
+            <div key={k}>
+            <label className="flex min-h-11 items-center gap-3 text-sm">
               <input type="checkbox" checked={models.includes(k)} onChange={(e) => setModels((m) => (e.target.checked ? [...m, k] : m.filter((x) => x !== k)))} className="h-5 w-5 accent-black dark:accent-white" />
               <bdi dir="ltr">{BETA_MODELS[k].name}</bdi>
               <span className={`ms-auto ${small}`}>{s.about.replace("{n}", Math.round(left / BETA_MODELS[k].perMessage).toLocaleString("en-US"))}</span>
             </label>
+            {models.includes(k) && (
+              <label className="mb-2 flex items-center gap-2 ps-8 text-xs font-semibold">{s.effort}
+                <select
+                  value={efforts[k] ?? "auto"}
+                  aria-label={`${s.effort}: ${BETA_MODELS[k].name}`}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setEfforts((all) => ({ ...all, [k]: isBetaEffort(v) ? v : undefined }));
+                  }}
+                  className="ms-auto min-h-10 rounded-xl border border-black/20 bg-transparent px-3 text-sm dark:border-white/25 dark:bg-neutral-950"
+                >
+                  {(["auto", ...BETA_EFFORTS] as const).map((x) => <option key={x} value={x}>{s.efforts[x]}</option>)}
+                </select>
+              </label>
+            )}
+            </div>
           ))}
+          <p className={`mt-1 ${small}`}>{s.effortNote}</p>
         </fieldset>
         <label className="mt-2 flex min-h-11 items-start gap-3 border-t border-black/10 pt-3 text-sm dark:border-white/10">
           <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} className="h-5 w-5 accent-black dark:accent-white" />

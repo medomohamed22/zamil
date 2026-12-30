@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { claudeReady } from "@/lib/ai/config";
 import { baseUrlFromEnv, listChatModels } from "@/lib/meta/client";
 import { DEFAULT_CHAT_MODEL, resolveChatModel } from "@/lib/meta/models";
-import { BETA_MODELS, isBetaModel, type BetaMe, type BetaModel, type BetaState } from "@/lib/beta";
+import { BETA_MODELS, isBetaEffort, isBetaModel, type BetaEffort, type BetaMe, type BetaModel, type BetaState } from "@/lib/beta";
 import { isBeta } from "@/lib/edition";
 import { betaDb, piDb } from "./pi";
 
@@ -68,13 +68,14 @@ export function modelChoices(uid: string, s: Pick<BetaState, "models" | "hide">)
 }
 
 /** The model to answer with: the one asked for if allowed, else the first that is available. Null = none is. */
-export async function pickModel(uid: string, s: Pick<BetaState, "models" | "hide">, asked: unknown): Promise<{ key: string; id: string } | null> {
+export async function pickModel(uid: string, s: Pick<BetaState, "models" | "hide" | "efforts">, asked: unknown): Promise<{ key: string; id: string; effort?: BetaEffort } | null> {
   const all = ordered(uid, s).map((k, i) => ({ k, key: publicKey(s, k, i) }));
   const first = all.find((x) => x.key === asked);
   // Someone who chose a model gets that one or an error, never another one unannounced.
   for (const x of first ? [first] : all) {
     const id = await modelId(x.k);
-    if (id) return { key: x.key, id };
+    const effort = s.efforts?.[x.k];
+    if (id) return { key: x.key, id, ...(isBetaEffort(effort) ? { effort } : {}) };
   }
   return null;
 }

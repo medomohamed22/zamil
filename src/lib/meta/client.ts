@@ -268,6 +268,8 @@ function thinkingRoom(effort?: string): number {
 /** One streamed Chat Completions call. Tool-call deltas are merged by index. */
 export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promise<ChatStreamResult> {
   const hasTools = req.tools && req.tools.length > 0;
+  // Long thinking arrives as silence.
+  const quiet = req.reasoningEffort === "xhigh" ? 200_000 : 90_000;
   const { res, controller } = await metaFetch(
     auth,
     "/chat/completions",
@@ -285,7 +287,7 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
         stream_options: { include_usage: true },
       },
     },
-    { signal: req.signal, timeoutMs: 90_000 },
+    { signal: req.signal, timeoutMs: quiet },
   );
   if (!res.body) throw new MetaApiError(502, "Streaming response has no body");
 
@@ -293,7 +295,7 @@ export async function streamChat(auth: MetaAuth, req: ChatStreamRequest): Promis
   let finishReason: string | null = null;
   let usage: Usage | undefined;
   const calls = new Map<number, { id: string; name: string; args: string }>();
-  for await (const raw of readSse(res.body, 90_000, controller)) {
+  for await (const raw of readSse(res.body, quiet, controller)) {
     const chunk = raw as ChatChunk;
     if (chunk.usage) usage = chunk.usage;
     const choice = chunk.choices?.[0];

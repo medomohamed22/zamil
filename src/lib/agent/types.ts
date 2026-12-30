@@ -280,7 +280,7 @@ export interface ToolContext {
   baseURL: string;
   /** The chat model driving the loop (tools may use it, e.g. web search). */
   model: string;
-  thinking: ThinkingLevel;
+  thinking: ThinkingLevel | "xhigh";
   signal?: AbortSignal;
   /** Images the user attached or the agent made in this chat, by id. */
   imageRefs: Map<string, string>;

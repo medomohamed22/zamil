@@ -121,6 +121,14 @@ describe("models", () => {
     expect(modelChoices("u", s)).toEqual([{ key: "haiku", name: "Claude Haiku 5.5" }, { key: "spark", name: "Muse Spark" }]);
     expect(await pickModel("u", { models: [], hide: false }, "haiku")).toBeNull();
   });
+  it("each one thinks as hard as the owner chose", async () => {
+    const { pickModel } = await import("@/lib/server/beta");
+    const s = { models: ["haiku", "opus"], hide: false, efforts: { opus: "xhigh", haiku: "silly" } as never };
+    expect(await pickModel("u", s, "opus")).toEqual({ key: "opus", id: "claude-opus-5-6", effort: "xhigh" });
+    expect(await pickModel("u", s, "haiku")).toEqual({ key: "haiku", id: "claude-haiku-5-5" });
+    const { buildClaudeRequest } = await import("@/lib/claude/client");
+    expect(buildClaudeRequest({ model: "claude-opus-5-6", reasoningEffort: "xhigh", messages: [{ role: "user", content: "hi" }] })).toMatchObject({ output_config: { effort: "xhigh" }, max_tokens: 32_000 });
+  });
   it("hidden names give nothing away, and mean the same model each time", async () => {
     const { pickModel, modelChoices } = await import("@/lib/server/beta");
     const s = { models: ["haiku", "opus", "ember"], hide: true };
@@ -176,15 +184,15 @@ describe("the owner's page", () => {
   const good = { op: "create", login: "Sam", limit: 5, models: ["haiku"], hide: true, expires_at: null };
   it("is only for the owner, and refuses nonsense", async () => {
     expect((await post(good, { uid: "b_1", username: "medomohamed22" })).status).toBe(403);
-    for (const bad of [{ ...good, login: "a b" }, { ...good, limit: -1 }, { ...good, limit: 9999 }, { ...good, limit: "5" }, { ...good, models: [] }, { ...good, models: ["gpt"] }, { ...good, expires_at: "soon" }, { op: "caps", daily: 5 }, { op: "update", uid: "b_12345", owner: true }, { op: "remove", uid: "x' or 1" }, { op: "drop" }])
+    for (const bad of [{ ...good, login: "a b" }, { ...good, limit: -1 }, { ...good, limit: 9999 }, { ...good, limit: "5" }, { ...good, models: [] }, { ...good, models: ["gpt"] }, { ...good, efforts: { haiku: "huge" } }, { ...good, efforts: { gpt: "low" } }, { ...good, efforts: "high" }, { ...good, expires_at: "soon" }, { op: "caps", daily: 5 }, { op: "update", uid: "b_12345", owner: true }, { op: "remove", uid: "x' or 1" }, { op: "drop" }])
       expect((await post(bad)).status, JSON.stringify(bad)).toBe(400);
     expect(calls.filter((c) => c.fn === "zamil_beta_call")).toEqual([]);
   });
   it("makes an account and shows its password once", async () => {
-    const r = await post(good);
+    const r = await post({ ...good, efforts: { haiku: "high" } });
     expect(r.d.password).toMatch(/^[a-z2-9-]{19}$/);
     const sent = asked("account_create")[0].args;
-    expect(sent).toMatchObject({ login: "sam", limit: 5_000_000, models: ["haiku"], hide: true, expires_at: null });
+    expect(sent).toMatchObject({ login: "sam", limit: 5_000_000, models: ["haiku"], efforts: { haiku: "high" }, hide: true, expires_at: null });
     expect(sent.uid).toMatch(/^b_[0-9a-f]{18}$/);
     expect(JSON.stringify(calls)).not.toContain(r.d.password);
     expect((await post({ op: "caps", daily: 3, total: 40 })).status).toBe(200);

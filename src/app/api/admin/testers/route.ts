@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { claudeEnded, claudeEnds, claudeReady } from "@/lib/ai/config";
-import { isBetaModel, LOGIN_RULE } from "@/lib/beta";
+import { isBetaEffort, isBetaModel, LOGIN_RULE } from "@/lib/beta";
 import { isBeta } from "@/lib/edition";
 import { ownerOnly } from "@/lib/server/adminGate";
 import { firstPassword, hashPassword } from "@/lib/server/beta";
@@ -32,6 +32,11 @@ export async function POST(req: NextRequest) {
     if ("models" in b) {
       if (!Array.isArray(b.models) || !b.models.length || !b.models.every(isBetaModel)) return undefined;
       out.models = [...new Set(b.models)];
+    }
+    if ("efforts" in b) {
+      const e = b.efforts;
+      if (!e || typeof e !== "object" || Array.isArray(e) || !Object.entries(e).every(([k, v]) => isBetaModel(k) && isBetaEffort(v))) return undefined;
+      out.efforts = e;
     }
     if ("hide" in b) out.hide = b.hide === true;
     if ("disabled" in b) out.disabled = b.disabled === true;

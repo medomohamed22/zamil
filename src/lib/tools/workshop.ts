@@ -108,7 +108,7 @@ export function workshopTool(o: { uid: string; chat: string; files: Map<string, 
         const stored = await storeMedia({ id, kind: "file", mime: mime === "video/mp4" ? "application/octet-stream" : mime, bytes: f.bytes, originalBytes: f.bytes.length, signal: ctx.signal });
         files.push({ name: short, mime, base64: "", size: f.bytes.length, id, url: stored.url, expiresAt: stored.expiresAt });
         o.files.set(id, stored.url);
-        said.push(`Given to the user: ${short} = ${id}.`);
+        said.push(`Given to the user as a download card: ${short} (your id for it: ${id}; don't write it in the reply).`);
       }
       return { text: said.join("\n"), ...(viewImages.length ? { viewImages } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
     },
@@ -141,13 +141,14 @@ The command \`design\` makes exact edits; use it before writing your own code:
 - design info FILE → what is in it, and preview.png with a percent grid (always look at it before choosing a box)
 - design replace FILE -o OUT --box L,T,R,B --old "TEXT THERE NOW" --text "NEW TEXT" → finds the letters inside the box, matches font, size, colour and baseline by itself, and touches nothing else. Box in percent, drawn loosely around the text but not over other shapes. Options: --font, --color, --align, --scale
 - design erase FILE -o OUT --box … ; design write FILE -o OUT --box … --text … --font … ; design place FILE -o OUT --box … --image logo.png
-- design fonts FILE --box … --old "TEXT" → closest fonts; design export FILE -o OUT.pdf --size A4 [--fit contain] → ready for print, full page
+- design fonts FILE --box … --old "TEXT" → closest fonts; design export FILE -o OUT.pdf --size A4 → ready for print. It fills the whole page, as print should: no white margins. Only if the note says something important would be cut, use --fit contain
 Several edits: use the OUT of one as the FILE of the next, as pdf (stays vector). FILE can be pdf, ai, eps, svg, png, jpg; a psd: open it with psd-tools or convert it first.
 Order of work:
 1. Bring the best original there is: the vector file (ai, eps, svg, pdf) before a picture, a picture before a preview. Downloads are often a zip: unzip it and list what is inside.
 2. design info, and look: ["preview.png"].
 3. Edit, then look: ["after.png", "full.png"]. Compare honestly: right words, right place, same style, nothing else changed. Wrong? Choose another box, --font or --scale, and look again.
-4. Give the finished files only: for print a pdf at the right size, and a png to look at. Say in one line what you changed, and what is still sample text.
+4. Look first, and give only then: one picture of the final result (never drafts), and for print the pdf made with design export. The user sees pictures and download cards by themselves: never write links, ids or file names as links. Say in one or two short lines what you changed and what is still sample text.
+- Letters of a script font that touch a line under them are normal; mention it only if it looks wrong.
 A file made in this chat is changed from the file itself (its file_… or img_… id), never from memory and never by finding a similar one.
 Never use edit_image or generate_image on a finished design: they redraw it and spoil its letters.`;
 

@@ -40,7 +40,9 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
   const name = nameOf(uid, chat);
   const running = await Sandbox.get({ name, resume: false, signal }).catch(() => null);
   if (running?.status === "running") {
-    await running.extendTimeout(LIVE_MS).catch(() => undefined);
+    // extendTimeout adds to what is left: only top it up, so a busy chat doesn't keep an idle machine for an hour.
+    const left = (running.expiresAt?.getTime() ?? 0) - Date.now();
+    if (left < LIVE_MS) await running.extendTimeout(LIVE_MS - left).catch(() => undefined);
     return { box: running, fresh: false };
   }
   // Copies are made only from a machine that is completely prepared (it has a snapshot then).

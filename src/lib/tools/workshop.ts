@@ -230,12 +230,17 @@ export function designTextTool(o: Shared): Tool {
       steps.push(`printf '%s\\n' ${quote(`${name}.png`)} ${quote(`${name}.pdf`)} > made.txt`);
       const r = await runInWorkshop(box, steps.join(" && "), ctx.signal);
       said.push(r.out);
+      // Asked to hand over in the same call: the program's own check has passed, so the user really gets it.
+      const handed = r.code === 0 && args.give === true ? await give(box, [`${dir}/${name}.png`, `${dir}/${name}.pdf`], said, o, ctx) : { images: [], files: [] };
       said.push(
         r.code === 0
-          ? "Look at both pictures: right words, right place, like the original? Then call again with the same `file` and give: true (no changes). Otherwise send all `changes` again with font, scale or align."
+          ? handed.files.length
+            ? "The user has it now. Look at both pictures; only if something is wrong, send all `changes` again with font, scale or align, and give: true."
+            : "THE USER HAS NOTHING YET. Look at both pictures: right words, right place, like the original? Then call again with the same `file` and give: true (no changes). Otherwise send all `changes` again with font, scale or align."
           : "Nothing was saved. Read the reason, correct `changes` (or font, scale, align) and send them again. Never give the user a result with old letters showing.",
       );
-      return { text: said.join("\n"), viewImages: await look(box, r.code === 0 ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], said, ctx) };
+      const { images, files } = handed;
+      return { text: said.join("\n"), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), viewImages: await look(box, r.code === 0 ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], said, ctx) };
     },
   };
 }
@@ -278,7 +283,7 @@ async function bring(from: string, o: { uid: string; files: Map<string, string> 
 
 export const WORKSHOP_GUIDE = `To change words on a finished design (a name on a certificate, a date, a price): change_design_text, always. Three calls: file → file + changes → file + give. It matches the font and checks itself; don't do this with your own code.
 - Bring the best original there is: the download from the site (zip, ai, eps, svg) before a picture.
-- Changing a result again: start from the ORIGINAL file with all changes together, not from the last result.
+- Another change later: \`file\` = the finished pdf of this chat (file_…; or img_… if there is only a picture), with only the new changes. Within one reply, always the original with all changes together.
 - In step 2 write in \`was\` exactly what you read in the picture.
 - "NOT SAVED" means it isn't good enough yet: correct and send again, at most 4 times. If it still fails, say so plainly and give nothing broken.
 
@@ -290,10 +295,10 @@ Several edits: use the OUT of one as the FILE of the next, as pdf (stays vector)
 
 Handing over: look first; give one picture of the final result (never drafts), and for print the pdf. The user sees pictures and download cards by themselves: never write links, ids or file names as links. Say in one or two short lines what you changed and what is still sample text.
 - Letters of a script font that touch a line under them are normal; mention it only if it looks wrong.
-- A file made in this chat is changed from the file itself, never from memory and never by finding a similar one.
+- A file made in this chat is opened again by its id, never from memory and never by finding a similar one.
 - Never use edit_image or generate_image on a finished design: they redraw it and spoil its letters.
 - A plan (todo_write) isn't needed for changing words on one design.`;
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-To change something in a finished design or file (a name on a certificate, a price on a poster, a date, a logo), make it print-ready, convert it, or take a zip/ai/eps/psd apart: tool group "workshop", on the original file. edit_image and generate_image redraw the whole picture, so only use them for photos or when a new picture is wanted. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;
+To change something in a finished design or file (a name on a certificate, a price on a poster, a date, a logo), make it print-ready, convert it, or take a zip/ai/eps/psd apart: tool group "workshop" (change_design_text for words), on the original file, or on the finished one by its id (file_…, img_…). edit_image and generate_image redraw the whole picture, so only use them for photos or when a new picture is wanted. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;

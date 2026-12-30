@@ -389,7 +389,7 @@ export async function POST(req: NextRequest) {
           // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
           ...stickyGroups(body.toolGroups),
           ...(appsReady ? ["apps"] : []),
-          ...(siteSeen ? ["sites", "workshop"] : []),
+          ...(siteSeen ? ["sites", "workshop"] : beta && Array.isArray(body.fileRefs) && body.fileRefs.length ? ["workshop"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),

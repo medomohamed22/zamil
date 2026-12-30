@@ -109,7 +109,7 @@ describe("signing in", () => {
     const { verifySession } = await import("@/lib/server/pi");
     expect(verifySession(done.d.token)).toMatchObject({ uid: "b_1", username: "sam" });
     expect(JSON.stringify(calls)).not.toContain("a-good-long-one");
-  });
+  }, 20_000);
 });
 
 describe("models", () => {

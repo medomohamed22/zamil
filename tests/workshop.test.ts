@@ -47,8 +47,12 @@ describe("changing words on a design", () => {
     expect(ran.at(-1)).toContain("-o 'شهادة.pdf' -o 'شهادة.png' --print A4 &&");
     expect(ran.at(-1)).not.toContain("; id");
     await expect(t.run({ file, give: true }, ctx)).rejects.toThrow("no finished result yet");
+    disk.set(`${written[0].path.split("/")[2]}/design.pdf`, Buffer.from("%PDF"));
+    const both = await t.run({ file, changes: [{ line: 4, was: "a", now: "b" }], give: true }, ctx);
+    expect(both.files).toHaveLength(1);
+    expect(both.text).toContain("The user has it now");
     exitCode = 1;
-    const bad = await t.run({ file, changes: [{ line: 4, was: "a", now: "b" }] }, ctx);
+    const bad = await t.run({ file, give: true, changes: [{ line: 4, was: "a", now: "b" }] }, ctx);
     expect(bad.text).toContain("Nothing was saved");
     expect(bad.files).toBeUndefined();
   });
@@ -94,6 +98,7 @@ describe("the workshop", () => {
   it("is chosen for certificates and print, and explained in the test edition only", async () => {
     const { routeGroups } = await import("@/lib/tools");
     for (const q of ["عدل الاسم في الشهادة", "خليها PDF للطباعة", "open this .ai file", "a certificate template"]) expect(routeGroups(q, false), q).toContain("workshop");
+    expect(routeGroups("غير كلمة SIGNATURE خليها المدير", true)).toContain("workshop");
     expect(routeGroups("ازيك", false)).not.toContain("workshop");
   });
   it("earlier files can be named again by id, from our own storage only", async () => {

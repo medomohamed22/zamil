@@ -82,7 +82,10 @@ def load(path, page=1):
         im = im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB")
         return "raster", im, np.array(im.convert("RGB"))
     doc = open_vector(path)
-    return "vector", doc, pixels(doc[page - 1])
+    pg = doc[page - 1]
+    # A picture inside a pdf is looked at in its own size, so nothing gets coarser when it is edited.
+    big = max([x[2] for x in pg.get_images()] or [0]) if len(pg.get_images()) == 1 and len(pg.get_drawings()) < 3 else 0
+    return "vector", doc, pixels(pg, min(6000, max(3000, big)))
 
 
 def box_of(s, w, h):
@@ -257,6 +260,34 @@ def line_mask(px, ln):
     bg = np.median(away, axis=0) if len(away) else 255 - ln["c"]
     ln["bg"] = bg
     return ((dc < np.linalg.norm(part - bg, axis=2)) & inside).astype(np.uint8), b
+
+
+def wipe_mask(px, ln, lines):
+    """Everything to take away: the letters and also full stops, dots and commas too small to count as letters."""
+    m0, b0 = line_mask(px, ln)
+    e = max(3, round(0.35 * ln["h"]))
+    b = [max(0, b0[0] - e), max(0, b0[1] - e), min(px.shape[1], b0[2] + e), min(px.shape[0], b0[3] + e)]
+    m = np.zeros((b[3] - b[1], b[2] - b[0]), np.uint8)
+    m[b0[1] - b[1]:b0[3] - b[1], b0[0] - b[0]:b0[2] - b[0]] = m0
+    bits = []
+    part = px[b[1]:b[3], b[0]:b[2]].astype(np.float32)
+    rest = ((np.linalg.norm(part - ln["c"], axis=2) < 0.8 * np.linalg.norm(part - ln["bg"], axis=2)) & (m == 0)).astype(np.uint8)
+    for o in lines:
+        if o is ln:
+            continue
+        for p in o["p"]:
+            q = p["r"]
+            x0, y0, x1, y1 = int(q[0]) - b[0], int(q[1]) - b[1], int(np.ceil(q[2])) - b[0], int(np.ceil(q[3])) - b[1]
+            if x1 > 0 and y1 > 0:
+                rest[max(0, y0):y1 + 1, max(0, x0):x1 + 1] = 0
+    n, lab, st, _ = cv2.connectedComponentsWithStats(rest, connectivity=8)
+    H, W = m.shape
+    for i in range(1, n):
+        x, y, w, h, _ = st[i]
+        if x > 0 and y > 0 and x + w < W and y + h < H and max(w, h) < 0.6 * ln["h"]:
+            m[lab == i] = 1
+            bits.append([b[0] + x, b[1] + y, b[0] + x + w, b[1] + y + h])
+    return m, b, bits
 
 
 def read(px, ln):
@@ -608,11 +639,16 @@ def plan_line(px, ln, lines, text, a, old):
     else:
         # Another font: letters as high as the old ones, standing on the same line.
         hs = [p["r"][3] - p["r"][1] for p in ln["p"]]
-        if len(ln["p"]) >= 4 and not ln.get("live"):
+        if len(ln["p"]) >= 4 and not ln.get("live") and len(ln["p"]) == len(re.sub(r"\s", "", old or "")):
             baseline = float(np.median([p["r"][3] for p in ln["p"]]))
             of = old if old and covers(font[0], old) else text
             ref = [v[0].shape[0] for v in (ink_image(font[0], c, 600) for c in of if not c.isspace()) if v is not None]
             size = 600 * float(np.median(hs)) / float(np.median(ref))
+        elif old and covers(font[0], old) and not ln.get("live"):
+            # Joined letters: as wide as the old words would be, standing where most of the ink ends.
+            size = 600 * ow / ink_image(font[0], old, 600)[0].shape[1]
+            rows = crop.sum(axis=1).astype(float)
+            baseline = r[1] + int(np.where(rows > 0.4 * rows.max())[0].max()) + 1
         else:
             size, baseline = unit * oh / ir.height, r[1] + (base - ir.y0) * oh / ir.height
     size *= a.scale
@@ -627,6 +663,32 @@ def plan_line(px, ln, lines, text, a, old):
         w = room
     x0 = r[0] if side == "left" else r[2] - w if side == "right" else (r[0] + r[2] - w) / 2
     y0 = baseline - (base - ir.y0) * k
+    # Tails and tall letters must not run into the lines above and below: a little smaller, on the same baseline.
+    H = px.shape[0]
+    near = np.zeros((H, W), np.uint8)
+    for o in lines:
+        if o is not ln:
+            for p in o["p"]:
+                q = p["r"]
+                near[max(0, int(q[1])):int(np.ceil(q[3])), max(0, int(q[0])):int(np.ceil(q[2]))] = 1
+    gap = max(2, round(0.004 * H))
+    near = cv2.dilate(near, np.ones((2 * gap + 1, 2 * gap + 1), np.uint8))
+    pw = d[0].get_pixmap(matrix=fitz.Matrix(1200 / ir.width, 1200 / ir.width), clip=ir, colorspace=fitz.csGRAY, alpha=True)
+    solid = np.frombuffer(pw.samples, np.uint8).reshape(pw.height, pw.width, 2)[:, :, 1]
+    f = 1.0
+    while f > 0.72:
+        fw, fh = w * f, ir.height * k * f
+        fx = r[0] if side == "left" else r[2] - fw if side == "right" else (r[0] + r[2] - fw) / 2
+        fy = baseline - (baseline - y0) * f
+        m = cv2.resize(solid, (max(1, round(fw)), max(1, round(fh))), interpolation=cv2.INTER_AREA) > 60
+        x_, y_ = max(0, round(fx)), max(0, round(fy))
+        under = near[y_:y_ + m.shape[0], x_:x_ + m.shape[1]]
+        if not (m[:under.shape[0], :under.shape[1]] & (under > 0)).any():
+            break
+        f -= 0.04
+    if 0.72 < f < 1:
+        x0, y0, w, k = fx, fy, w * f, k * f
+        note.append(f"made {round(f * 100)}% as large, to keep clear of the lines next to it")
     return {"mask": mask, "at": b, "old": r, "doc": d, "ink": ir, "to": [x0, y0, x0 + w, y0 + ir.height * k], "said": {"line": ln["n"], "was": old or ln["text"], "now": text, "font": f"{font[1]} {font[2]}", "colour": colour, "side": side, **({"notes": note} if note else {})}}
 
 
@@ -660,14 +722,14 @@ def seen_px(kind, thing, pno, width):
     return np.array(thing.convert("RGB")) if kind == "raster" else pixels(thing[pno - 1], width)
 
 
-def stays(before, after, mask, b):
+def stays(before, after, mask, b, least=5):
     """How much of the old letters can still be seen (0 to 1)."""
     x, y = before[b[1]:b[3], b[0]:b[2]].astype(int), after[b[1]:b[3], b[0]:b[2]].astype(int)
     # One letter left standing is as bad as all of them.
     n, lab, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     kept = np.abs(x - y).max(axis=2) < 25
     for i in range(1, n):
-        if st[i][4] < 8:
+        if st[i][4] < least:
             continue
         x0, y0, w, h = [int(v) for v in st[i][:4]]
         c = lab[y0:y0 + h, x0:x0 + w] == i
@@ -691,21 +753,24 @@ def cmd_lines(a, kind, thing, px, jobs, lines):
     plans = []
     for ln, text, old in jobs:
         if text is None:
-            m, b = line_mask(px, ln)
-            plans.append((ln, {"mask": m, "at": b, "said": {"line": ln["n"], "erased": ln["text"]}}))
+            plans.append((ln, {"said": {"line": ln["n"], "erased": ln["text"]}}))
         else:
             plans.append((ln, plan_line(px, ln, lines, text, a, old)))
+    for ln, p in plans:
+        p["mask"], p["at"], p["bits"] = wipe_mask(px, ln, lines)
     if kind == "vector" and any(ln.get("picture") for ln, _ in plans):
         kind, thing = "raster", Image.fromarray(px)
         done.append("this page is a picture inside a pdf, so it was edited as a picture")
     for ln, p in plans:
         thing = clear_line(kind, thing, a.page, px, ln, p["mask"], p["at"])
+        for q in p["bits"] if kind == "vector" and not ln.get("live") else []:
+            clear_vector(thing[a.page - 1], q, W / thing[a.page - 1].rect.width, live=False)
     clean = seen_px(kind, thing, a.page, W)
     if kind == "vector":
-        again = [p for ln, p in plans if not ln.get("live") and stays(px, clean, p["mask"], p["at"]) > 0.05]
-        for p in again:
+        again = [(ln, p) for ln, p in plans if not ln.get("live") and stays(px, clean, p["mask"], p["at"], 3) > 0.05]
+        for ln, p in again:
             # Letters joined into one outline: take what lies inside the whole line.
-            clear_vector(thing[a.page - 1], p["at"], W / thing[a.page - 1].rect.width, live=False)
+            clear_vector(thing[a.page - 1], line_mask(px, ln)[1], W / thing[a.page - 1].rect.width, live=False)
         clean = seen_px(kind, thing, a.page, W) if again else clean
     if kind == "vector" and any(stays(px, clean, p["mask"], p["at"]) > 0.05 for _, p in plans):
         # Part of one large outline, or drawn in an unusual way: go on with the page as a large picture.
@@ -718,6 +783,8 @@ def cmd_lines(a, kind, thing, px, jobs, lines):
         left = stays(px, clean, p["mask"], p["at"])
         if left > 0.05:
             problems.append(f"line {ln['n']}: old letters are still visible")
+        elif kind == "raster" and ghost(clean, p["mask"], p["at"]) > 5:
+            problems.append(f"line {ln['n']}: a faint shadow of the old letters is left on this picture; use the original file (zip, ai, eps, pdf) if there is one")
         zones.append(p["at"])
     for ln, p in plans:
         if "doc" in p:
@@ -801,20 +868,74 @@ def find_line(lines, old, box=None):
     return None
 
 
+def paper(part, m, around):
+    """The background under the letters, if it is plain or a soft gradient: worked out from the clean pixels only."""
+    if around.sum() < 60:
+        return None
+    H, W = m.shape
+    ys, xs = np.where(around)
+    if len(ys) > 40000:
+        pick = np.random.default_rng(1).choice(len(ys), 40000, replace=False)
+        ys, xs = ys[pick], xs[pick]
+    v = part[ys, xs].astype(np.float64)
+    # Other lines and rules nearby are not background.
+    good = np.abs(v - np.median(v, axis=0)).max(axis=1) < 45
+    f = lambda x, y: np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], axis=1)
+    X = f(xs / W - 0.5, ys / H - 0.5)
+    for _ in range(4):
+        if good.sum() < 40:
+            return None
+        k, *_ = np.linalg.lstsq(X[good], v[good], rcond=None)
+        off = np.abs(v - X @ k).max(axis=1)
+        good = off < max(3.0, 2.5 * float(np.median(off[good])))
+    if good.mean() < 0.55 or float(off[good].std()) > 4:
+        return None
+    yy, xx = np.mgrid[0:H, 0:W]
+    return (f((xx.ravel() / W - 0.5), (yy.ravel() / H - 0.5)) @ k).reshape(H, W, 3)
+
+
+def ghost(clean, mask, b):
+    """How far the cleaned place still differs from what is right around the letters (a faint shadow of them)."""
+    e = 10
+    H, W = clean.shape[:2]
+    big = np.pad(mask, e)
+    part = clean[max(0, b[1] - e):b[3] + e, max(0, b[0] - e):b[2] + e].astype(float)
+    if part.shape[:2] != big.shape:
+        return 0.0
+    ring = (cv2.dilate(big, np.ones((17, 17), np.uint8)) > 0) & (cv2.dilate(big, np.ones((9, 9), np.uint8)) == 0)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(big, connectivity=8)
+    worst = 0.0
+    for i in range(1, n):
+        if st[i][4] < 60:
+            continue
+        x, y, w, h = [int(v) for v in st[i][:4]]
+        s = np.s_[max(0, y - e):y + h + e, max(0, x - e):x + w + e]
+        rr = ring[s]
+        if rr.sum() < 40:
+            continue
+        near = part[s][rr]
+        if near.std(axis=0).max() > 9:
+            continue  # a busy background: a difference says nothing
+        worst = max(worst, float(np.abs(part[s][lab[s] == i].mean(axis=0) - np.median(near, axis=0)).max()))
+    return worst
+
+
 def clear_raster(im, b, mask):
     """Paint out only the text: a smooth background is rebuilt from around it, a busy one is inpainted."""
     a = np.array(im)
     x0, y0, x1, y1 = b
-    pad = max(2, round(max(im.size) / 700))
+    pad = max(3, round(max(im.size) / 700))
     m = cv2.dilate(mask, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
     part = a[y0:y1, x0:x1, :3].copy()
+    wide = cv2.dilate(m, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
+    calm = (cv2.dilate(wide, np.ones((4 * pad + 1, 4 * pad + 1), np.uint8)) > 0) & (wide == 0)
+    if calm.any():
+        off = np.abs(part.astype(np.float32) - np.median(part[calm], axis=0)).max(axis=2)
+        m = m | ((wide > 0) & (off > 3) & (off < 60)).astype(np.uint8)
     around = (cv2.dilate(m, np.ones((6 * pad + 1, 6 * pad + 1), np.uint8)) > 0) & (m == 0)
-    if around.any() and part[around].astype(np.float32).std(axis=0).max() < 9:
-        w = (m == 0).astype(np.float32)
-        s = max(3.0, min(part.shape[:2]) / 6)
-        num = cv2.GaussianBlur(part.astype(np.float32) * w[..., None], (0, 0), s)
-        den = cv2.GaussianBlur(w, (0, 0), s)[..., None]
-        part = np.where((m > 0)[..., None], np.where(den > 1e-3, num / np.maximum(den, 1e-3), np.median(part[around], axis=0)), part).clip(0, 255).astype(np.uint8)
+    surface = paper(part, m, around)
+    if surface is not None:
+        part = np.where((m > 0)[..., None], surface, part).clip(0, 255).astype(np.uint8)
     else:
         part = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(part, cv2.COLOR_RGB2BGR), m, 3 + pad, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
     a[y0:y1, x0:x1, :3] = part

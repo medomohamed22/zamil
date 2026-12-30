@@ -138,6 +138,7 @@ export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   if (!apiKey) {
+    if (isBeta()) return NextResponse.json({ error: "model_unavailable" }, { status: 503 });
     return NextResponse.json({ mode: "demo", model: DEFAULT_CHAT_MODEL, reply: generateLocalDemo(lastText) });
   }
 

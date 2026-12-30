@@ -28,9 +28,9 @@ const nextConfig: NextConfig = {
   // Skills are read from disk at runtime by the chat route.
   outputFileTracingIncludes: {
     // Skills and fonts are read from disk at runtime.
-    "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*"],
-    "/api/tasks": ["./skills/**/*", "./assets/fonts/**/*"],
-    "/api/tasks/tick": ["./skills/**/*", "./assets/fonts/**/*"],
+    "/api/ai/chat": ["./skills/**/*", "./assets/fonts/**/*", "./workshop/*"],
+    "/api/tasks": ["./skills/**/*", "./assets/fonts/**/*", "./workshop/*"],
+    "/api/tasks/tick": ["./skills/**/*", "./assets/fonts/**/*", "./workshop/*"],
   },
   // Vercel functions run on Linux x64 (glibc): sharp's musl and WebAssembly
   // builds are never used there, but would add ~27 MB to every function.
@@ -44,7 +44,7 @@ const nextConfig: NextConfig = {
       "./node_modules/@img/sharp-*-arm/**/*",
     ],
   },
-  serverExternalPackages: ["sharp", "@napi-rs/canvas"],
+  serverExternalPackages: ["sharp", "@napi-rs/canvas", "@vercel/sandbox"],
   // The app is no longer offered for download.
   async redirects() {
     return [{ source: "/app", destination: "/", permanent: false }];

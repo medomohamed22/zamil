@@ -10,6 +10,7 @@ import {
   labelUploads,
   nonEmptyString,
   normalizeTurns,
+  parseFileRefs,
   parseImageRefs,
   parseMemories,
   parseSummary,
@@ -30,6 +31,7 @@ import { isClaude } from "@/lib/ai/models";
 import { SpendMeter, spendStatus } from "@/lib/ai/spend";
 import { isBeta, siteHost } from "@/lib/edition";
 import { approvedResult } from "@/lib/server/sites";
+import { trailOf } from "@/lib/tools/sites";
 import { betaCap, pickModel, rememberModel } from "@/lib/server/beta";
 import { clientIp, rateLimit } from "@/lib/server/rateLimit";
 import { assessDifficulty, effortFor, routeGroups, typedText } from "@/lib/tools";
@@ -118,6 +120,7 @@ export async function POST(req: NextRequest) {
 
   const allTurns = normalizeTurns(body.messages);
   let siteSeen: string | undefined;
+  let siteTrail: string | undefined;
   if (allTurns.length === 0 || allTurns[allTurns.length - 1].role !== "user") {
     return NextResponse.json({ error: "A user message is required" }, { status: 400 });
   }
@@ -232,8 +235,9 @@ export async function POST(req: NextRequest) {
     const result = await approvedResult(session.uid, body.approved);
     const last = allTurns[allTurns.length - 1];
     if (result) {
-      siteSeen = result;
-      last.content = typeof last.content === "string" ? last.content + result : [...last.content, { type: "text", text: result }];
+      siteSeen = result.raw;
+      siteTrail = trailOf(result.site, result.tool, result.args, result.raw);
+      last.content = typeof last.content === "string" ? last.content + result.text : [...last.content, { type: "text", text: result.text }];
     }
   }
   const onClaude = pick ? isClaude(pick.id) : claudeUser;
@@ -285,6 +289,7 @@ export async function POST(req: NextRequest) {
     off: cfg.off,
     room: beta?.room,
     siteSeen,
+    madeFiles: beta ? parseFileRefs(body.fileRefs) : undefined,
     memoryOn,
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),
@@ -307,6 +312,7 @@ export async function POST(req: NextRequest) {
 
   let steered = false;
   const run = async (emit: (e: AgentEvent) => void): Promise<AgentReply> => {
+    if (siteTrail) emit({ type: "trail", text: siteTrail });
     const auth = { apiKey, baseURL: baseUrlFromEnv() };
     // Compaction: summarise messages that no longer fit, once; the client
     // keeps the summary and stops sending those messages.
@@ -383,7 +389,7 @@ export async function POST(req: NextRequest) {
           // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
           ...stickyGroups(body.toolGroups),
           ...(appsReady ? ["apps"] : []),
-          ...(siteSeen ? ["sites"] : []),
+          ...(siteSeen ? ["sites", "workshop"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),

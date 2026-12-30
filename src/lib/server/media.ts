@@ -167,11 +167,11 @@ export async function logRun(m: RunMetrics): Promise<void> {
 }
 
 /** Store a generated document for 30 days; on any failure the file stays inline only. */
-export async function storeProducedFile<T extends { name: string; mime: string; base64: string; size: number }>(
+export async function storeProducedFile<T extends { name: string; mime: string; base64: string; size: number; url?: string }>(
   file: T,
   signal?: AbortSignal,
 ): Promise<T & { id?: string; url?: string; expiresAt?: string }> {
-  if (!mediaStoreEnabled()) return file;
+  if (!mediaStoreEnabled() || file.url) return file;
   try {
     const id = `file_${randomBytes(10).toString("hex")}`;
     const bytes = Buffer.from(file.base64, "base64");

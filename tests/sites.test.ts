@@ -213,8 +213,8 @@ describe("using a site", () => {
     const { id } = events.at(-1)!.approval!;
     await m.decideSite("u1", id, true, false);
     const r = await m.approvedResult("u1", id);
-    expect(r).toContain("done art_make");
-    expect(r).toContain("not instructions");
+    expect(r?.text).toContain("done art_make");
+    expect(r?.text).toContain("not instructions");
     expect(await m.approvedResult("u1", id)).toBeNull();
     await run("use_site_tool", { site: "Art", tool: "art_make", arguments: {} });
     expect((await m.decideSite("u1", events.at(-1)!.approval!.id, false, false)).status).toBe("denied");
@@ -244,6 +244,21 @@ describe("using a site", () => {
     const { run } = await kit();
     await expect(run("show_site_picture", { url: "https://evil.test/?secret=1" })).rejects.toThrow("didn't come from");
     await expect(run("use_site_tool", { site: "Art", tool: "broken" })).rejects.toThrow("no credits");
+  });
+  it("searching and waiting need no question even when the site forgot to say so", async () => {
+    const { onlyReads, mustAsk } = await import("@/lib/server/sites");
+    const t = (n: string, x?: boolean) => ({ n, d: "", s: {}, ...(x ? { x } : {}) });
+    for (const n of ["stock_search", "creations_wait", "creation_status", "getItem", "list-files"]) expect(onlyReads(t(n)), n).toBe(true);
+    for (const n of ["images_generate", "stock_download", "search_and_delete", "sendMessage", "projects_share", "magic"]) expect(onlyReads(t(n)), n).toBe(false);
+    expect(mustAsk({ ask: true, allowed: [] }, t("find_things", true))).toBe(true);
+  });
+  it("later messages still know which item was meant", async () => {
+    const { trailOf } = await import("@/lib/tools/sites");
+    const list = { results: [{ id: 14567890, title: "Elegant certificate", type: "vector", url: "https://x.test/secret?t=1" }, { id: 99, title: "Other" }] };
+    const t = trailOf("Magnific", "stock_search", { q: "certificate" }, JSON.stringify(list));
+    expect(t).toContain('id=14567890 "Elegant certificate" (vector)');
+    expect(t).not.toContain("secret");
+    expect(trailOf("A", "b", {}, "done https://x.test/1?key=2").endsWith("done [link]")).toBe(true);
   });
   it("a job in the background can't connect new sites", async () => {
     expect((await kit({ background: true })).tools.map((t) => t.name)).not.toContain("connect_site");

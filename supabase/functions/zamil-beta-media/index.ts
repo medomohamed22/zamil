@@ -22,6 +22,10 @@ const MIME_EXT: Record<string, string> = {
   "text/csv": "csv",
   "text/plain": "txt",
   "text/markdown": "md",
+  // From the workshop. Always a download, never shown as a page.
+  "image/svg+xml": "svg",
+  "application/zip": "zip",
+  "application/octet-stream": "bin",
 };
 const IMAGES = new Set(["image/webp", "image/png", "image/jpeg"]);
 

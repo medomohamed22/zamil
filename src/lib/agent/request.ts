@@ -82,6 +82,16 @@ export const MAX_IMAGE_REFS = 4;
 const IMAGE_ID = /^img_[a-z0-9]{6,24}$/;
 
 /** Generated images the client sends back so the agent can edit them. */
+/** Files made earlier in this chat: only copies in our own storage. */
+export function parseFileRefs(raw: unknown): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const r of Array.isArray(raw) ? raw.slice(-12) : []) {
+    const { id, url } = (r ?? {}) as { id?: unknown; url?: unknown };
+    if (typeof id === "string" && /^file_[a-z0-9]{6,40}$/.test(id) && typeof url === "string" && url.length < 2000 && isStoredMediaUrl(url)) refs.set(id, url);
+  }
+  return refs;
+}
+
 export function parseImageRefs(raw: unknown): Map<string, string> {
   const refs = new Map<string, string>();
   if (!Array.isArray(raw)) return refs;

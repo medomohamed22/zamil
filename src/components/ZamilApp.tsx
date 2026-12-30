@@ -86,6 +86,7 @@ import {
   downloadVideo,
   errorKey,
   imageIdsOf,
+  fileRefsForApi,
   imageRefsForApi,
   MEMORY_ON_STORAGE,
   MEMORY_STORAGE,
@@ -756,6 +757,8 @@ export default function ZamilApp() {
       } else if (event.type === "approval") {
         const card = { ...event.approval, at: Date.now() };
         updateAgentMessage(chatId, agentId, (m) => ({ approvals: [...(m.approvals ?? []).filter((a) => a.id !== card.id), card] }));
+      } else if (event.type === "trail") {
+        updateAgentMessage(chatId, agentId, (m) => ({ trail: [...(m.trail ?? []), event.text].slice(-6) }));
       } else if (event.type === "site") {
         const card = event.site;
         updateAgentMessage(chatId, agentId, (m) => ({ sites: [...(m.sites ?? []).filter((x) => x.id !== card.id), card] }));
@@ -1027,7 +1030,7 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
-          ...(isBeta() ? { model: chosenModel(), ...takeApproved(approvedRef) } : {}),
+          ...(isBeta() ? { model: chosenModel(), ...takeApproved(approvedRef), fileRefs: fileRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []) } : {}),
           runId,
           steer: true,
           ...(assistantId ? { assistantId } : {}),

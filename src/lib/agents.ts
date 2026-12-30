@@ -71,6 +71,8 @@ export interface ChatMessage {
   approvals?: PendingApproval[];
   /** Other sites this message asks the user to connect. */
   sites?: import("@/lib/sites").SiteCard[];
+  /** What connected sites answered while this was written, in short (for the model's memory; not shown). */
+  trail?: string[];
   /** What the user added while this reply was running; ok = it reached the model. */
   added?: { text: string; ok: boolean }[];
   /** The user's own skill this reply followed. */

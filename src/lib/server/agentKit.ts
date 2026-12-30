@@ -5,6 +5,7 @@
  */
 import { isBeta } from "@/lib/edition";
 import { listSites } from "./sites";
+import { WORKSHOP_GUIDE, WORKSHOP_NOTE, workshopTool } from "@/lib/tools/workshop";
 import { SITES_GUIDE, sitesNote, siteTools } from "@/lib/tools/sites";
 import { driverModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
@@ -75,6 +76,8 @@ export interface KitOptions {
   room?: number;
   /** Test edition: what an action approved a moment ago answered (its picture addresses may be shown). */
   siteSeen?: string;
+  /** Test edition: files made earlier in this chat, by id (our own stored copies). */
+  madeFiles?: Map<string, string>;
   /** Background run: can't start more background work. */
   background?: boolean;
 }
@@ -217,6 +220,14 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         ],
       });
     }
+    if (isBeta()) {
+      groups.push({
+        name: "workshop",
+        description: "a real Linux computer for exact work on files and designs: change a name, price, date or logo on a finished certificate, poster or card without redrawing it; open zip, ai, eps, svg, psd, pdf; convert; make print-ready PDF",
+        tools: [workshopTool({ uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map(), later: o.later })],
+        guide: WORKSHOP_GUIDE,
+      });
+    }
     if (sites) {
       groups.push({
         name: "sites",
@@ -251,7 +262,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsReady: Boolean(apps?.tools.length && apps.asked),
     appsAllowed,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${isBeta() && !trial ? WORKSHOP_NOTE : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

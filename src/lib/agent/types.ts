@@ -226,6 +226,8 @@ export type AgentEvent =
   | { type: "approval"; approval: PendingApproval }
   /** Asks the user to connect another site (test edition). */
   | { type: "site"; site: import("@/lib/sites").SiteCard }
+  /** What a connected site answered, in short: kept with the message so later ones remember it. */
+  | { type: "trail"; text: string }
   /** Code the user's own browser runs; the answer comes back through /api/ai/client-result. */
   | ClientToolEvent
   /** What the user added while the reply was running has reached the model. */
@@ -318,6 +320,8 @@ export interface ToolContext {
   privateDataSeen?: boolean;
   /** Where it came from: "apps", or the id of a connected site. */
   privateFrom?: Set<string>;
+  /** Addresses connected sites gave in this turn: the only ones whose files may be fetched. */
+  siteUrls?: Set<string>;
   /** URLs the user typed or a search returned: the only ones web_fetch may open after private data was read. */
   trustedUrls?: Set<string>;
 }

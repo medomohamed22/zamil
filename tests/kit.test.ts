@@ -27,3 +27,14 @@ describe("make one like this", () => {
     for (const q of ["اعملي بوستر لمحل موبايلات", "غير لون التصميم ده", "عايز صورة قطة"]) expect(asksLike(q), q).toBe(false);
   });
 });
+
+describe("a reply that promises more isn't the end", () => {
+  it("sees the promise, and the post that needs words", async () => {
+    const { promisesMore, needsWords } = await import("@/lib/agent/words");
+    for (const t of ["ده الخلفية، ودلوقتي بكتب عليها تفاصيل الافتتاح.", "الآن سأضيف النص", "Here is the background. Now I'll add the text."]) expect(promisesMore(t), t).toBe(true);
+    for (const t of ["الصورة جاهزة.", "تم، ولو عايز أكتب عليها حاجة قولي.", "الآن الصورة جاهزة للنشر", "Done. I can add text if you like."]) expect(promisesMore(t), t).toBe(false);
+    expect(needsWords("اعملي بوست افتتاح للمحل يوم 17 يناير")).toBe(true);
+    expect(needsWords("اعملي صورة لبوست فيها قطة")).toBe(false);
+    expect(needsWords("اعملي بوست لقطة على شباك")).toBe(false);
+  });
+});

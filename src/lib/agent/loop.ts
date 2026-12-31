@@ -19,7 +19,7 @@ import { validateArgs } from "./validate";
 export { validateArgs };
 import { isBeta } from "@/lib/edition";
 import { Repeats } from "./repeat";
-import { asksLike, asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
+import { promisesMore, asksLike, asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -668,7 +668,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       }
       // Ends the turn only when nothing else was asked for in the same step.
       if (result.answered && stepCalls === 1) answered = true;
-      if (words && closing && stepCalls === 1 && !problems.length && !result.viewImages?.length) lastWords = words;
+      if (words && closing && stepCalls === 1 && !result.owed && !promisesMore(words) && !problems.length && !result.viewImages?.length) lastWords = words;
       if (result.task) task = result.task;
       if (result.space) space.set(`${result.space.kind}:${result.space.id}`, { ...space.get(`${result.space.kind}:${result.space.id}`), ...result.space });
       if (result.skill) skill = result.skill;

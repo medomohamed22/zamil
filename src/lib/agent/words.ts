@@ -5,13 +5,20 @@ const NONE = /(من غير|بدون|بلا|مش عا[يو]ز|لا تكتب|ما 
 const PICTURE = /(?<!\p{L})(ال|لل|بال)?(صور[ةه]?|رسم[ةه]?)(?!\p{L})|\b(images?|photos?|pictures?|pics?)\b/iu;
 const DESIGN = /تصميم|صمم|اعلان|إعلان|\b(ad|design)\b/iu;
 
+/** A post for an occasion, an offer or a date says nothing without its words. */
+const OCCASION = /(بوست|ستوري|\b(post|story)\b)[^\n]*(افتتاح|خصم|عرض|تخفيض|سعر|يوم\s*[\d٠-٩]|\b(opening|sale|offer|discount|price)\b)/iu;
+
 export const asksForWords = (text: string): boolean => !NONE.test(text) && WORDS.test(text);
 
 /** A picture and nothing written on it. */
 export const wantsPictureOnly = (text: string): boolean => NONE.test(text) || (PICTURE.test(text) && !asksForWords(text));
 
 /** The picture alone isn't the finished work: words belong on it. */
-export const needsWords = (text: string): boolean => asksForWords(text) || (!NONE.test(text) && DESIGN.test(text) && !PICTURE.test(text));
+export const needsWords = (text: string): boolean => asksForWords(text) || (!NONE.test(text) && (DESIGN.test(text) || OCCASION.test(text)) && !PICTURE.test(text));
+
+/** Closing words that announce a next step: then the work isn't finished. */
+export const promisesMore = (text: string): boolean =>
+  /(دلوقتي|دلوقت|الآن|الان|حالا|بعدها|بعد كد[هةا]|لسه|والخطوة (الجاية|التالية)|ثم)[^.!؟?\n]{0,20}(?<!\p{L})((ه|ح)?[بأنه][اأ]?(كتب|ضيف|حط|عمل|كمل|جهز|ركب|صمم)|س[أن]\p{L}{3,})|\b(now|next),? (I('| a)?m|I('| wi)?ll|let me)\b|\bI('ll| will) (now|then|next)\b/iu.test(text);
 
 /** An image instruction that takes away or swaps words already on a picture. */
 export const changesWords = (prompt: string): boolean =>

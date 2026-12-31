@@ -22,12 +22,17 @@ export const forbidsDrawing = (text: string): boolean =>
   /(بدون|من غير|بلا|مش عا[يو]ز|لا|ما?ت|متعملش).{0,14}(توليد|تول[ّ]?د|ذكاء|رسم من (الاول|الأول|جديد))|(ب|بي? ?)?(استخدام )?[اأ]دوات (ال)?تعديل (بس|فقط)|(تعديل|عد[ّ]?ل).{0,30}(على|علي) (ال)?[اأ]صل|\b(without|no|don'?t|not) (ai|a\.i\.|generat\w*|regenerat\w*|redraw\w*)\b|\bediting tools only\b|\bonly (use )?edit(ing)? tools\b/iu.test(text);
 
 /** Which part an image model drew, said by the app; a claim that the rest is unchanged goes when all of it is new. */
-export function sayDrawn(text: string, drawn: "part" | "all" | null): string {
-  if (!drawn) return text;
+export function sayDrawn(reply: string, drawn: "part" | "all" | null): string {
+  if (!drawn) return reply;
+  // The follow-up suggestions stay the last line: the app reads them from there.
+  const at = reply.search(/\s*<<\s*suggest/i);
+  const text = at < 0 ? reply : reply.slice(0, at);
+  const end = at < 0 ? "" : `\n\n${reply.slice(at).trim()}`;
+  if (drawn === "part" && /ذكاء ال?[اإ]صطناعي|\bAI\b/i.test(text)) return reply;
   const ar = /[\u0600-\u06ff]/.test(text);
-  if (drawn === "part") return `${text}\n\n_${ar ? "الجزء المضاف مرسوم بالذكاء الاصطناعي، وباقي الصورة هو الأصل بدقته الكاملة." : "The added part is drawn by AI; the rest is your original at its full size."}_`;
+  if (drawn === "part") return `${text}\n\n_${ar ? "الجزء المضاف مرسوم بالذكاء الاصطناعي، وباقي الصورة هو الأصل بدقته الكاملة." : "The added part is drawn by AI; the rest is your original at its full size."}_${end}`;
   const clean = text.replace(/[،,;.]?\s*(?:و\s?)?(?:ال)?باقي[^\n.،]{0,50}(?:زي ما|كما ه|ما ?اتغير|لم يتغير|بدون تغيير|ثابت)[^\n.،]*/gu, "").replace(/[,;.]?\s*(?:and |while )?(?:everything else|the rest)[^\n.,]{0,40}(?:unchanged|the same|as it was|untouched|intact)[^\n.,]*/giu, "").trim();
-  return `${clean}\n\n_${ar ? "الصورة كلها رُسمت من جديد بالذكاء الاصطناعي، فقد تختلف تفاصيل صغيرة عن الأصل." : "The whole picture was drawn anew by AI, so small details may differ from the original."}_`;
+  return `${clean}\n\n_${ar ? "الصورة كلها رُسمت من جديد بالذكاء الاصطناعي، فقد تختلف تفاصيل صغيرة عن الأصل." : "The whole picture was drawn anew by AI, so small details may differ from the original."}_${end}`;
 }
 
 /** What editing tools do on the original pixels; the image model would draw the whole picture again. */

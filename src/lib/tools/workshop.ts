@@ -682,6 +682,7 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
       ...base.parameters,
       properties: {
         ...p.properties,
+        aspect_ratio: { ...(p.properties.aspect_ratio as object), description: "Only if the user asks for another shape; leave it out otherwise." },
         area: { type: "array", items: { type: "number" }, description: "Where the change is: [left, top, right, bottom] in percent of the picture, generously. Always give it unless `whole`." },
         whole: { type: "boolean", description: "true only if the user wants the ENTIRE picture different (art style, day to night, a new scene): then all of it is drawn anew" },
       },
@@ -694,10 +695,16 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
       if (!image || r.images!.length !== 1 || image.design) return r;
       const anew = `The WHOLE picture was drawn again by AI (${image.width}×${image.height}), so small things everywhere may differ from the original. Say this to the user in plain words; never say "the rest is unchanged".`;
       const all = (more = ""): typeof r => ({ ...r, drawn: "all", text: `${r.text}\n${anew}${more}` });
-      // Another shape than the original can't be put back on it.
-      if (args.aspect_ratio) return all();
       try {
         const [old, fresh] = await Promise.all([bring(first, o, ctx), bring("new", { ...o, files: new Map([["new", image.url]]) }, ctx)]);
+        // Another shape than the original can't be put back on it (a shape is often given without need).
+        if (args.aspect_ratio) {
+          const sharp = (await import("sharp")).default;
+          const m = await sharp(old).metadata();
+          const turned = (m.orientation ?? 1) > 4;
+          const shape = ((turned ? m.height : m.width) ?? 1) / ((turned ? m.width : m.height) ?? 1);
+          if (Math.abs((image.width ?? 1) / (image.height ?? 1) / shape - 1) > 0.04) return all();
+        }
         const { box } = await openWorkshop(o.uid, o.chat, o.later, ctx.signal);
         const [a, b] = [`old.${kindOf(old, "")}`, `new.${kindOf(fresh, "")}`];
         const dir = `patch_${key(image.id)}`;

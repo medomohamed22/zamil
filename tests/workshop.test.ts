@@ -226,5 +226,7 @@ describe("editing a photo and drawing with AI are two different things", () => {
     expect(said).toContain("رُسمت من جديد");
     expect(sayDrawn("Added a hat.", "part")).toContain("rest is your original");
     expect(sayDrawn("Done.", null)).toBe("Done.");
+    expect(sayDrawn("تم.\n\n<<suggest: أ | ب>>", "all").endsWith("<<suggest: أ | ب>>")).toBe(true);
+    expect(sayDrawn("النضارة مرسومة بالذكاء الاصطناعي.", "part")).toBe("النضارة مرسومة بالذكاء الاصطناعي.");
   });
 });

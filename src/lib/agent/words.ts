@@ -44,4 +44,4 @@ export const editingDoes = (prompt: string): boolean =>
   /\b(move|shift|slide|reposition|relocate|nudge|bring|place|put)\b.{0,160}\b(right|left|up|down|behind|front|forward|back|closer|away|side)\b|\b(remove|erase|delete|take away|get rid of|crop|rotate|straighten|flip|mirror|resize|enlarge|shrink|recolou?r|brighten|darken|blur|sharpen|cut ?out)\b|\b(change|make|turn|replace|swap)\b.{0,60}\b(colou?r|background|brighter|darker|larger|bigger|smaller|transparent)\b/i.test(prompt);
 
 /** "[Your file](certificate.pdf)" leads nowhere (files come as cards): only its words stay. */
-export const noFileLinks = (text: string): string => text.replace(/\[([^\]\n]{1,120})\]\((?!https?:|mailto:|tel:|#|\/)[^()\s]*(?:\.(?:pdf|psd|svg|png|jpe?g|zip|ai|eps|docx|xlsx|pptx)|(?:file|img|up)_[a-z0-9]+)\)/giu, "$1");
+export const noFileLinks = (text: string): string => text.replace(/\[([^\]\n]{1,120})\]\((?!https?:|mailto:|tel:|#|\/)[^()\s]*(?:\.(?:pdf|psd|svg|png|jpe?g|zip|ai|eps|docx|xlsx|pptx)|(?:file|img|up|doc|web)_[a-z0-9]+)\)/giu, "$1");

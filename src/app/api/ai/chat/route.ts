@@ -1,6 +1,6 @@
 import { tidyReply } from "@/lib/agent/tidy";
 import { after, NextResponse, type NextRequest } from "next/server";
-import { fitToBudget } from "@/lib/agent/context";
+import { estimateContentTokens, estimateTextTokens, fitToBudget } from "@/lib/agent/context";
 import { generateLocalDemo } from "@/lib/agent/demo";
 import { runAgent } from "@/lib/agent/loop";
 import { learnFrom } from "@/lib/agent/learn";
@@ -23,7 +23,7 @@ import {
   parseProject,
   projectTurns,
 } from "@/lib/agent/request";
-import { summarizeTurns, summaryTurns } from "@/lib/agent/compact";
+import { KEEP, memoryTurns, summarizeTurns, summaryTurns, WINDOW, workingMemory } from "@/lib/agent/compact";
 import type { AgentErrorCode, AgentEvent, AgentReply, ChatTurn } from "@/lib/agent/types";
 import { baseUrlFromEnv, MetaApiError } from "@/lib/meta/client";
 import { budgetState, packSpent, turnCapMicros } from "@/lib/ai/budget";
@@ -274,8 +274,10 @@ export async function POST(req: NextRequest) {
   const prevSummary = parseSummary(body.summary);
   // When the history no longer fits, cut down to ~60% so the summary (and the
   // cache miss it causes) happens once every several turns, not on every turn.
-  let kept = fitToBudget(labeled, { budget: HISTORY_BUDGET });
-  if (kept.length < labeled.length) kept = fitToBudget(labeled, { budget: Math.round(HISTORY_BUDGET * 0.6) });
+  // The test edition has a larger window, and on request it is tidied earlier.
+  const room = beta && !trial ? (body.compact === true ? KEEP : WINDOW) : HISTORY_BUDGET;
+  let kept = fitToBudget(labeled, { budget: room });
+  if (kept.length < labeled.length) kept = fitToBudget(labeled, { budget: beta && !trial ? (body.compact === true ? 8_000 : KEEP) : Math.round(HISTORY_BUDGET * 0.6) });
   const dropped = labeled.slice(0, labeled.length - kept.length);
   const started = Date.now();
   const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
@@ -322,14 +324,17 @@ export async function POST(req: NextRequest) {
     let newSummary: { text: string; upToId: string } | undefined;
     const lastDropped = dropped[dropped.length - 1];
     if (dropped.length > 0 && lastDropped?.id) {
+      const step = { id: "compact", name: "compact_memory" };
+      if (beta) emit({ type: "tool", step: { ...step, status: "running" } });
       try {
-        summary = await summarizeTurns(auth, driverModel(onClaude), prevSummary, dropped, runSignal, meter.add);
+        summary = await (beta ? workingMemory : summarizeTurns)(auth, beta ? model : driverModel(onClaude), prevSummary, dropped, runSignal, meter.add);
         newSummary = { text: summary, upToId: lastDropped.id };
       } catch {
-        // Keep going without a new summary (older messages are just dropped).
+        // Keep going without a new summary: the older messages are still in the chat and are taken in next time.
       }
+      if (beta) emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
     }
-    const turns = [...projectTurns(project), ...(summary ? summaryTurns(summary) : []), ...kept];
+    const turns = [...projectTurns(project), ...(summary ? (beta ? memoryTurns : summaryTurns)(summary) : []), ...kept];
     const system = systemPromptParts(tools, loadSkills(), new Date(), memories, validTz(body.tz));
     // Close to the question, where the small model follows it best.
     if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
@@ -381,6 +386,8 @@ export async function POST(req: NextRequest) {
       clientId,
       memories,
       projectId: project?.id,
+      // A longer memory is read again at every step (mostly from the cache); the dollar limit still holds.
+      ...(beta && !trial ? { maxTurnTokens: 900_000 } : {}),
       ...(trial ? { maxReplyTokens: FREE_TRIAL.replyTokens, maxSteps: 4, noEscalate: true } : {}),
       toolGroups,
       preloadGroups: [
@@ -473,6 +480,7 @@ export async function POST(req: NextRequest) {
     // The Android app up to 1.5.0 has no draft card: there the draft is part of the text.
     if (reply.draft && body.client === "android" && !(Array.isArray(body.caps) && body.caps.includes("draft"))) reply.text = `${[reply.draft.subject && `**${reply.draft.subject}**`, reply.draft.body, "---", reply.text].filter(Boolean).join("\n\n")}`;
     if (newSummary) reply.summary = newSummary;
+    if (beta && !trial) reply.context = { used: kept.reduce((n, t) => n + estimateContentTokens(t.content), 0) + estimateTextTokens(summary ?? "") + estimateTextTokens(reply.text), limit: WINDOW };
     const learn = learnFrom({
       tools: result.toolsUsed,
       toolErrors: result.toolErrors,

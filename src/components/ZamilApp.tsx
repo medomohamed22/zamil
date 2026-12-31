@@ -46,6 +46,7 @@ const LibraryView = dynamic(() => import("@/components/LibraryView").then((m) =>
 const ProjectsView = dynamic(() => import("@/components/ProjectsView").then((m) => m.ProjectsView));
 import { PlansCard } from "@/components/PlansCard";
 import { UsageRing } from "@/components/UsageRing";
+import { ChatMemory } from "@/components/ChatMemory";
 import { BetaBar, BetaCard, BETA_STOP, chosenModel } from "@/components/BetaBar";
 import { SitesCard } from "@/components/SiteCards";
 import { siteCall } from "@/lib/client/sites";
@@ -801,13 +802,15 @@ export default function ZamilApp() {
         });
         const summary = event.reply.summary;
         const groups = event.reply.toolGroups;
-        if (summary || groups?.length) {
+        const context = event.reply.context;
+        if (summary || groups?.length || context) {
           setChats((prev) =>
             prev.map((c) =>
               c.id === chatId
                 ? {
                     ...c,
-                    ...(summary ? { summary } : {}),
+                    ...(summary ? { summary, compactNext: undefined } : {}),
+                    ...(context ? { context } : {}),
                     // Newest last, at most 4: the groups this chat keeps loaded.
                     ...(groups?.length ? { toolGroups: [...(c.toolGroups ?? []).filter((g) => !groups.includes(g)), ...groups].slice(-4) } : {}),
                   }
@@ -1011,6 +1014,7 @@ export default function ZamilApp() {
         body: JSON.stringify({
           messages: afterSummary(historyForApi, chatSummary),
           ...(chatSummary ? { summary: chatSummary.text } : {}),
+          ...(chats.find((c) => c.id === chatId)?.compactNext ? { compact: true } : {}),
           chatId,
           ...(chats.find((c) => c.id === chatId)?.toolGroups?.length ? { toolGroups: chats.find((c) => c.id === chatId)!.toolGroups } : {}),
           ...(opts.regenerate ? { regenerate: true } : {}),
@@ -1695,7 +1699,7 @@ export default function ZamilApp() {
             </span>
           )}
           {account && view === "chat" && (
-            isBeta() ? <BetaBar lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpen={() => go("settings")} /> : <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
+            isBeta() ? <BetaBar lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpen={() => go("settings")} memory={activeChat && activeChat.messages.length > 0 ? <ChatMemory key={activeChat.id} lang={lang} chat={activeChat} onTidy={(on) => setChats((prev) => prev.map((c) => (c.id === activeChat.id ? { ...c, compactNext: on || undefined } : c)))} /> : null} /> : <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
           )}
           {view === "chat" && (!activeChat || activeChat.messages.length === 0) && (
             <button

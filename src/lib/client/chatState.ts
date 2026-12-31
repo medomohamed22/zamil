@@ -193,7 +193,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
   // (Vercel limits request bodies to 4.5 MB): photos are sent only for the
   // two most recent user turns that have any, document text only for the
   // three most recent user turns that have documents.
-  const recent = msgs.slice(-60);
+  const recent = msgs.slice(isBeta() ? -300 : -60);
   // Long documents: send the parts that answer the latest question.
   const lastUser = [...recent].reverse().find((m) => m.role === "user");
   const question = lastUser?.text ?? "";
@@ -298,7 +298,7 @@ export function fileRefsForApi(msgs: ChatMessage[]): { id: string; url: string }
   return msgs
     .flatMap((m) => m.files ?? [])
     .flatMap((f) => (f.id && f.url?.startsWith("https://") ? [{ id: f.id, url: f.url }] : []))
-    .slice(-12);
+    .slice(isBeta() ? -40 : -12);
 }
 
 export function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string }[] {
@@ -306,7 +306,8 @@ export function imageRefsForApi(msgs: ChatMessage[]): { id: string; url: string 
     .flatMap((m) => m.images ?? [])
     // Inline images, or stored ones (signed https URLs, kept 30 days).
     .filter((i) => i.url.startsWith("data:image/") || i.url.startsWith("https://"))
-    .slice(-3)
+    // Links are light; pictures sent whole are not.
+    .slice(isBeta() && msgs.every((m) => (m.images ?? []).every((i) => i.url.startsWith("https://"))) ? -24 : -3)
     .map((i) => ({ id: i.id, url: i.url }));
 }
 

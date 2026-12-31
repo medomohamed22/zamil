@@ -149,6 +149,9 @@ export interface ChatConversation {
   temporary?: boolean;
   /** Server-made summary of the oldest messages (up to and including upToId). */
   summary?: { text: string; upToId: string };
+  context?: { used: number; limit: number };
+  /** Asked to tidy the memory with the next message. */
+  compactNext?: boolean;
   /** Tool groups this chat has used; sent back so the tool list (cached prompt prefix) stays stable. */
   toolGroups?: string[];
   createdAt: number;

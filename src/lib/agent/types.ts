@@ -186,6 +186,8 @@ export interface AgentReply {
   space?: SpaceCard[];
   /** Summary of older turns the client should keep and send next time. */
   summary?: { text: string; upToId: string };
+  /** How full the chat's window is (tokens, estimated). */
+  context?: { used: number; limit: number };
 }
 
 /** One tool call as the UI shows it (Claude-style step list). */

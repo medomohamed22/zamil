@@ -75,11 +75,28 @@ def pick_font(name, text, notes):
     return path
 
 
+PLAIN = ["-liga", "-clig", "-dlig"]
+_joins = {}
+
+
+def apart(text, path):
+    """Marks (U+E000) where a font would melt two letters into one ("fi"): programs disagree about those, and such
+    a letter can't be typed over in a pdf. The drawing program gets a separator there; the files switch it off."""
+    f = ImageFont.truetype(path, 200, layout_engine=ImageFont.Layout.RAQM)
+    out = ""
+    for a, b in zip(text, text[1:] + " "):
+        k = (path, a, b)
+        if k not in _joins:
+            _joins[k] = a.isalpha() and b.isalpha() and (a + b in ("fi", "fl", "ff", "fj", "ft", "fb", "fh", "fk", "Th") or abs(f.getlength(a + b) - f.getlength(a + b, features=PLAIN)) > 0.5)
+        out += a + ("\ue000" if _joins[k] else "")
+    return out
+
+
 def measure(text, path, size, track):
     f = ImageFont.truetype(path, 200, layout_engine=ImageFont.Layout.RAQM)
     rtl = bool(RTL.search(text))
     k = size / 200
-    kw = {"direction": "rtl"} if rtl else {}
+    kw = {"direction": "rtl"} if rtl else {"features": PLAIN}
     w = f.getlength(text or " ", **kw) * k + (0 if rtl else track * size * max(0, len(text) - 1))
     b = f.getbbox(text or " ", anchor="ls", **kw)
     return w, b[1] * k, b[3] * k  # width, top (negative), bottom of the ink
@@ -168,8 +185,8 @@ def picture(l):
     return im
 
 
-def draw(l, u, defs):
-    """One layer as svg."""
+def draw(l, u, defs, own=False):
+    """One layer as svg (own: for our drawing program, which needs letters set apart to be placed one by one)."""
     t = l["type"]
     label = f'inkscape:label="{escape(str(l.get("name") or l["id"]))}"'
     op = f' opacity="{float(l["opacity"]):.3f}"' if l.get("opacity") not in (None, 1) else ""
@@ -182,10 +199,19 @@ def draw(l, u, defs):
             x = o["x"] if a == "start" else o["x"] + o["w"] / 2 if a == "middle" else o["x"] + o["w"]
             # The drawing program needs these marks to put numbers in the right order; the finished svg goes without.
             # (And without the last one, the end of a line would join the start of the next.)
-            words = f"\u202b{o['t']}\u202c" + ("\u200c" if o is not s["lines"][-1] else "") if s["rtl"] else o["t"]
+            words = f"\u202b{o['t']}\u202c" + ("\u200c" if o is not s["lines"][-1] else "") if s["rtl"] else apart(o["t"], s["path"])
+            if own and s["track"] and "\ue000" in words:
+                f = ImageFont.truetype(s["path"], 200, layout_engine=ImageFont.Layout.RAQM)
+                k, at, xs = s["size"] / 200, o["x"], []
+                for i, c in enumerate(o["t"]):
+                    n = o["t"][i + 1] if i + 1 < len(o["t"]) else ""
+                    xs.append(f"{at:.3f}")
+                    at += (f.getlength(c + n, features=PLAIN) - (f.getlength(n, features=PLAIN) if n else 0)) * k + s["track"] * s["size"]
+                rows += f'<tspan text-anchor="start" letter-spacing="0" x="{" ".join(xs)}" y="{o["y"]:.3f}">{escape(o["t"])}</tspan>'
+                continue
             rows += f'<tspan x="{x:.3f}" y="{o["y"]:.3f}">{escape(words)}</tspan>'
         sp = f' letter-spacing="{s["track"] * s["size"]:.3f}"' if s["track"] else ""
-        return f'<text id="{l["id"]}" {label}{op} xml:space="preserve" text-anchor="{a}"{" direction=" + chr(34) + "rtl" + chr(34) if s["rtl"] else ""} font-family="{escape(s["family"])}" font-weight="{s["weight"]}" font-style="{"italic" if s["italic"] else "normal"}" font-size="{s["size"]:.3f}"{sp} fill="{colour(l.get("color"))}">{rows}</text>'
+        return f'<text id="{l["id"]}" {label}{op} xml:space="preserve" text-anchor="{a}"{" direction=" + chr(34) + "rtl" + chr(34) if s["rtl"] else ""} font-family="{escape(s["family"])}" font-weight="{s["weight"]}" font-style="{"italic" if s["italic"] else "normal"}" font-size="{s["size"]:.3f}"{sp}{"" if s["rtl"] else " style=" + chr(34) + "font-variant-ligatures:none" + chr(34)} fill="{colour(l.get("color"))}">{rows}</text>'
     x, y, w, h = (float(l.get(k, 0)) * u for k in "xywh")
     st = f' stroke="{colour(l["stroke"])}" stroke-width="{float(l.get("strokeWidth", 0.5)) * u:.3f}"' if l.get("stroke") else ""
     if t == "line":
@@ -240,7 +266,7 @@ def resvg(jobs, fonts):
     """Draw many svgs at once: [(svg text, width in pixels, file)]."""
     js = next(p for p in (os.path.join(HERE, "resvg.cjs"), os.path.join(HERE, ".resvg.cjs")) if os.path.exists(p))
     q = design.tmp(".json")
-    json.dump({"fonts": sorted(fonts), "jobs": [{"svg": s, "width": w, "out": o} for s, w, o in jobs]}, open(q, "w"))
+    json.dump({"fonts": sorted(fonts), "jobs": [{"svg": s.replace("\ue000", "\u200c"), "width": w, "out": o} for s, w, o in jobs]}, open(q, "w"))
     r = subprocess.run(["node", js, q], capture_output=True, text=True, timeout=150)
     if r.returncode:
         stop(f"Drawing failed: {(r.stderr or r.stdout)[-300:]}")
@@ -370,7 +396,7 @@ def build(spec, name, formats):
     size = (f"{w:g}px", f"{h:g}px") if unit == "px" else (f"{w:g}mm", f"{h:g}mm")
     pw = max(1, round(W * px))
     os.makedirs("parts", exist_ok=True)
-    jobs = [(page_svg(W, H, size, d, b), pw, f"parts/{i}.png") for i, (_, _, d, b) in enumerate(parts)]
+    jobs = [(page_svg(W, H, size, d, draw(by[p], u, [], True) if p in by and by[p]["type"] == "text" else b), pw, f"parts/{i}.png") for i, (p, _, d, b) in enumerate(parts)]
     resvg(jobs, fonts)
     pics = [Image.open(f"parts/{i}.png").convert("RGBA") for i in range(len(parts))]
     page = Image.new("RGBA", pics[0].size, (255, 255, 255, 255))
@@ -415,7 +441,7 @@ def build(spec, name, formats):
         print(json.dumps({"NOT SAVED": bad[:12], **({"notes": notes} if notes else {}), "layers": listing, "look_at": ["full.png"]}, ensure_ascii=False))
         sys.exit(1)
     defs = [x for p in parts for x in p[2]]
-    svg = page_svg(W, H, size, defs, "".join(p[3] for p in parts)).replace("\u202b", "").replace("\u202c", "")
+    svg = page_svg(W, H, size, defs, "".join(p[3] for p in parts)).replace("\u202b", "").replace("\u202c", "").replace("\ue000", "")
     files, seen = [], []
     page.save(f"{name}.png", dpi=(dpi, dpi))
     if "png" in formats:

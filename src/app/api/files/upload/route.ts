@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { SpendMeter } from "@/lib/ai/spend";
+import { isDesignFile } from "@/lib/designFile";
 import { kindOf } from "@/lib/extract";
 import { authSession } from "@/lib/server/pi";
 import { sharedLimit } from "@/lib/server/rateLimit";
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
   if (size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
   // Files Studio made on the device, only passing through to be downloaded.
   const made = b.made === true && /^(video\/(mp4|webm)|image\/(gif|png|jpeg)|audio\/(mpeg|wav))$/.test(mime);
-  if (!made && !kindOf(name, mime)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
+  if (!made && !kindOf(name, mime) && !isDesignFile(name)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
   if (!(await sharedLimit("upload", session.uid, 40, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     return NextResponse.json(await startUpload(session.uid, { name, mime, size }));

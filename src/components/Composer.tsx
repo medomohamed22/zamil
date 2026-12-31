@@ -4,6 +4,8 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
+import { DESIGN_ACCEPT, isDesignFile } from "@/lib/designFile";
+import { isBeta } from "@/lib/edition";
 import { MAX_FILE_BYTES, openFile, ReadError, uploadFile } from "@/lib/client/readFile";
 import { isMedia } from "@/lib/studioFile";
 import { canUseStudio, keepMedia, lookAtMedia } from "@/lib/client/studio";
@@ -125,6 +127,7 @@ export function Composer({
       // The original goes up as it is; the message can be sent from then on.
       const id = await uploadFile(file, (p) => patch({ textInfo: `${p}%` }));
       patch({ extract: "ready", file: id, textInfo: undefined });
+      if (isDesignFile(file.name)) return;
       // Its text arrives a little later (for later questions and search), also if the message is already sent.
       const r = await openFile(id).catch(() => null);
       if (r?.text) {
@@ -174,7 +177,8 @@ export function Composer({
         mime: f.type || "application/octet-stream",
         size: f.size,
       };
-      if (f.type.startsWith("image/")) {
+      if (isDesignFile(f.name)) att.mime = "application/octet-stream";
+      if (f.type.startsWith("image/") && !isDesignFile(f.name)) {
         att.dataUrl = await downscaleImage(f);
       } else {
         att.extract = "reading";
@@ -306,7 +310,7 @@ export function Composer({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,video/*,audio/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html"
+              accept={`image/*,video/*,audio/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html${isBeta() ? `,${DESIGN_ACCEPT}` : ""}`}
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}

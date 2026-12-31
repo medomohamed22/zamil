@@ -10,12 +10,14 @@ import { join } from "node:path";
 import { APIError, Sandbox } from "@vercel/sandbox";
 
 /** Change the number when workshop/setup.sh changes. */
-const BASE = "zamil-workshop-v1";
+const BASE = "zamil-workshop-v2";
 export const WORK = "/work";
 /** A machine lives this long after it was last used. */
 const LIVE_MS = 8 * 60_000;
 export const RUN_MS = 150_000;
 
+/** Our own programs, brought to every copy. */
+const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "psd.cjs", "resvg.cjs"];
 const file = (name: string) => readFileSync(join(process.cwd(), "workshop", name), "utf8");
 const status = (e: unknown) => (e instanceof APIError ? e.response.status : 0);
 
@@ -63,7 +65,7 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
   try {
     await running?.delete().catch(() => undefined);
     const box = await Sandbox.fork({ sourceSandbox: BASE, name, persistent: false, timeout: LIVE_MS, networkPolicy: "deny-all", resources: { vcpus: 2 }, signal });
-    await box.writeFiles([{ path: `${WORK}/.design.py`, content: file("design.py") }]);
+    await box.writeFiles(HELPERS.map((name) => ({ path: `${WORK}/.${name}`, content: file(name) })));
     return { box, fresh: true };
   } catch (e) {
     console.error(JSON.stringify({ event: "workshop_open_failed", status: status(e), error: e instanceof Error ? e.message.slice(0, 300) : "" }));

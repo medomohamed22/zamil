@@ -34,7 +34,7 @@ export async function layersOf(ctx: ToolContext, id: string): Promise<DesignSpec
 }
 
 export function describeLayers(spec: DesignSpec): string {
-  if (!spec.layers.length) return `It has no layers: it is the clean picture.${isBeta() ? " To change words that are part of it: change_design_text (tool group workshop) with this picture's id." : ""}`;
+  if (!spec.layers.length) return `It has no layers: it is the clean picture.${isBeta() ? " To change words that are part of it: change_design (tool group workshop) with this picture's id." : ""}`;
   return `Its layers, bottom to top: ${spec.layers
     .map((l, i) => `${i + 1}. ${l.type}${l.type === "text" ? ` "${l.text.replace(/\s+/g, " ").slice(0, 60)}"` : l.type === "effect" ? ` ${l.effect}` : ""}`)
     .join("; ")}. Change any of them with edit_design.`;

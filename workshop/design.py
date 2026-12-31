@@ -9,6 +9,7 @@
   design write FILE -o OUT --box L,T,R,B --text NEW --font NAME [--color #hex] [--align …]
   design place FILE -o OUT --box L,T,R,B --image LOGO.png
   design fonts FILE --line 7 [--old "TEXT"]   the installed fonts that look most like it
+  design open FILE                      what to work on: the best design inside a zip
   design export FILE -o OUT [--size keep|A4|A3|A5|Letter|WxH(mm)] [--fit cover|contain] [--dpi 300] [--page 1]
 
 replace finds font, size, colour, baseline and side by itself, checks its own work, and fails (saving nothing) when
@@ -329,7 +330,7 @@ def text_lines(kind, thing, pno, px):
                 c = sp[0]["color"]
                 col = np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float)
                 ps = [{"r": [v * s for v in x["bbox"]], "c": col} for x in sp]
-                lines.append({"p": ps, "r": bounds(ps), "c": col, "h": sp[0]["size"] * s * 0.6, "live": True, "text": "".join(x["text"] for x in l["spans"]).strip(), "conf": 100, "font": sp[0]["font"]})
+                lines.append({"p": ps, "r": bounds(ps), "c": col, "h": sp[0]["size"] * s * 0.6, "live": True, "text": "".join(x["text"] for x in l["spans"]).strip(), "conf": 100, "font": sp[0]["font"], "size": sp[0]["size"] * s, "base": sp[0]["origin"][1] * s})
         found = group(pieces_vector(page, px))
         if len(found) + len(lines) < 2 and page.get_images():
             found = group(pieces_raster(px), 80)
@@ -524,6 +525,10 @@ def by_letters(px, ln, old, top=6):
     return out[:top]
 
 
+# The same words as real letters, for files that stay vector: whoever opens the pdf in a design program can type over them.
+LIVE = {}
+
+
 def text_pdf(text, font, colour, size_px=400, spacing=0.0):
     """The text as outlines on its own PDF page (shaping, kerning and Arabic by Pango); returns (doc, ink rect)."""
     _, fam, style = font
@@ -542,6 +547,10 @@ def text_pdf(text, font, colour, size_px=400, spacing=0.0):
     pdf = tmp(".pdf")
     run("inkscape", svg, "--export-type=pdf", "--export-text-to-path", f"--export-filename={pdf}")
     d = fitz.open(pdf)
+    if not rtl:
+        real = tmp(".pdf")
+        run("inkscape", svg, "--export-type=pdf", f"--export-filename={real}")
+        LIVE[id(d)] = fitz.open(real)
     k = d[0].rect.width / W
     r = fitz.Rect()
     for x in d[0].get_drawings():
@@ -598,6 +607,7 @@ def plan(px, b, a):
 
 
 def plan_line(px, ln, lines, text, a, old):
+    tint = dict(split(v) for v in getattr(a, "tint", None) or [])
     """The new text for one numbered line: font, size, baseline, side and place, all taken from the old one."""
     W = px.shape[1]
     mask, b = line_mask(px, ln)
@@ -607,7 +617,15 @@ def plan_line(px, ln, lines, text, a, old):
     r = [b[0] + int(xs.min()), b[1] + int(ys.min()), b[0] + int(xs.max()) + 1, b[1] + int(ys.max()) + 1]
     crop = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     note, score, letters = [], 1.0, False
-    if a.font:
+    own = None
+    if ln.get("live") and not a.font:
+        try:
+            own = find_font(re.sub(r"^[A-Z]{6}\+", "", ln["font"]).replace("-", " "))
+        except SystemExit:
+            pass
+    if own:
+        font = own
+    elif a.font:
         font = find_font(a.font)
         score = 0.0
         if old and covers(font[0], old):
@@ -632,7 +650,9 @@ def plan_line(px, ln, lines, text, a, old):
         font = next((f for f in (find_font(n) for n in (["Cairo"] if plainish else ["Amiri"]) + ["Noto Sans"]) if covers(f[0], text)), font)
         note.append(f"the design's font has no letters for this text, so {font[1]} was used")
         score = 0.0
-    colour = a.color or hexed(ln["c"])
+    colour = tint.get(str(ln["n"])) or a.color or hexed(ln["c"])
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+        sys.exit("Write a colour like #1a2b3c.")
     ow, oh = r[2] - r[0], r[3] - r[1]
     spacing = 0.0
     if letters and score:
@@ -646,6 +666,8 @@ def plan_line(px, ln, lines, text, a, old):
     same = ink_image(font[0], old, 600) if old and score > 0.75 else None
     if letters and score:
         size, baseline = 600 * em, float(np.median([p["r"][3] for p in ln["p"]]))
+    elif own and ln.get("size"):
+        size, baseline = ln["size"], ln["base"]
     elif same is not None:
         size, baseline = 600 * ow / same[0].shape[1], r[1] + same[1] * (oh / same[0].shape[0])
     else:
@@ -1170,7 +1192,10 @@ def put(kind, thing, pno, w, d, ir, to):
         return put_raster(thing, d, ir, to)
     page = thing[pno - 1]
     s = w / page.rect.width
-    page.show_pdf_page(fitz.Rect(*[v / s for v in to]), d, 0, clip=ir, keep_proportion=False)
+    e = ir + (-0.15 * ir.height, -0.15 * ir.height, 0.15 * ir.height, 0.15 * ir.height)
+    fx, fy = (to[2] - to[0]) / s / ir.width, (to[3] - to[1]) / s / ir.height
+    at = fitz.Rect(to[0] / s + (e.x0 - ir.x0) * fx, to[1] / s + (e.y0 - ir.y0) * fy, to[2] / s + (e.x1 - ir.x1) * fx, to[3] / s + (e.y1 - ir.y1) * fy)
+    page.show_pdf_page(at, LIVE.get(id(d), d), 0, clip=e, keep_proportion=False)
     return thing
 
 
@@ -1235,7 +1260,7 @@ def cmd_export(a):
     print(json.dumps({"saved": a.out, "bytes": os.path.getsize(a.out)}))
 
 
-def resolve(path):
+def resolve(path, flat=True):
     """A download as it comes: the best design inside a zip, and photoshop files as a flat picture."""
     if ext(path) == "zip":
         import zipfile
@@ -1255,11 +1280,11 @@ def resolve(path):
                 if ext(f) in ("ai", "eps", "svg", "pdf"):
                     open_vector(f)
                 print(f"opened from the zip: {f}" + (f" (also inside: {', '.join(x for x in all_ if x != f)[:300]})" if len(all_) > 1 else ""))
-                return resolve(f)
+                return resolve(f, flat)
             except (SystemExit, Exception):
                 continue
         sys.exit("No design in this zip could be opened.")
-    if ext(path) == "psd":
+    if ext(path) == "psd" and flat:
         out = os.path.splitext(path)[0] + "_flat.png"
         if not os.path.exists(out):
             from psd_tools import PSDImage
@@ -1295,17 +1320,24 @@ def main():
         if name == "replace":
             q.add_argument("--set", action="append", metavar="N=TEXT")
             q.add_argument("--drop", action="append", metavar="N")
+            q.add_argument("--tint", action="append", metavar="N=#hex")
         if name == "place":
             q.add_argument("--image", required=True)
         if name == "export":
             q.add_argument("--size", default="keep")
             q.add_argument("--fit", default="cover", choices=["cover", "contain"])
             q.add_argument("--dpi", type=int, default=300)
+    q = s.add_parser("open")
+    q.add_argument("file")
     a = p.parse_args()
+    if a.cmd == "open":
+        f = resolve(a.file, flat=False)
+        return print("FILE " + f)
     if not os.path.exists(a.file):
         sys.exit(f"No file {a.file}. Files here: {', '.join(sorted(os.listdir('.')))[:400]}")
     a.file = resolve(a.file)
     {"info": cmd_info, "fonts": cmd_fonts, "export": cmd_export}.get(a.cmd, cmd_change)(a)
 
 
-main()
+if __name__ == "__main__":
+    main()

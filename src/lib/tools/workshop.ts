@@ -23,7 +23,7 @@ const MIMES: Record<string, string> = {
   zip: "application/zip",
 };
 const PICTURES = /\.(png|jpe?g|webp)$/i;
-const MAX_OUT = 24_000_000;
+const MAX_OUT = 48_000_000;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** A plain file name inside the work folder: no paths out of it, nothing hidden. */
 export const inWork = (v: unknown): string | null => {
@@ -113,7 +113,7 @@ async function give(box: Sandbox, names: unknown[], said: string[], o: Shared, c
     const f = await read(box, v, said, ctx);
     if (!f) continue;
     if (f.bytes.length > MAX_OUT) {
-      said.push(`${f.name} is larger than 24 MB: make it smaller first.`);
+      said.push(`${f.name} is larger than 48 MB: make it smaller first.`);
       continue;
     }
     const short = f.name.split("/").at(-1)!;
@@ -137,110 +137,337 @@ async function give(box: Sandbox, names: unknown[], said: string[], o: Shared, c
 const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 const PAPER = /^(A3|A4|A5|Letter|\d{2,4}x\d{2,4})$/i;
 
+const HEX = /^#?[0-9a-f]{6}$/i;
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const fileName = (v: unknown, or: string) => (inWork(v) ?? or).split("/").at(-1)!.replace(/\.\w{2,4}$/, "").slice(0, 60) || or;
+const key = (v: string) => createHash("sha256").update(v.split("?")[0]).digest("hex").slice(0, 10);
+const HANDED = "The user has it now. Look at the pictures; only if something is wrong, correct it and send it again with give: true.";
+const NOT_YET = "THE USER HAS NOTHING YET.";
+
+/** The files the last successful step made, listed by our programs in made.txt. */
+async function giveMade(box: Sandbox, dir: string, said: string[], o: Shared, ctx: ToolContext) {
+  const made = (await runInWorkshop(box, `cat ${dir}/made.txt 2>/dev/null`, ctx.signal)).out.split("\n").map((x) => x.trim()).filter((x) => /\.\w{2,4}$/.test(x));
+  if (!made.length) return null;
+  return give(box, made.map((f) => `${dir}/${f}`), said, o, ctx);
+}
+
+async function start(o: Shared, ctx: ToolContext) {
+  if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) throw new Error("The workshop was used very often in the last hour. Finish with what you have.");
+  return openWorkshop(o.uid, o.chat, o.later, ctx.signal);
+}
+
+const answer = (said: string[], out: { images: ProducedImage[]; files: ProducedFile[] } | null, viewImages: string[] = []) => ({
+  text: said.join("\n"),
+  ...(out?.images.length ? { images: out.images } : {}),
+  ...(out?.files.length ? { files: out.files } : {}),
+  ...(viewImages.length ? { viewImages } : {}),
+});
+
 /**
- * Changing words on a finished design in two or three plain steps, without writing commands: open (lines come back
- * numbered), change (checked by the program: it saves nothing if old letters stay visible), give.
+ * Changing a finished design in two or three plain steps, without writing commands: open (its lines or layers come
+ * back numbered), change (checked by the program: it saves nothing when something went wrong), give.
  */
-export function designTextTool(o: Shared): Tool {
+export function changeDesignTool(o: Shared): Tool {
   return {
-    name: "change_design_text",
+    name: "change_design",
     description:
-      "Change words on a finished design (certificate, card, poster, invoice; zip, ai, eps, svg, psd, pdf, png, jpg) and keep everything else as it is. Step 1: only `file` → the lines of text come back numbered, with a picture. Step 2: same `file` + `changes` → font, size, colour and place are matched, the result is checked and shown to you. Step 3: `give: true` → the user gets a picture and a pdf. Use this before anything else for such requests.",
+      "Change a finished design file and keep everything else as it is: words, colours, pictures, hiding or moving parts. For photoshop files (psd, all layers stay), ai, eps, svg, pdf, png, jpg, and a zip with one of them. Step 1: only `file` → its lines or layers come back numbered, with a picture. Step 2: same `file` + `changes` → done exactly, checked, and shown to you. Step 3: `give: true` → the user gets the files. Use this before anything else for such requests.",
     parameters: {
       type: "object",
       properties: {
         file: { type: "string", description: "The original: an id (img_…, upload_…, up_…, file_…) or the download address exactly as a connected site gave it. The same value in every step." },
         changes: {
           type: "array",
-          maxItems: 12,
+          maxItems: 16,
           description: "All changes together, always counted from the original.",
           items: {
             type: "object",
             properties: {
-              line: { type: "integer", description: "Its blue number in the picture" },
-              was: { type: "string", description: "What is written there now, letter by letter, as you see it in the picture (the font is matched from it)" },
-              now: { type: "string", description: "The new words. Empty: only take the old ones away." },
+              n: { type: "integer", description: "The number from step 1" },
+              was: { type: "string", description: "For words: what is written there now, letter by letter, as you see it in the picture" },
+              now: { type: "string", description: "For words: the new words. \\n starts a new line. Leave out to keep the words." },
+              color: { type: "string", description: "New colour of this text or plain shape, #rrggbb" },
+              hide: { type: "boolean", description: "Take it away" },
+              show: { type: "boolean", description: "psd only: show a hidden layer" },
+              image: { type: "string", description: "Id of a picture (img_…, upload_…) to put here instead. In a psd: n is the picture's layer. In other files: give `box` too." },
+              box: { type: "array", items: { type: "number" }, description: "Only with image outside a psd: left, top, right, bottom in percent of the page" },
+              move: { type: "array", items: { type: "number" }, description: "psd only: [right, down] in percent of the page" },
             },
-            required: ["line", "was", "now"],
           },
         },
-        font: { type: "string", description: "Only if the matched font looked wrong" },
+        font: { type: "string", description: "Only if asked for, or the matched font looked wrong" },
         scale: { type: "number", description: "Only if the new words looked too large or too small, e.g. 0.9" },
-        align: { type: "string", enum: ["left", "center", "right"], description: "Only if they stood at the wrong side" },
-        paper: { type: "string", description: "Paper for the pdf: A4 (default), A3, A5, Letter, or WIDTHxHEIGHT in mm" },
+        align: { type: "string", enum: ["left", "center", "right"], description: "Only if they stood at the wrong side (not for psd)" },
+        paper: { type: "string", description: "Paper for the pdf: A4 (default), A3, A5, Letter, WIDTHxHEIGHT in mm, or keep (the design's own size). For a psd: only if a pdf is wanted too." },
+        svg: { type: "boolean", description: "Also as svg (for ai, eps, svg, pdf)" },
         name: { type: "string", description: "Name for the finished files, without extension" },
         give: { type: "boolean", description: "After you have looked at the result of step 2 and it is right" },
       },
       required: ["file"],
     },
-    maxResultChars: 9_000,
-    preview: (a) => (a.give ? "give" : Array.isArray(a.changes) ? a.changes.map((c) => str((c as { now?: unknown }).now, 40)).filter(Boolean).join(" · ").slice(0, 80) : undefined),
+    maxResultChars: 11_000,
+    preview: (a) => (a.give && !Array.isArray(a.changes) ? "give" : Array.isArray(a.changes) ? a.changes.map((c) => str(obj(c).now, 40) || str(obj(c).color, 9)).filter(Boolean).join(" · ").slice(0, 80) : undefined),
     async run(args, ctx) {
-      if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) throw new Error("The workshop was used very often in the last hour. Finish with what you have.");
-      const { box, fresh } = await openWorkshop(o.uid, o.chat, o.later, ctx.signal);
+      const { box, fresh } = await start(o, ctx);
       const from = str(args.file, 4_000);
       const said: string[] = [];
-      const key = createHash("sha256").update(from.split("?")[0]).digest("hex").slice(0, 10);
-      const dir = `design_${key}`;
-      const changes = (Array.isArray(args.changes) ? args.changes : []).slice(0, 12) as { line?: unknown; was?: unknown; now?: unknown }[];
+      const dir = `design_${key(from)}`;
+      const changes = (Array.isArray(args.changes) ? args.changes : []).slice(0, 16).map(obj);
       if (args.give === true && !changes.length) {
-        if (fresh) throw new Error("The workshop was closed in between. Send `file` and `changes` once more, look, then give.");
-        const made = (await runInWorkshop(box, `cat ${dir}/made.txt 2>/dev/null`, ctx.signal)).out.split("\n").map((x) => x.trim()).filter(Boolean);
-        if (!made.length) throw new Error("There is no finished result yet: send `changes` first.");
-        const { images, files } = await give(box, made.map((f) => `${dir}/${f}`), said, o, ctx);
-        return { text: said.join("\n"), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) };
+        if (fresh) throw new Error("The workshop was closed in between. Send `file` and `changes` once more with give: true.");
+        const out = await giveMade(box, dir, said, o, ctx);
+        if (!out) throw new Error("There is no finished result yet: send `changes` first.");
+        return answer(said, out);
       }
-      const has = !fresh && (await runInWorkshop(box, `cat ${dir}/source.txt 2>/dev/null`, ctx.signal)).out;
-      let source = has || "";
+      let source = fresh ? "" : /FILE (\S.*)/.exec((await runInWorkshop(box, `cat ${dir}/source.txt 2>/dev/null`, ctx.signal)).out)?.[1] ?? "";
       if (!source) {
         const bytes = await bring(from, o, ctx);
-        source = `source.${kindOf(bytes, from)}`;
-        await box.writeFiles([{ path: `${WORK}/${dir}/${source}`, content: bytes }, { path: `${WORK}/${dir}/source.txt`, content: source }], { signal: ctx.signal });
+        const as = `source.${kindOf(bytes, from)}`;
+        await box.writeFiles([{ path: `${WORK}/${dir}/${as}`, content: bytes }], { signal: ctx.signal });
+        const r = await runInWorkshop(box, `cd ${dir} && design open ${as} | tee source.txt`, ctx.signal);
+        source = /FILE (\S.*)/.exec(r.out)?.[1] ?? "";
+        if (!source) throw new Error(r.out.slice(-400) || "This file couldn't be opened.");
       }
+      const psd = /\.psd$/i.test(source);
       if (!changes.length) {
-        const r = await runInWorkshop(box, `cd ${dir} && design info ${source}`, ctx.signal);
+        const r = await runInWorkshop(box, `cd ${dir} && ${psd ? "psd" : "design"} info ${quote(source)}`, ctx.signal);
         if (r.code !== 0) throw new Error(r.out.slice(-500) || "This file couldn't be opened.");
-        said.push(r.out, "Next: the same `file` with `changes`. Read the old words from the picture yourself: machine reading of handwriting fonts is often wrong.");
-        return { text: said.join("\n"), viewImages: await look(box, [`${dir}/preview.png`], said, ctx) };
+        said.push(r.out, psd ? "Next: the same `file` with `changes` (n = the layer's number)." : "Next: the same `file` with `changes` (n = the line's number). Read the old words from the picture yourself: machine reading of handwriting fonts is often wrong.");
+        return answer(said, null, await look(box, [`${dir}/preview.png`], said, ctx));
       }
-      const flags: string[] = [];
-      const gone: string[] = [];
-      for (const c of changes) {
-        const n = Math.round(Number(c.line));
-        const now = str(c.now, 300).replace(/\s+/g, " ");
-        if (!(n > 0 && n < 200)) throw new Error("Every change needs `line`: the blue number from step 1.");
-        if (!now) gone.push(`--line ${n}`);
-        else {
-          flags.push(`--set ${quote(`${n}=${now}`)}`);
+      const name = fileName(args.name, "design");
+      const paper = PAPER.test(str(args.paper, 12)) ? str(args.paper, 12) : "";
+      const scale = Number(args.scale) > 0.2 && Number(args.scale) < 4 ? Number(args.scale) : 0;
+      const font = str(args.font, 60);
+      const pictures: string[] = [];
+      for (const [i, c] of changes.entries()) {
+        const n = Math.round(Number(c.n));
+        if (!(n > 0 && n < 400) && !(c.image && c.box)) throw new Error("Every change needs `n`: the number from step 1.");
+        if (c.color && !HEX.test(str(c.color, 9))) throw new Error(`"${str(c.color, 20)}" is not a colour. Write it like #1a2b3c.`);
+        if (!c.image) continue;
+        const bytes = await bring(str(c.image, 400), o, ctx);
+        const kind = kindOf(bytes, "");
+        if (!/^(png|jpg|webp)$/.test(kind)) throw new Error("`image` must be a picture (png, jpg or webp).");
+        pictures[i] = `${WORK}/${dir}/put${i}.${kind}`;
+        await box.writeFiles([{ path: pictures[i], content: bytes }], { signal: ctx.signal });
+      }
+      const steps = [`cd ${dir}`, ": > made.txt"];
+      if (psd) {
+        const ops = changes.map((c, i) => ({
+          n: Math.round(Number(c.n)),
+          ...(str(c.now, 600) ? { now: str(c.now, 600), ...(str(c.was, 300) ? { was: str(c.was, 300) } : {}), ...(font ? { font } : {}), ...(scale ? { scale } : {}) } : {}),
+          ...(c.color ? { color: str(c.color, 9) } : {}),
+          ...(c.hide === true ? { hide: true } : c.show === true ? { show: true } : {}),
+          ...(pictures[i] ? { image: pictures[i] } : {}),
+          ...(Array.isArray(c.move) && c.move.length === 2 ? { move: c.move.map((v) => Math.max(-100, Math.min(100, Number(v) || 0))) } : {}),
+          ...(!str(c.now, 600) && !c.color && !c.hide && !c.show && !c.image && !c.move && (font || scale) ? { ...(font ? { font } : {}), ...(scale ? { scale } : {}) } : {}),
+        }));
+        await box.writeFiles([{ path: `${WORK}/${dir}/ops.json`, content: JSON.stringify(ops) }], { signal: ctx.signal });
+        steps.push(`psd edit ${quote(source)} --ops ops.json --name ${quote(name)}${paper ? ` --paper ${paper}` : ""}`);
+      } else {
+        const flags: string[] = [];
+        const drop: number[] = [];
+        for (const c of changes) {
+          if (c.image) continue;
+          const n = Math.round(Number(c.n));
           const was = str(c.was, 300).replace(/\s+/g, " ");
+          const now = str(c.now, 300).replace(/\s+/g, " ") || (c.color && !c.hide ? was : "");
+          if (c.color && !now && !c.hide) throw new Error("To change only the colour of a line, give `was` too.");
+          if (!now) {
+            // An empty change must not take something away by accident.
+            if (c.hide !== true && !(typeof c.now === "string" && was)) throw new Error(`Say what to do with line ${n}: now, color or hide.`);
+            drop.push(n);
+            continue;
+          }
+          flags.push(`--set ${quote(`${n}=${now}`)}`);
           if (was) flags.push(`--old ${quote(`${n}=${was}`)}`);
+          if (c.color) flags.push(`--tint ${quote(`${n}=#${str(c.color, 9).replace("#", "")}`)}`);
         }
+        if (font) flags.push(`--font ${quote(font)}`);
+        if (scale) flags.push(`--scale ${scale}`);
+        if (["left", "center", "right"].includes(String(args.align))) flags.push(`--align ${args.align}`);
+        const keep = str(args.paper, 8).toLowerCase() === "keep";
+        const files = [`${name}.png`, `${name}.pdf`, ...(args.svg === true ? [`${name}.svg`] : [])];
+        const outs = `${files.map((f) => `-o ${quote(f)}`).join(" ")}${keep ? "" : ` --print ${paper || "A4"}`}`;
+        const put = changes.flatMap((c, i) => {
+          const b = Array.isArray(c.box) ? c.box.map(Number) : [];
+          if (!pictures[i]) return [];
+          if (b.length !== 4 || !b.every((v) => v >= 0 && v <= 100)) throw new Error("A picture on this kind of file needs `box`: left, top, right, bottom in percent of the page.");
+          return [{ b, file: pictures[i] }];
+        });
+        let now = quote(source);
+        // Pictures go in first, so the words are checked on the finished page.
+        for (const [i, p] of put.entries()) {
+          const last = i === put.length - 1 && !flags.length && !drop.length;
+          const next = `with${i}.${/\.(png|jpe?g|webp)$/i.test(source) ? "png" : "pdf"}`;
+          steps.push(`design place ${now} --box ${p.b.join(",")} --image ${quote(p.file)} ${last ? outs : `-o ${next}`}`);
+          now = next;
+        }
+        if (flags.some((f) => f.startsWith("--set"))) steps.push(`design replace ${now} ${flags.join(" ")} ${drop.map((n) => `--drop ${n}`).join(" ")} ${outs}`);
+        else if (drop.length) steps.push(`design erase ${now} ${drop.map((n) => `--line ${n}`).join(" ")} ${outs}`);
+        steps.push(`printf '%s\\n' ${files.map(quote).join(" ")} > made.txt`);
       }
-      const more = [
-        str(args.font, 60) ? `--font ${quote(str(args.font, 60))}` : "",
-        Number(args.scale) > 0.2 && Number(args.scale) < 4 ? `--scale ${Number(args.scale)}` : "",
-        ["left", "center", "right"].includes(String(args.align)) ? `--align ${args.align}` : "",
-      ].join(" ");
-      const paper = PAPER.test(str(args.paper, 12)) ? str(args.paper, 12) : "A4";
-      const name = (inWork(args.name) ?? "design").split("/").at(-1)!.replace(/\.\w{2,4}$/, "").slice(0, 60) || "design";
-      const outs = `-o ${quote(`${name}.pdf`)} -o ${quote(`${name}.png`)} --print ${paper}`;
-      const steps = [`cd ${dir}`, `: > made.txt`];
-      if (flags.length) steps.push(`design replace ${source} ${flags.join(" ")} ${gone.map((g) => g.replace("--line", "--drop")).join(" ")} ${more} ${outs}`);
-      else steps.push(`design erase ${source} ${gone.join(" ")} ${outs}`);
-      steps.push(`printf '%s\\n' ${quote(`${name}.png`)} ${quote(`${name}.pdf`)} > made.txt`);
       const r = await runInWorkshop(box, steps.join(" && "), ctx.signal);
       said.push(r.out);
+      const ok = r.code === 0;
       // Asked to hand over in the same call: the program's own check has passed, so the user really gets it.
-      const handed = r.code === 0 && args.give === true ? await give(box, [`${dir}/${name}.png`, `${dir}/${name}.pdf`], said, o, ctx) : { images: [], files: [] };
+      const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
       said.push(
-        r.code === 0
-          ? handed.files.length
-            ? "The user has it now. Look at both pictures; only if something is wrong, send all `changes` again with font, scale or align, and give: true."
-            : "THE USER HAS NOTHING YET. Look at both pictures: right words, right place, like the original? Then call again with the same `file` and give: true (no changes). Otherwise send all `changes` again with font, scale or align."
-          : "Nothing was saved. Read the reason, correct `changes` (or font, scale, align) and send them again. Never give the user a result with old letters showing.",
+        ok
+          ? out ? HANDED : `${NOT_YET} Look at both pictures: right words, right place, like the original? Then call again with the same \`file\` and give: true (no changes). Otherwise send all \`changes\` again with font, scale or align.`
+          : "Nothing was saved. Read the reason, correct `changes` (or font, scale, align) and send them again. Never tell the user it is done.",
       );
-      const { images, files } = handed;
-      return { text: said.join("\n"), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), viewImages: await look(box, r.code === 0 ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], said, ctx) };
+      return answer(said, out, await look(box, ok ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], [], ctx));
+    },
+  };
+}
+
+/** New designs from one description: every format comes from the same page, and is opened again in a second program. */
+export function makeDesignTool(o: Shared): Tool {
+  return {
+    name: "make_design",
+    description:
+      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, invoices, posts, or your own page. Quickest and best looking: a `template` with `fields`. The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
+    parameters: {
+      type: "object",
+      properties: {
+        template: { type: "string", enum: ["certificate", "business_card", "poster", "flyer", "social_post", "invoice"] },
+        style: { type: "integer", enum: [1, 2], description: "Each template has two looks. certificate: 1 classic frame, 2 modern dark and gold. business_card: 1 light, 2 dark. poster/flyer/social_post: 1 dark and bold, 2 light and elegant. invoice: 1 coloured top, 2 plain." },
+        fields: {
+          type: "object",
+          description:
+            "The words, in the language of the design (arabic layouts turn right-to-left by themselves). certificate: name, title, subtitle, presented, body, date, signer, signer_title, organization. business_card: name, role, company, phone, email, website, address, mark (1-2 letters). poster/flyer/social_post: kicker, title, subtitle, details (list), date, place, cta, contact. invoice: company, company_info, client, client_info, number, date, due, currency, items [{name, qty, price}], discount, tax_percent, notes (sums are worked out). Use only facts the user gave; leave the others out.",
+        },
+        colors: { type: "object", properties: { main: { type: "string" }, accent: { type: "string" }, background: { type: "string" } }, description: "#rrggbb, only to change the template's colours" },
+        logo: { type: "string", description: "Id of a picture (upload_…, img_…)" },
+        photo: { type: "string", description: "Id of a picture for poster, flyer or social_post" },
+        width: { type: "number", description: "Only for your own page (no template)" },
+        height: { type: "number" },
+        unit: { type: "string", enum: ["mm", "px"], description: "mm for print, px for screens" },
+        background: { type: "string", description: "#rrggbb" },
+        layers: {
+          type: "array",
+          maxItems: 60,
+          description: "Only for your own page, or extra parts on a template; from back to front, in the page's unit.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              type: { type: "string", enum: ["text", "rect", "ellipse", "line", "path", "image"] },
+              x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" },
+              text: { type: "string" },
+              font: { type: "string", description: "e.g. Montserrat Bold, Playfair Display, Great Vibes, Cairo Bold, Amiri" },
+              size: { type: "number", description: "Points (px on a px page). Made smaller by itself if the text doesn't fit its box." },
+              color: { type: "string" },
+              align: { type: "string", enum: ["left", "center", "right"] },
+              fill: { description: "#rrggbb, or a list of two for a gradient" },
+              stroke: { type: "string" }, strokeWidth: { type: "number" }, radius: { type: "number" }, opacity: { type: "number" },
+              d: { type: "string", description: "path: svg path" },
+              image: { type: "string", description: "image: id of the picture" },
+            },
+            required: ["type", "x", "y"],
+          },
+        },
+        adjust: { type: "array", maxItems: 30, items: { type: "object" }, description: 'Change single parts of the design you just made: [{"id": "title", "size": 40, "color": "#…", "y": 60, "text": "…"}] or {"id": "…", "remove": true}. Send only `adjust` (and give); the rest stays.' },
+        formats: { type: "array", items: { type: "string", enum: ["psd", "pdf", "svg", "png"] }, description: "What the user asked for; default png and pdf. Add psd or svg when they want to edit it in Photoshop or Illustrator." },
+        name: { type: "string", description: "Name for the files, without extension" },
+        give: { type: "boolean", description: "After you have looked at the result and it is right (alone, nothing else needed)" },
+      },
+    },
+    maxResultChars: 9_000,
+    preview: (a) => (a.template ? String(a.template) : a.give ? "give" : Array.isArray(a.adjust) ? "adjust" : undefined),
+    async run(args, ctx) {
+      const { box, fresh } = await start(o, ctx);
+      const dir = "new_design";
+      const said: string[] = [];
+      const adjust = (Array.isArray(args.adjust) ? args.adjust : []).slice(0, 30).map(obj);
+      const own = Array.isArray(args.layers) && args.layers.length > 0;
+      const anew = typeof args.template === "string" || (own && Number(args.width) > 0);
+      if (!anew && (fresh || !(await runInWorkshop(box, `ls ${dir}/spec.json 2>/dev/null`, ctx.signal)).out)) {
+        throw new Error("There is no design open here. A new one: `template` with `fields`. To change a file made earlier in this chat: change_design with its id (file_…).");
+      }
+      if (!anew && !adjust.length) {
+        if (args.give !== true) throw new Error("Say what to make (`template` with `fields`), or what to `adjust`.");
+        const out = await giveMade(box, dir, said, o, ctx);
+        if (!out) throw new Error("There is no finished result yet: correct the design first.");
+        return answer(said, out);
+      }
+      let count = 0;
+      const picture = async (id: unknown) => {
+        const bytes = await bring(str(id, 400), o, ctx);
+        const kind = kindOf(bytes, "");
+        if (!/^(png|jpg|webp)$/.test(kind)) throw new Error("Pictures must be png, jpg or webp.");
+        const path = `${WORK}/${dir}/${anew ? "pic" : "more"}${Date.now().toString(36)}${count++}.${kind}`;
+        await box.writeFiles([{ path, content: bytes }], { signal: ctx.signal });
+        return path;
+      };
+      const withPictures = async (l: Record<string, unknown>) => (l.image ? { ...l, image: undefined, file: await picture(l.image) } : { ...l, file: undefined });
+      const layers = await Promise.all((own ? (args.layers as unknown[]) : []).slice(0, 60).map(obj).map(withPictures));
+      const formats = (Array.isArray(args.formats) ? args.formats : []).filter((f): f is string => ["psd", "pdf", "svg", "png"].includes(String(f)));
+      const name = fileName(args.name, "design");
+      const changed = adjust.length ? await Promise.all(adjust.map(async (l) => (l.image ? withPictures(l) : l))) : [];
+      const spec = anew
+        ? {
+            ...(args.template ? { template: String(args.template), style: Number(args.style) === 2 ? 2 : 1, fields: obj(args.fields), colors: obj(args.colors) } : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm", background: args.background }),
+            ...(args.logo ? { logo: await picture(args.logo) } : {}),
+            ...(args.photo ? { photo: await picture(args.photo) } : {}),
+            ...(layers.length ? { layers } : {}),
+            ...(changed.length ? { adjust: changed } : {}),
+          }
+        : null;
+      await box.writeFiles([{ path: `${WORK}/${dir}/in.json`, content: JSON.stringify(spec ?? { changes: changed }) }], { signal: ctx.signal });
+      const join = spec ? "" : ` && python3 -c 'import json;s=json.load(open("spec.json"));s["adjust"]=json.load(open("in.json"))["changes"];json.dump(s,open("in.json","w"))'`;
+      const want = formats.length ? `echo ${[...new Set(["png", ...formats])].join(",")} > formats.txt` : anew ? "echo png,pdf > formats.txt" : "true";
+      const as = str(args.name, 60) || anew ? `echo ${quote(name)} > name.txt` : "true";
+      const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && ${want} && ${as}${join} && make build in.json --name "$(cat name.txt)" --formats "$(cat formats.txt)"`, ctx.signal);
+      said.push(r.out);
+      const ok = r.code === 0;
+      const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
+      said.push(
+        ok
+          ? out ? HANDED : `${NOT_YET} Look at the picture like a strict designer: spelling, balance, nothing missing or invented. Right → call again with only give: true. Something to improve → \`adjust\` with the parts' ids.`
+          : "Nothing was saved. Correct exactly what is named, with `adjust` (ids are listed) if the page was drawn, else by sending it again. Never tell the user it is done.",
+      );
+      return answer(said, out, await look(box, r.out.includes("full.png") ? [`${dir}/full.png`] : [], [], ctx));
+    },
+  };
+}
+
+/** For the print shop: cmyk, bleed, trim marks, fonts inside. One call. */
+export function printReadyTool(o: Shared): Tool {
+  return {
+    name: "print_ready",
+    description: "Turn a finished design into a file for a print shop (press): CMYK colours, bleed, trim box, fonts inside, crop marks if wanted. One call; it is checked and given to the user. Only when a print shop, CMYK, bleed or crop marks are mentioned: for printing at home the normal pdf is right.",
+    parameters: {
+      type: "object",
+      properties: {
+        file: { type: "string", description: "The finished design: file_… (pdf, svg or psd are best), up_… or img_…" },
+        width: { type: "number", description: "Final size after cutting, in mm (business card 90, A4 210)" },
+        height: { type: "number" },
+        bleed: { type: "number", description: "mm on each side, default 3" },
+        marks: { type: "boolean", description: "Crop marks" },
+        name: { type: "string" },
+      },
+      required: ["file", "width", "height"],
+    },
+    maxResultChars: 3_000,
+    preview: (a) => `${Number(a.width) || ""}×${Number(a.height) || ""} mm`,
+    async run(args, ctx) {
+      const [w, h] = [Number(args.width), Number(args.height)];
+      if (!(w >= 20 && h >= 20 && w <= 1300 && h <= 1300)) throw new Error("`width` and `height` are the final size in mm, e.g. 90 and 50.");
+      const { box } = await start(o, ctx);
+      const from = str(args.file, 4_000);
+      const said: string[] = [];
+      const dir = `print_${key(from)}`;
+      const bytes = await bring(from, o, ctx);
+      const as = `source.${kindOf(bytes, from)}`;
+      await box.writeFiles([{ path: `${WORK}/${dir}/${as}`, content: bytes }], { signal: ctx.signal });
+      const bleed = args.bleed === undefined ? 3 : Math.max(0, Math.min(20, Number(args.bleed) || 0));
+      const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && make press ${as} --size ${w}x${h} --bleed ${bleed}${args.marks === true ? " --marks" : ""} -o ${quote(`${fileName(args.name, "print")}.pdf`)}`, ctx.signal);
+      said.push(r.out);
+      const out = r.code === 0 ? await giveMade(box, dir, said, o, ctx) : null;
+      said.push(out ? "The user has it now. Tell them size, bleed and any note above in one or two lines." : "Nothing was saved. Read the reason; ask the user if it is their choice (such as the size).");
+      return answer(said, out, r.code === 0 ? await look(box, [`${dir}/full.png`], [], ctx) : []);
     },
   };
 }
@@ -281,24 +508,22 @@ async function bring(from: string, o: { uid: string; files: Map<string, string> 
   return Buffer.from((await safeFetch(url, { maxBytes: 80_000_000, timeoutMs: 90_000, signal: ctx.signal })).bytes);
 }
 
-export const WORKSHOP_GUIDE = `To change words on a finished design (a name on a certificate, a date, a price): change_design_text, always. Three calls: file → file + changes → file + give. It matches the font and checks itself; don't do this with your own code.
-- Bring the best original there is: the download from the site (zip, ai, eps, svg) before a picture.
-- Another change later: \`file\` = the finished pdf of this chat (file_…; or img_… if there is only a picture), with only the new changes. Within one reply, always the original with all changes together.
-- In step 2 write in \`was\` exactly what you read in the picture.
-- "NOT SAVED" means it isn't good enough yet: correct and send again, at most 4 times. If it still fails, say so plainly and give nothing broken.
+export const WORKSHOP_GUIDE = `Design files, with three plain tools (don't write your own code for these):
+- change_design: change a finished design (certificate, card, poster; psd, ai, eps, svg, pdf, picture, zip). file → file + changes → file + give.
+- make_design: a new design as editable files. template + fields → look → give. Another part: adjust.
+- print_ready: for a print shop (CMYK, bleed, crop marks), on a finished file.
+How to work:
+- Bring the best original there is: psd, ai, eps, svg or zip before a picture.
+- Another change later: \`file\` = the finished file of this chat by its id (file_…: psd first, then pdf or svg; img_… only if there is nothing else), with only the new changes. Within one reply, always the original with all changes together.
+- "NOT SAVED" means it isn't good enough yet: correct exactly what is named and send again, at most 4 times. If it still fails, say so plainly and give nothing broken.
+- Never invent facts (dates, phones, prices, names). Leave a field out, or ask once if the design makes no sense without it.
+- Asked for .ai: Adobe's own format can't be written by other programs. Give pdf and svg: both open in Illustrator and can be edited there. Say it in one line.
+- Never use edit_image or generate_image on a finished design: they redraw it and spoil its letters. generate_image only for a photo or drawing to put into a design.
+- No plan (todo_write) for one design.
+Handing over: look first, then give, once. The user sees pictures and download cards by themselves: never write links, ids or file names as links. Say in one to three short lines what you made or changed, any font note that matters, and what is still sample text. With a psd whose words changed: Photoshop asks to update text layers when it opens; they choose Update.
 
-Everything else (logos, erasing, converting, documents, archives, checking): the workshop tool. Its command \`design\`:
-- design info FILE → lines of text with numbers, and preview.png
-- design erase FILE --line N -o OUT ; design write FILE -o OUT --box L,T,R,B --text … --font … ; design place FILE -o OUT --box L,T,R,B --image logo.png (boxes in percent of the page)
-- design fonts FILE --line N --old "TEXT" ; design export FILE -o OUT.pdf --size A4 → full page for print, no white margins
-Several edits: use the OUT of one as the FILE of the next, as pdf (stays vector).
-
-Handing over: look first; give one picture of the final result (never drafts), and for print the pdf. The user sees pictures and download cards by themselves: never write links, ids or file names as links. Say in one or two short lines what you changed and what is still sample text.
-- Letters of a script font that touch a line under them are normal; mention it only if it looks wrong.
-- A file made in this chat is opened again by its id, never from memory and never by finding a similar one.
-- Never use edit_image or generate_image on a finished design: they redraw it and spoil its letters.
-- A plan (todo_write) isn't needed for changing words on one design.`;
+Everything else (documents, archives, converting, measuring): the workshop tool, bash and python in /work. Its commands: design info|erase|write|place|fonts|export FILE …, psd info FILE, make build|press; each explains itself with -h.`;
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-To change something in a finished design or file (a name on a certificate, a price on a poster, a date, a logo), make it print-ready, convert it, or take a zip/ai/eps/psd apart: tool group "workshop" (change_design_text for words), on the original file, or on the finished one by its id (file_…, img_…). edit_image and generate_image redraw the whole picture, so only use them for photos or when a new picture is wanted. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;
+Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). edit_image and generate_image redraw the whole picture, so only use them for photos or drawings. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;

@@ -4,6 +4,7 @@
  * functions (no React), so ZamilApp stays about UI and effects.
  */
 
+import { designNote, isDesignFile } from "@/lib/designFile";
 import { isBeta } from "@/lib/edition";
 import { relevantExcerpt } from "./docSearch";
 import type { ChatConversation, ChatMessage, ThinkingLevel, ReplyVersion } from "@/lib/agents";
@@ -254,13 +255,17 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
         : [];
       const docs = (m.attachments ?? []).filter(isDoc);
       // Uploaded files travel by id: the server opens them (or uses the text here for older ones).
-      const uploads = docs.filter((a) => a.file && (lastThree.has(m.id) || (!a.text && withFiles.has(m.id))));
+      const uploads = docs.filter((a) => a.file && !isDesignFile(a.name) && (lastThree.has(m.id) || (!a.text && withFiles.has(m.id))));
       // One shared budget per message, so several documents fit the server's text cap.
       const budget = m.id !== withDocs[withDocs.length - 1] ? OLD_DOC_CHARS : wholeDoc ? DOC_CHARS_PER_MESSAGE : FOCUSED_DOC_CHARS;
       const perDoc = Math.floor(budget / Math.max(1, docs.filter((a) => a.text).length));
       let fullText = text;
       for (const a of docs) {
         const name = a.name.replace(/"/g, "'");
+        if (a.file && isDesignFile(a.name)) {
+          fullText += `\n\n${designNote(a.name, a.file)}`;
+          continue;
+        }
         if (a.text && withDocs.includes(m.id)) {
           const body = relevantExcerpt(a.text, question, perDoc).text;
           fullText += `\n\n<document name="${name}"${a.file ? ` file="${a.file}"` : ""}${a.textInfo ? ` info="${a.textInfo}"` : ""}>\n${body}\n</document>`;

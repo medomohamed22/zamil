@@ -6,12 +6,13 @@ const written: { path: string; content: unknown }[] = [];
 const disk = new Map<string, Buffer>();
 let exitCode = 0;
 let out = "ok";
+let reply: ((s: string) => string) | null = null;
 let zip = new Uint8Array([1, 2, 3]);
 const box = {
   writeFiles: async (f: { path: string; content: unknown }[]) => void written.push(...f),
   readFileToBuffer: async ({ path }: { path: string }) => disk.get(path) ?? null,
 };
-vi.mock("@/lib/server/workshop", () => ({ WORK: "/work", openWorkshop: async () => ({ box, fresh: false }), runInWorkshop: async (_: unknown, s: string) => (ran.push(s), { code: exitCode, out }) }));
+vi.mock("@/lib/server/workshop", () => ({ WORK: "/work", openWorkshop: async () => ({ box, fresh: false }), runInWorkshop: async (_: unknown, s: string) => (ran.push(s), { code: exitCode, out: reply ? reply(s) : out }) }));
 vi.mock("@/lib/server/safeUrl", async (real) => ({ ...(await real<object>()), safeFetch: async (url: string) => ({ url, contentType: "application/zip", bytes: zip }) }));
 vi.mock("@/lib/server/media", async (real) => ({ ...(await real<object>()), storeMedia: async (i: { id: string }) => ({ url: `https://files.test/${i.id}`, bytes: 1, expiresAt: "" }) }));
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   disk.clear();
   exitCode = 0;
   out = "ok";
+  reply = null;
   vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "beta");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -33,28 +35,72 @@ async function tool(files = new Map<string, string>()) {
 
 describe("changing words on a design", () => {
   it("goes open, change, give, with everything the user typed kept away from the shell", async () => {
-    const { designTextTool } = await import("@/lib/tools/workshop");
+    const { changeDesignTool } = await import("@/lib/tools/workshop");
     const ctx = { emit: () => undefined, imageRefs: new Map(), siteUrls: new Set(["https://cdn.site.test/cert.zip"]) } as unknown as ToolContext;
-    const t = designTextTool({ uid: "u", chat: "c", files: new Map(), later: () => undefined });
+    const t = changeDesignTool({ uid: "u", chat: "c", files: new Map(), later: () => undefined });
     out = "";
+    reply = (s) => (s.includes("design open") ? "FILE source_files/a.eps" : "");
     zip = new TextEncoder().encode("PK\u0003\u0004zip");
     const file = "https://cdn.site.test/cert.zip";
     await t.run({ file }, ctx);
     expect(written[0].path).toMatch(/^\/work\/design_[0-9a-f]{10}\/source\.zip$/);
-    expect(ran.at(-1)).toContain("design info source.zip");
-    await t.run({ file, changes: [{ line: 4, was: "O'Neil", now: "M'$(id)" }, { line: 6, was: "x", now: "" }], name: "شهادة", paper: "A4; id" }, ctx);
-    expect(ran.at(-1)).toContain(`--set '4=M'\\''$(id)' --old '4=O'\\''Neil' --drop 6`);
-    expect(ran.at(-1)).toContain("-o 'شهادة.pdf' -o 'شهادة.png' --print A4 &&");
+    expect(ran.at(-1)).toContain("design info 'source_files/a.eps'");
+    await t.run({ file, changes: [{ n: 4, was: "O'Neil", now: "M'$(id)", color: "#aa0000" }, { n: 6, hide: true }], name: "شهادة", paper: "A4; id" }, ctx);
+    expect(ran.at(-1)).toContain(`--set '4=M'\\''$(id)' --old '4=O'\\''Neil' --tint '4=#aa0000'`);
+    expect(ran.at(-1)).toContain("--drop 6");
+    expect(ran.at(-1)).toContain("-o 'شهادة.pdf' --print A4 &&");
     expect(ran.at(-1)).not.toContain("; id");
     await expect(t.run({ file, give: true }, ctx)).rejects.toThrow("no finished result yet");
-    disk.set(`${written[0].path.split("/")[2]}/design.pdf`, Buffer.from("%PDF"));
-    const both = await t.run({ file, changes: [{ line: 4, was: "a", now: "b" }], give: true }, ctx);
+    await expect(t.run({ file, changes: [{ n: 4 }] }, ctx)).rejects.toThrow("Say what to do with line 4");
+    await expect(t.run({ file, changes: [{ n: 4, was: "a", now: "b", color: "red" }] }, ctx)).rejects.toThrow("not a colour");
+    const dir = written[0].path.split("/")[2];
+    disk.set(`${dir}/design.pdf`, Buffer.from("%PDF"));
+    reply = (s) => (s.startsWith("cat") && s.includes("made.txt") ? "design.pdf" : s.includes("source.txt") ? "FILE source_files/a.eps" : "");
+    const both = await t.run({ file, changes: [{ n: 4, was: "a", now: "b" }], give: true }, ctx);
     expect(both.files).toHaveLength(1);
     expect(both.text).toContain("The user has it now");
     exitCode = 1;
-    const bad = await t.run({ file, give: true, changes: [{ line: 4, was: "a", now: "b" }] }, ctx);
+    const bad = await t.run({ file, give: true, changes: [{ n: 4, was: "a", now: "b" }] }, ctx);
     expect(bad.text).toContain("Nothing was saved");
     expect(bad.files).toBeUndefined();
+  });
+  it("edits photoshop files by layer, with the changes in a file and not in the command", async () => {
+    const { changeDesignTool } = await import("@/lib/tools/workshop");
+    const ctx = { emit: () => undefined, imageRefs: new Map([["img_a", "data:image/png;base64,iVBORw0KGgo="]]), siteUrls: new Set(["https://cdn.site.test/cert.zip"]) } as unknown as ToolContext;
+    const t = changeDesignTool({ uid: "u", chat: "c", files: new Map(), later: () => undefined });
+    reply = (s) => (s.includes("design open") ? "FILE a_files/x.psd" : "");
+    zip = new TextEncoder().encode("PK\u0003\u0004zip");
+    await t.run({ file: "https://cdn.site.test/cert.zip", changes: [{ n: 7, was: "A", now: "$(id)" }, { n: 3, hide: true }, { n: 9, image: "img_a" }, { n: 2, move: [5, 900] }] }, ctx);
+    const ops = JSON.parse(String(written.find((w) => w.path.endsWith("ops.json"))!.content));
+    expect(ops).toEqual([{ n: 7, now: "$(id)", was: "A" }, { n: 3, hide: true }, { n: 9, image: expect.stringMatching(/put2\.png$/) }, { n: 2, move: [5, 100] }]);
+    expect(ran.at(-1)).toContain("psd edit 'a_files/x.psd' --ops ops.json --name 'design'");
+    expect(ran.at(-1)).not.toContain("$(id)");
+  });
+  it("makes a design from fields, and never says done without files", async () => {
+    const { makeDesignTool, printReadyTool } = await import("@/lib/tools/workshop");
+    const ctx = { emit: () => undefined, imageRefs: new Map(), siteUrls: new Set() } as unknown as ToolContext;
+    const o = { uid: "u", chat: "c", files: new Map([["file_abc123", "https://files.test/b.pdf"]]), later: () => undefined };
+    const t = makeDesignTool(o);
+    reply = () => "";
+    await expect(t.run({ give: true }, ctx)).rejects.toThrow("no design open");
+    const r = await t.run({ template: "poster", fields: { title: "'; id" }, formats: ["psd", "exe"], name: "a'b" }, ctx);
+    expect(JSON.parse(String(written.at(-1)!.content))).toMatchObject({ template: "poster", style: 1, fields: { title: "'; id" } });
+    expect(ran.at(-1)).toContain("echo png,psd > formats.txt");
+    expect(r.text).toContain("THE USER HAS NOTHING YET");
+    zip = new TextEncoder().encode("%PDF-1.7");
+    await expect(printReadyTool(o).run({ file: "file_abc123", width: 9, height: 5 }, ctx)).rejects.toThrow("final size in mm");
+    await printReadyTool(o).run({ file: "file_abc123", width: 90, height: 50, marks: true }, ctx);
+    expect(ran.find((x) => x.includes("make press"))).toContain("make press source.pdf --size 90x50 --bleed 3 --marks -o 'print.pdf'");
+  });
+  it("design files are attached by id, in the test edition only", async () => {
+    const { isDesignFile, designNote } = await import("@/lib/designFile");
+    expect(["a.psd", "A.AI", "x.eps", "l.svg", "t.zip"].every(isDesignFile)).toBe(true);
+    expect(["a.pdf", "a.png", "psd"].some(isDesignFile)).toBe(false);
+    expect(designNote('a"]x.psd', "up_1")).toContain('[Design file "a  x.psd" = up_1:');
+    const { routeGroups } = await import("@/lib/tools");
+    for (const q of ["غير الاسم [Design file \"a.psd\" = up_1: open]", "صممي كارت شخصي", "اعملي بوستر", "make an invoice"]) expect(routeGroups(q, false), q).toContain("workshop");
+    vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "");
+    expect(isDesignFile("a.psd")).toBe(false);
   });
 });
 

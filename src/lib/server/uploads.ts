@@ -6,6 +6,8 @@
  * expires by itself.
  */
 import { assertRealFile } from "@/lib/extract/safe";
+import { isBeta } from "@/lib/edition";
+import { designNote, isDesignFile } from "@/lib/designFile";
 import { randomBytes } from "node:crypto";
 import { relevantExcerpt } from "@/lib/client/docSearch";
 import { uploadToClaude } from "@/lib/claude/client";
@@ -16,7 +18,7 @@ import { extractFile, kindOf } from "@/lib/extract";
 import { piDb } from "./pi";
 import { looksScanned, readAllowance, readScannedPdf } from "./readPages";
 
-export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = (isBeta() ? 48 : 40) * 1024 * 1024;
 /** Longer PDFs are read as text (the matching parts), so one question can't cost a whole book. */
 const SEE_PAGES = 30;
 /** Pages of a scan that are copied out as text. */
@@ -85,6 +87,12 @@ export async function openUpload(uid: string, id: string, meter: Pick<SpendMeter
   const r = await record(uid, id);
   if (!r) return null;
   if (r.state === "ready" || r.state === "failed") return r;
+  // Opened in the workshop, by its id; there is nothing to read here.
+  if (isDesignFile(r.name)) {
+    const design: UploadRecord = { ...r, state: "ready", text: designNote(r.name, id), info: "design file" };
+    await save(id, design);
+    return design;
+  }
   if (r.state === "opening" && Date.now() - r.at < 150_000) return settled(uid, id, "ready", 140_000);
   let now: UploadRecord = { ...r, state: "opening", at: Date.now() };
   await save(id, now);

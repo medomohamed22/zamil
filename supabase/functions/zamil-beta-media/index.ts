@@ -7,8 +7,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const BUCKET = "zamil-beta-media";
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 // The project's 1 GB is shared with the Pi edition.
-const QUOTA_BYTES = 300 * 1024 * 1024;
-const MAX_BYTES = 25 * 1024 * 1024;
+const QUOTA_BYTES = 350 * 1024 * 1024;
+// Photoshop files are large.
+const MAX_BYTES = 49 * 1024 * 1024;
 const MAX_SHARE_BYTES = 300_000;
 const MIME_EXT: Record<string, string> = {
   "image/webp": "webp",

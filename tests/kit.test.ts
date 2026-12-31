@@ -31,7 +31,7 @@ describe("make one like this", () => {
 describe("a reply that promises more isn't the end", () => {
   it("sees the promise, and the post that needs words", async () => {
     const { promisesMore, needsWords } = await import("@/lib/agent/words");
-    for (const t of ["ده الخلفية، ودلوقتي بكتب عليها تفاصيل الافتتاح.", "الآن سأضيف النص", "Here is the background. Now I'll add the text."]) expect(promisesMore(t), t).toBe(true);
+    for (const t of ["ده الخلفية، ودلوقتي بكتب عليها تفاصيل الافتتاح.", "الآن سأضيف النص", "عملت البوست. الكابشن الجاهز:", "Here is the background. Now I'll add the text."]) expect(promisesMore(t), t).toBe(true);
     for (const t of ["الصورة جاهزة.", "تم، ولو عايز أكتب عليها حاجة قولي.", "الآن الصورة جاهزة للنشر", "Done. I can add text if you like."]) expect(promisesMore(t), t).toBe(false);
     expect(needsWords("اعملي بوست افتتاح للمحل يوم 17 يناير")).toBe(true);
     expect(needsWords("اعملي صورة لبوست فيها قطة")).toBe(false);

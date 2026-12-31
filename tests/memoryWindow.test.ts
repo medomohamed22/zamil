@@ -24,3 +24,14 @@ describe("the chat's window", () => {
     expect(next[2]).toContain("خليه بني");
   });
 });
+
+describe("tidying a very long chat", () => {
+  it("leaves no message out, the first ones least of all", async () => {
+    const { allTurnsAsText } = await import("@/lib/agent/compact");
+    const turns = [{ role: "user" as const, content: "رقمي 01012345678 والافتتاح يوم 17 يناير" }, ...Array.from({ length: 140 }, (_, i) => ({ role: (i % 2 ? "user" : "assistant") as "user" | "assistant", content: `رسالة ${i} ` + "كلام طويل ".repeat(400) }))];
+    const t = allTurnsAsText(turns);
+    expect(t.length).toBeLessThanOrEqual(170_000);
+    expect(t).toContain("01012345678");
+    for (const i of [0, 70, 139]) expect(t).toContain(`رسالة ${i} `);
+  });
+});

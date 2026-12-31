@@ -18,7 +18,7 @@ export const needsWords = (text: string): boolean => asksForWords(text) || (!NON
 
 /** Closing words that announce a next step: then the work isn't finished. */
 export const promisesMore = (text: string): boolean =>
-  /(دلوقتي|دلوقت|الآن|الان|حالا|بعدها|بعد كد[هةا]|لسه|والخطوة (الجاية|التالية)|ثم)[^.!؟?\n]{0,20}(?<!\p{L})((ه|ح)?[بأنه][اأ]?(كتب|ضيف|حط|عمل|كمل|جهز|ركب|صمم)|س[أن]\p{L}{3,})|\b(now|next),? (I('| a)?m|I('| wi)?ll|let me)\b|\bI('ll| will) (now|then|next)\b/iu.test(text);
+  /[:：]\s*$/.test(text) || /(دلوقتي|دلوقت|الآن|الان|حالا|بعدها|بعد كد[هةا]|لسه|والخطوة (الجاية|التالية)|ثم)[^.!؟?\n]{0,20}(?<!\p{L})((ه|ح)?[بأنه][اأ]?(كتب|ضيف|حط|عمل|كمل|جهز|ركب|صمم)|س[أن]\p{L}{3,})|\b(now|next),? (I('| a)?m|I('| wi)?ll|let me)\b|\bI('ll| will) (now|then|next)\b/iu.test(text);
 
 /** An image instruction that takes away or swaps words already on a picture. */
 export const changesWords = (prompt: string): boolean =>

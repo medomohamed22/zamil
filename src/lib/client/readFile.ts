@@ -19,9 +19,9 @@ async function call<T>(body: unknown): Promise<T> {
 }
 
 /** Upload the original; after this the message can be sent. */
-export async function uploadFile(file: File, onProgress?: (percent: number) => void): Promise<string> {
+export async function uploadFile(file: File, onProgress?: (percent: number) => void, photo = false): Promise<string> {
   if (file.size > MAX_FILE_BYTES) throw new ReadError("too_large");
-  const { id, url } = await call<{ id: string; url: string }>({ name: file.name, mime: file.type, size: file.size });
+  const { id, url } = await call<{ id: string; url: string }>({ name: file.name, mime: file.type, size: file.size, ...(photo ? { photo } : {}) });
   await new Promise<void>((ok, fail) => {
     // fetch can't report upload progress.
     const x = new XMLHttpRequest();

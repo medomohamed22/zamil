@@ -421,7 +421,7 @@ export interface SiteResult {
   images: ProducedImage[];
 }
 /** Pictures at full quality: what the site made is stored as it came. */
-export async function keepPicture(bytes: Buffer, prompt: string, signal?: AbortSignal): Promise<ProducedImage> {
+export async function keepPicture(bytes: Buffer, prompt: string, signal?: AbortSignal, as?: string): Promise<ProducedImage> {
   const sharp = (await import("sharp")).default;
   let data = bytes;
   let info = await sharp(bytes).metadata();
@@ -430,7 +430,7 @@ export async function keepPicture(bytes: Buffer, prompt: string, signal?: AbortS
     info = await sharp(data).metadata();
   }
   const mime = `image/${info.format}`;
-  const id = `img_${randomBytes(6).toString("hex")}`;
+  const id = as ?? `img_${randomBytes(6).toString("hex")}`;
   const { url } = await storeMedia({ id, kind: "image", mime, bytes: data, originalBytes: bytes.length, signal });
   return { id, url, mime, width: info.width, height: info.height, prompt: prompt.slice(0, 300) };
 }

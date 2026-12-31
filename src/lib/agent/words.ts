@@ -17,5 +17,13 @@ export const needsWords = (text: string): boolean => asksForWords(text) || (!NON
 export const changesWords = (prompt: string): boolean =>
   /\b(change|replace|remove|erase|delete|swap|update|clean)\b.{0,80}\b(names?|texts?|words?|letters?|titles?|captions?|dates?|prices?|writing|script|lettering)\b/i.test(prompt) || /(غي[ّ]?ر|بد[ّ]?ل|شيل|احذف|امسح|عد[ّ]?ل).{0,60}(اسم|نص|كلم|تاريخ|سعر|حروف|عنوان|كتاب)/.test(prompt);
 
+/** "With editing tools only", "don't generate": then no image model may touch the picture. */
+export const forbidsDrawing = (text: string): boolean =>
+  /(بدون|من غير|بلا|مش عا[يو]ز|لا|ما?ت|متعملش).{0,14}(توليد|تول[ّ]?د|ذكاء|رسم من (الاول|الأول|جديد))|(ب|بي? ?)?(استخدام )?[اأ]دوات (ال)?تعديل (بس|فقط)|(تعديل|عد[ّ]?ل).{0,30}(على|علي) (ال)?[اأ]صل|\b(without|no|don'?t|not) (ai|a\.i\.|generat\w*|regenerat\w*|redraw\w*)\b|\bediting tools only\b|\bonly (use )?edit(ing)? tools\b/iu.test(text);
+
+/** What editing tools do on the original pixels; the image model would draw the whole picture again. */
+export const editingDoes = (prompt: string): boolean =>
+  /\b(move|shift|slide|reposition|relocate|nudge|bring|place|put)\b.{0,160}\b(right|left|up|down|behind|front|forward|back|closer|away|side)\b|\b(remove|erase|delete|take away|get rid of|crop|rotate|straighten|flip|mirror|resize|enlarge|shrink|recolou?r|brighten|darken|blur|sharpen|cut ?out)\b|\b(change|make|turn|replace|swap)\b.{0,60}\b(colou?r|background|brighter|darker|larger|bigger|smaller|transparent)\b/i.test(prompt);
+
 /** "[Your file](certificate.pdf)" leads nowhere (files come as cards): only its words stay. */
 export const noFileLinks = (text: string): string => text.replace(/\[([^\]\n]{1,120})\]\((?!https?:|mailto:|tel:|#|\/)[^()\s]*(?:\.(?:pdf|psd|svg|png|jpe?g|zip|ai|eps|docx|xlsx|pptx)|(?:file|img|up)_[a-z0-9]+)\)/giu, "$1");

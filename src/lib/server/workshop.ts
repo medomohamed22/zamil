@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { APIError, Sandbox } from "@vercel/sandbox";
 
 /** Change the number when workshop/setup.sh changes. */
-const BASE = "zamil-workshop-v2";
+const BASE = "zamil-workshop-v3";
 export const WORK = "/work";
 /** A machine lives this long after it was last used. */
 const LIVE_MS = 5 * 60_000;
@@ -19,7 +19,7 @@ export const RUN_MS = 150_000;
 const IDLE_MS = RUN_MS + 15_000;
 
 /** Our own programs, brought to every copy. */
-const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "psd.cjs", "resvg.cjs"];
+const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "photo.py", "psd.cjs", "resvg.cjs"];
 const file = (name: string) => readFileSync(join(process.cwd(), "workshop", name), "utf8");
 const status = (e: unknown) => (e instanceof APIError ? e.response.status : 0);
 

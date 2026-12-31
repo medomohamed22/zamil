@@ -181,3 +181,44 @@ describe("the workshop", () => {
     expect([...parseFileRefs([{ id: "file_abc123", url: ok }, { id: "file_abc124", url: "https://evil.test/x" }, { id: "nope", url: ok }, null])]).toEqual([["file_abc123", ok]]);
   });
 });
+
+describe("editing a photo and drawing with AI are two different things", () => {
+  it("knows when no image model may touch the picture", async () => {
+    const { forbidsDrawing, editingDoes } = await import("@/lib/agent/words");
+    for (const q of ["عيزك تحرك الاكلرك ده يمين شويه وتخليه وره الموبيل بي استخدام ادوات تعديل بس بدون توليد صورة من الاول", "حركه بي استخدام ادوات تعديل بس", "من غير ما تولد صورة", "move it, without generating", "use editing tools only"]) expect(forbidsDrawing(q), q).toBe(true);
+    for (const q of ["حرك الموبايل يمين", "ولد صورة قطة", "اعمل صورة بحر", "make a picture of a cat", "عدل الصورة"]) expect(forbidsDrawing(q), q).toBe(false);
+    for (const p of ["Move the poster stand to the right so it is behind the phone", "Remove the car", "Make the background white", "Change the shirt color to red"]) expect(editingDoes(p), p).toBe(true);
+    for (const p of ["Add a red hat on the man", "Turn it into a watercolor painting", "Make it look like winter with snow"]) expect(editingDoes(p), p).toBe(false);
+  });
+  it("works on the photo from the phone, not on the small copy, and passes its job as a file", async () => {
+    const { editPhotoTool } = await import("@/lib/tools/workshop");
+    const png = Buffer.from("89504e470d0a1a0a00000000", "hex");
+    zip = new Uint8Array(png);
+    const ctx = { emit: () => undefined, imageRefs: new Map([["upload_a", "https://files.test/small.jpg"], ["upload_b", "https://files.test/marked.png"]]), siteUrls: new Set() } as unknown as ToolContext;
+    const t = editPhotoTool({ uid: "u", chat: "c", files: new Map(), later: () => undefined });
+    reply = (s) => (s.includes("photo look") ? '{"marks": ["A = box [60, 20, 80, 70]"]}' : s.includes("photo edit") ? '{"saved": ["photo.jpg"]}' : "");
+    const seen = await t.run({ file: "upload_a", marked: "upload_b" }, ctx);
+    expect(ran.at(-1)).toContain("photo look source.png --marked marked.png");
+    expect(seen.text).toContain("A = box");
+    expect(seen.owed).toBeUndefined();
+    const r = await t.run({ file: "upload_a", objects: [{ name: "poster; rm", box: [60, 20, 80, 70] }, { name: "phone", box: [80, 40, 90, 80] }], changes: [{ do: "move", what: "poster; rm", right: 6, behind: ["phone"] }, { do: "adjust", saturation: 10 }], name: "$(id)" }, ctx);
+    const job = JSON.parse(String(written.find((w) => w.path.endsWith("job.json"))!.content));
+    expect(Object.keys(job.objects)).toEqual(["poster; rm", "phone"]);
+    expect(job.changes).toEqual([{ do: "move", what: "poster; rm", right: 6, behind: ["phone"] }, { do: "adjust", color: 10 }]);
+    expect(ran.at(-1)).toBe(`cd ${written[0].path.split("/")[2]} && : > made.txt && photo edit source.png job.json --name 'photo'`);
+    expect(r.owed).toContain("never handed over");
+  });
+  it("puts only the AI-drawn part on the original, and says so when the whole picture is new", async () => {
+    const { editOnOriginal } = await import("@/lib/tools/workshop");
+    zip = new Uint8Array(Buffer.from("89504e470d0a1a0a00000000", "hex"));
+    const image = { id: "img_aaaaaaaaaaaa", url: "https://files.test/new.png", mime: "image/png", width: 1216, height: 832, prompt: "hat" };
+    const base = { name: "edit_image", description: "", parameters: { type: "object", properties: { image_ids: {}, prompt: {} } }, run: async (a: Record<string, unknown>) => (expect(a).not.toHaveProperty("area"), { text: "Edited into 1", images: [image] }) };
+    const t = editOnOriginal(base, { uid: "u", chat: "c", files: new Map(), later: () => undefined });
+    const ctx = { emit: () => undefined, imageRefs: new Map([["upload_a", "https://files.test/a.png"]]), siteUrls: new Set() } as unknown as ToolContext;
+    reply = () => '{"whole": true, "why": "the change covers 90% of the photo"}';
+    const all = await t.run({ image_ids: ["upload_a"], prompt: "add a hat", area: [10, 10, 40, 40] }, ctx);
+    expect(ran.at(-1)).toContain("--area 10,10,40,40");
+    expect(all.text).toContain("WHOLE picture was drawn again");
+    expect((await t.run({ image_ids: ["upload_a"], prompt: "as a cartoon", whole: true }, ctx)).text).toContain("WHOLE picture");
+  });
+});

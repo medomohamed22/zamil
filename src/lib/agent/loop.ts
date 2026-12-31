@@ -17,7 +17,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { changesWords, noFileLinks, needsWords, wantsPictureOnly } from "./words";
+import { changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -42,7 +42,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -78,6 +78,7 @@ export interface RunAgentInput {
   maxSteps?: number;
   /** Image refs (id → data/https URL) known in this chat, for edit tools. */
   imageRefs?: Map<string, string>;
+  originals?: Map<string, string>;
   /** Earlier work of this user, so it can be changed instead of made again. */
   made?: MadeStore;
   /** True when running on the shared server key. */
@@ -377,6 +378,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let waiting = false;
   let lastToolOk = false;
   let toldExact = false;
+  let toldEdit = false;
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
   let reminded = 0;
@@ -387,6 +389,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     thinking: input.thinking,
     signal: input.signal,
     imageRefs: input.imageRefs ?? new Map(),
+    originals: input.originals,
     made,
     serverKey: input.serverKey ?? false,
     consumeQuota: input.consumeQuota,
@@ -556,6 +559,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns))) {
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
+    }
+    const canEdit = groups.some((g) => g.tools.some((t) => t.name === "edit_photo"));
+    if (canEdit && (tool.name === "edit_image" || tool.name === "generate_image") && forbidsDrawing(recentUserText(input.turns))) {
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not allowed: the user asked for editing without any AI drawing. Use edit_photo (tool group workshop) on the ORIGINAL picture the user attached (upload_… id), never on one that AI has redrawn. If it can't be done that way, say so honestly." });
+    }
+    if (canEdit && tool.name === "edit_image" && !toldEdit && args.whole !== true && editingDoes(String(args.prompt ?? ""))) {
+      toldEdit = true;
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not done, on purpose: this is editing, not drawing. Use edit_photo (tool group workshop) with `file` = the user's original (upload_… id): it moves, removes, recolours or cuts out on the real pixels at full size. Call edit_image again only if edit_photo tried and really couldn't (say why in the reply)." });
     }
     // Words on a finished picture are swapped exactly in the workshop; the image model would redraw all of it.
     if (tool.name === "edit_image" && !toldExact && groups.some((g) => g.tools.some((t) => t.name === "change_design")) && changesWords(String(args.prompt ?? ""))) {

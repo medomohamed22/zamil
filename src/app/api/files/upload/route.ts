@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { SpendMeter } from "@/lib/ai/spend";
+import { isBeta } from "@/lib/edition";
 import { isDesignFile } from "@/lib/designFile";
 import { kindOf } from "@/lib/extract";
 import { authSession } from "@/lib/server/pi";
@@ -17,7 +18,7 @@ export const maxDuration = 200;
 export async function POST(req: NextRequest) {
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  const b = (await req.json().catch(() => ({}))) as { name?: unknown; mime?: unknown; size?: unknown; open?: unknown; made?: unknown; link?: unknown };
+  const b = (await req.json().catch(() => ({}))) as { name?: unknown; mime?: unknown; size?: unknown; open?: unknown; made?: unknown; photo?: unknown; link?: unknown };
   if (b.link !== undefined) {
     const url = isUploadId(b.link) ? await uploadLink(session.uid, b.link).catch(() => null) : null;
     return url ? NextResponse.json({ url }) : NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -41,7 +42,9 @@ export async function POST(req: NextRequest) {
   if (size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
   // Files Studio made on the device, only passing through to be downloaded.
   const made = b.made === true && /^(video\/(mp4|webm)|image\/(gif|png|jpeg)|audio\/(mpeg|wav))$/.test(mime);
-  if (!made && !kindOf(name, mime) && !isDesignFile(name)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
+  // The photo itself, next to the small copy the model looks at: changes are made on this one.
+  const photo = isBeta() && b.photo === true && /^image\/(jpeg|png|webp)$/.test(mime);
+  if (!made && !photo && !kindOf(name, mime) && !isDesignFile(name)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
   if (!(await sharedLimit("upload", session.uid, 40, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {
     return NextResponse.json(await startUpload(session.uid, { name, mime, size }));

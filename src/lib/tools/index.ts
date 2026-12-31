@@ -135,6 +135,10 @@ export function routeGroups(text: string, hasImages: boolean): string[] {
   if (hasImages && !groups.includes("image_editing") && /(عدل|عدّل|تعديل|غير|غيّر|تغيير|بدل|بدّل|اكتب|الكلام|الكتاب[ةه]|النص|حط|ضيف|زود|شيل|احذف|امسح|صلح|صحح|رجع|كبر|صغر|لون|مكان|خلي|خلّي|edit|change|fix|replace|remove|add|undo|put|write|text|colou?r|bigger|smaller|make it)/.test(t)) {
     groups.push("image_editing");
   }
+  // Changing a photo is done on its own pixels, in the workshop.
+  if (hasImages && !groups.includes("workshop") && /(حر[ّ]?ك|انقل|قر[ّ]?ب|بع[ّ]?د|ور[اه]|خلف|قدام|شيل|احذف|امسح|كب[ّ]?ر|صغ[ّ]?ر|قص|لو[ّ]?ن|لون|فت[ّ]?ح|غم[ّ]?ق|اقلب|لف|عد[ّ]?ل|تعديل|غي[ّ]?ر|بد[ّ]?ل|حط|ضيف|زود|move|remove|behind|crop|background|colou?r|bright|dark|blur|rotate|bigger|smaller|edit|change|cut|put|add|replace)/iu.test(t)) {
+    groups.push("workshop");
+  }
   // Words on a picture: the workshop swaps them exactly, so nothing gets redrawn.
   if (hasImages && !groups.includes("workshop") && /(عدل|عدّل|غير|غيّر|بدل|بدّل|شيل|احذف|امسح|صلح|صحح|خلي|خلّي|اكتب|edit|change|fix|replace|remove).{0,60}(اسم|كلم|نص|سطر|سطور|حرف|حروف|تاريخ|سعر|رقم|عنوان|مكتوب|name|word|text|line|letter|date|price|number|title)/.test(t)) {
     groups.push("workshop");

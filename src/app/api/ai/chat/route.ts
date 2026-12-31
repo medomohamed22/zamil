@@ -268,7 +268,8 @@ export async function POST(req: NextRequest) {
   ).flat();
   const withFiles = allTurns.map((t) => opened.find(([was]) => was === t)?.[1] ?? t);
   const turnsIn = trial ? trimTrialTurns(withFiles) : withFiles;
-  const labeled = applyRewrite(applyToolHint(labelUploads(turnsIn, imageRefs), toolHint), rewrite, previousAnswer);
+  const originals = new Map<string, string>();
+  const labeled = applyRewrite(applyToolHint(labelUploads(turnsIn, imageRefs, originals), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
   // When the history no longer fits, cut down to ~60% so the summary (and the
   // cache miss it causes) happens once every several turns, not on every turn.
@@ -371,6 +372,7 @@ export async function POST(req: NextRequest) {
       emit,
       signal: runSignal,
       imageRefs,
+      originals,
       made: madeStore(session.uid),
       serverKey: !userKey,
       codeSteps: !trial,

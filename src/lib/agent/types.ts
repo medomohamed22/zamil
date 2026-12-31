@@ -146,7 +146,7 @@ export interface ToolResult {
 export type MessageContentPart =
   | { type: "text"; text: string }
   /** `ref` is the client's stable attachment id (stripped before Meta). */
-  | { type: "image_url"; image_url: { url: string }; ref?: string }
+  | { type: "image_url"; image_url: { url: string }; ref?: string; original?: string }
   /** A file the user uploaded, by its upload id (resolved by server/uploads before any model sees it). */
   | { type: "upload"; id: string; name: string }
   /** A file Claude can open; `text` is for models that can't. */
@@ -292,6 +292,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Images the user attached or the agent made in this chat, by id. */
   imageRefs: Map<string, string>;
+  /** Attached pictures (upload_…) → the upload holding the photo as it came from the phone, at full size. */
+  originals?: Map<string, string>;
   /** Everything made for this user, by id: earlier pictures with their layers, documents with their content. */
   made: MadeStore;
   /** True when the request runs on the shared server key (stricter limits). */

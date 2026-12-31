@@ -139,6 +139,11 @@ export function Composer({
       patch({ extract: "failed", textInfo: undefined, extractError: t(lang, code === "too_large" ? "fileTooLarge" : code === "unsupported" ? "fileUnsupported" : "fileUnreadable") });
     }
   }
+  /** Without it only the small copy could be changed, so the message waits for it, but not for long. */
+  async function sendPhoto(att: Attachment, file: File) {
+    const id = await Promise.race([uploadFile(file, undefined, true).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), 25_000))]);
+    setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, extract: undefined, ...(id ? { file: id } : {}) } : a)));
+  }
   /** Video and sound stay on this device; Zamil gets their length and a few frames. */
   async function readMedia(att: Attachment, file: File) {
     const patch = (p: Partial<Attachment>) => setAttachments((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
@@ -155,6 +160,7 @@ export function Composer({
     const next: Attachment[] = [];
     const docs: [Attachment, File][] = [];
     const media: [Attachment, File][] = [];
+    const photos: [Attachment, File][] = [];
     let tooBig = 0;
     for (const f of picked) {
       if (isMedia({ name: f.name, mime: f.type })) {
@@ -180,6 +186,11 @@ export function Composer({
       if (isDesignFile(f.name)) att.mime = "application/octet-stream";
       if (f.type.startsWith("image/") && !isDesignFile(f.name)) {
         att.dataUrl = await downscaleImage(f);
+        // The model looks at the small copy; changes are made on the photo itself, so that goes up too.
+        if (isBeta() && /^image\/(jpeg|png|webp)$/.test(f.type)) {
+          att.extract = "reading";
+          photos.push([att, f]);
+        }
       } else {
         att.extract = "reading";
         docs.push([att, f]);
@@ -190,7 +201,7 @@ export function Composer({
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (tooBig) toast(t(lang, "fileTooLarge"));
-    await Promise.all([...docs.map(([a, f]) => readDocument(a, f)), ...media.map(([a, f]) => readMedia(a, f))]);
+    await Promise.all([...photos.map(([a, f]) => sendPhoto(a, f)), ...docs.map(([a, f]) => readDocument(a, f)), ...media.map(([a, f]) => readMedia(a, f))]);
   }
 
   /** Written into the message, so the person sees exactly what is shared (to about 10 metres). */

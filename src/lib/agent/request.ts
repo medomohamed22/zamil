@@ -34,11 +34,12 @@ export function normalizeContent(raw: unknown): MessageContent | null {
     } else if (part.type === "image_url" && images < MAX_IMAGES_PER_MESSAGE && part.image_url && typeof part.image_url === "object") {
       const url = (part.image_url as { url?: unknown }).url;
       if (typeof url === "string" && IMAGE_DATA_URL.test(url) && url.length <= MAX_IMAGE_DATA_URL_CHARS) {
-        const ref = (part as { ref?: unknown }).ref;
+        const { ref, original } = part as { ref?: unknown; original?: unknown };
         parts.push({
           type: "image_url",
           image_url: { url },
           ...(typeof ref === "string" && /^[a-z0-9-]{4,40}$/.test(ref) ? { ref } : {}),
+          ...(isUploadId(original) ? { original } : {}),
         });
         images += 1;
       }
@@ -117,7 +118,7 @@ export function parseImageRefs(raw: unknown): Map<string, string> {
  * between turns; images without one get a positional id. The `ref` field
  * is removed here, before anything is sent to Meta.
  */
-export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): ChatTurn[] {
+export function labelUploads(turns: ChatTurn[], refs: Map<string, string>, originals?: Map<string, string>): ChatTurn[] {
   let n = 0;
   return turns.map((t) => {
     if (t.role !== "user" || typeof t.content === "string") return t;
@@ -127,6 +128,7 @@ export function labelUploads(turns: ChatTurn[], refs: Map<string, string>): Chat
         n += 1;
         const id = p.ref ? `upload_${p.ref}` : `upload_${n}`;
         refs.set(id, p.image_url.url);
+        if (p.original) originals?.set(id, p.original);
         parts.push({ type: "text", text: `[attached image id: ${id}]` });
         parts.push({ type: "image_url", image_url: { url: p.image_url.url } });
         continue;

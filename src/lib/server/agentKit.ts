@@ -5,7 +5,7 @@
  */
 import { isBeta } from "@/lib/edition";
 import { listSites } from "./sites";
-import { WORKSHOP_GUIDE, WORKSHOP_NOTE, changeDesignTool, makeDesignTool, printReadyTool, workshopTool } from "@/lib/tools/workshop";
+import { WORKSHOP_GUIDE, WORKSHOP_NOTE, changeDesignTool, editOnOriginal, editPhotoTool, makeDesignTool, printReadyTool, workshopTool } from "@/lib/tools/workshop";
 import { SITES_GUIDE, sitesNote, siteTools } from "@/lib/tools/sites";
 import { driverModel } from "@/lib/ai/config";
 import { AGENT_LIMITS, RESEARCH_UNITS } from "@/lib/agentLimits";
@@ -221,10 +221,12 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       });
     }
     if (isBeta()) {
+      const w = { uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map<string, string>(), later: o.later };
+      groups = groups.map((g) => (g.name === "image_editing" ? { ...g, tools: g.tools.map((t) => (t.name === "edit_image" ? editOnOriginal(t, w) : t)) } : g));
       groups.push({
         name: "workshop",
-        description: "real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
-        tools: ((w) => [changeDesignTool(w), makeDesignTool(w), printReadyTool(w), workshopTool(w)])({ uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map<string, string>(), later: o.later }),
+        description: "editing a real photo on its own pixels (move, put behind, remove, recolour, background, light, crop) without generating anything; real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
+        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), printReadyTool(w), workshopTool(w)],
         guide: WORKSHOP_GUIDE,
       });
     }

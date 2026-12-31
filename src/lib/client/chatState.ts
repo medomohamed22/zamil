@@ -284,7 +284,7 @@ export function messagesForApi(msgs: ChatMessage[]): ApiOutMessage[] {
       const parts: MessageContentPart[] = [];
       if (fullText.trim() !== "") parts.push({ type: "text", text: fullText });
       for (const img of images) {
-        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string }, ref: img.id });
+        parts.push({ type: "image_url", image_url: { url: img.dataUrl as string }, ref: img.id, ...(img.file ? { original: img.file } : {}) });
       }
       for (const a of uploads) parts.push({ type: "upload", id: a.file as string, name: a.name });
       return { role: "user", content: parts, id: m.id };

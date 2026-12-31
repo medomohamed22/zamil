@@ -546,6 +546,183 @@ export function printReadyTool(o: Shared): Tool {
   };
 }
 
+/** Changing a real photo on its own pixels: cut out, move, take away, put behind… Nothing is drawn again. */
+export function editPhotoTool(o: Shared): Tool {
+  const nums = (d: string) => ({ type: "array", items: { type: "number" }, description: d });
+  return {
+    name: "edit_photo",
+    description:
+      "Change a real photo or picture with editing tools, like in Photoshop, on the original at its full size: move a thing (also behind or in front of another), take it away, copy, make it larger or smaller, recolour it, put another picture or logo in, cut out or replace the background, blur, light and colours, crop, straighten, rotate, resize. Everything not asked for stays the same pixel by pixel; NOTHING is generated. The first choice for every change to a photo. Step 1: only `file` (and `marked`, if the user attached a copy with red marks) → the photo with a percent grid. Step 2: `file` + `objects` + `changes` → done, checked, before/after shown to you. Step 3: `give: true`.",
+    parameters: {
+      type: "object",
+      properties: {
+        file: { type: "string", description: "Id of the photo to change (upload_…, img_…, up_…): the clean original, never the copy with marks on it. The same in every step." },
+        marked: { type: "string", description: "Step 1 only: id of the copy or screenshot on which the user marked the place in red" },
+        objects: {
+          type: "array",
+          maxItems: 8,
+          description: "The things the changes are about, and the things that stand in front of them. Each is cut out exactly by itself.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Short English name, e.g. poster" },
+              box: nums("[left, top, right, bottom] in percent, read from the grid, closely around the whole thing (its foot or stand too)"),
+              points: { type: "array", items: { type: "array", items: { type: "number" } }, description: "Only if the cut was wrong: [x, y] spots (percent) that belong to it" },
+              not: { type: "array", items: { type: "array", items: { type: "number" } }, description: "Only if the cut was wrong: [x, y] spots that don't belong to it" },
+              whole_box: { type: "boolean", description: "Take the plain rectangle, no cutting out (an area to blur, a flat sign)" },
+            },
+            required: ["name", "box"],
+          },
+        },
+        changes: {
+          type: "array",
+          maxItems: 12,
+          description: "In order, all counted from the original.",
+          items: {
+            type: "object",
+            properties: {
+              do: { type: "string", enum: ["move", "copy", "remove", "put", "recolor", "adjust", "blur", "blur_background", "background", "crop", "rotate", "flip", "resize"] },
+              what: { type: "string", description: "Name of the object (move, copy, remove, recolor, blur; adjust: leave out for the whole photo)" },
+              right: { type: "number", description: "move/copy: percent of the photo's width, minus = left. 'A little' is about 3 to 6." },
+              down: { type: "number", description: "move/copy: percent of the height, minus = up" },
+              scale: { type: "number", description: "move/copy: 1.2 = 20% larger" },
+              behind: { type: "array", items: { type: "string" }, description: "move/copy/put: names of objects that stay in front of it" },
+              image: { type: "string", description: "put/background: id of the other picture" },
+              box: nums("put/crop: [left, top, right, bottom] in percent"),
+              fit: { type: "string", enum: ["contain", "cover", "stretch"] },
+              color: { type: "string", description: "recolor/background: #rrggbb; background also: transparent" },
+              keep: { type: "array", items: { type: "string" }, description: "background/blur_background: objects that stay as they are" },
+              amount: { type: "number", description: "blur: 5 to 100" },
+              light: { type: "number", description: "adjust, -100 to 100; natural is within 25" },
+              contrast: { type: "number" }, saturation: { type: "number" }, warm: { type: "number" }, sharp: { type: "number" },
+              degrees: { type: "number", description: "rotate: 90, 180, 270, or a few degrees to straighten" },
+              width: { type: "number", description: "resize: pixels" },
+            },
+            required: ["do"],
+          },
+        },
+        name: { type: "string", description: "File name without extension" },
+        give: { type: "boolean", description: "After you have looked at before/after and it is right" },
+      },
+      required: ["file"],
+    },
+    maxResultChars: 6_000,
+    preview: (a) => (Array.isArray(a.changes) ? a.changes.map((c) => [str(obj(c).do, 20), str(obj(c).what, 30)].filter(Boolean).join(" ")).join(" · ").slice(0, 80) : a.give ? "give" : undefined),
+    async run(args, ctx) {
+      const { box, fresh } = await start(o, ctx);
+      const from = str(args.file, 400);
+      const said: string[] = [];
+      const dir = `photo_${key(from)}`;
+      const changes = (Array.isArray(args.changes) ? args.changes : []).slice(0, 12).map(obj);
+      if (args.give === true && !changes.length) {
+        const out = fresh ? null : await giveMade(box, dir, said, o, ctx);
+        if (!out) throw new Error("There is no finished result here (any more): send `file`, `objects` and `changes` again with give: true.");
+        return answer(said, out);
+      }
+      let source = fresh ? "" : (await runInWorkshop(box, `cat ${dir}/source.txt 2>/dev/null`, ctx.signal)).out.trim();
+      if (!/^source\.(png|jpg|webp)$/.test(source)) {
+        const bytes = await bring(from, o, ctx);
+        const kind = kindOf(bytes, from);
+        if (!/^(png|jpg|webp)$/.test(kind)) throw new Error("This isn't a photo. For design files use change_design.");
+        source = `source.${kind}`;
+        await box.writeFiles([{ path: `${WORK}/${dir}/${source}`, content: bytes }, { path: `${WORK}/${dir}/source.txt`, content: source }], { signal: ctx.signal });
+      }
+      const other = async (id: unknown, as: string) => {
+        const bytes = await bring(str(id, 400), o, ctx);
+        const kind = kindOf(bytes, "");
+        if (!/^(png|jpg|webp)$/.test(kind)) throw new Error("Pictures must be png, jpg or webp.");
+        await box.writeFiles([{ path: `${WORK}/${dir}/${as}.${kind}`, content: bytes }], { signal: ctx.signal });
+        return `${as}.${kind}`;
+      };
+      if (!changes.length) {
+        // Marks are read from the copy as it was sent; it doesn't need its full size.
+        const marked = str(args.marked, 400) ? await other(args.marked, "marked") : "";
+        const r = await runInWorkshop(box, `cd ${dir} && photo look ${source}${marked ? ` --marked ${marked}` : ""}`, ctx.signal);
+        if (r.code !== 0) throw new Error(r.out.slice(-400) || "This photo couldn't be opened.");
+        said.push(r.out, "Next: the same `file` with `objects` (boxes read from this grid; a red mark's box is only roughly right: draw your own closely around the thing itself) and `changes`. If something is to end up behind another thing, give that thing as an object too and name it in `behind`.");
+        return answer(said, null, await look(box, [`${dir}/preview.png`], said, ctx));
+      }
+      const objects: Record<string, unknown> = {};
+      for (const v of (Array.isArray(args.objects) ? args.objects : []).slice(0, 8).map(obj)) {
+        const name = str(v.name, 40);
+        if (!name) throw new Error("Every object needs a name and a box.");
+        objects[name] = { box: v.box, points: v.points, not: v.not, whole_box: v.whole_box === true };
+      }
+      const list = [];
+      for (const [i, c] of changes.entries()) {
+        const { saturation, image, ...rest } = c;
+        list.push({ ...rest, ...(saturation !== undefined ? { color: saturation } : {}), ...(image ? { image: await other(image, `put${i}`) } : {}) });
+      }
+      await box.writeFiles([{ path: `${WORK}/${dir}/job.json`, content: JSON.stringify({ objects, changes: list }) }], { signal: ctx.signal });
+      const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && photo edit ${source} job.json --name ${quote(fileName(args.name, "photo"))}`, ctx.signal);
+      const ok = r.code === 0;
+      said.push(r.out.slice(-3_000));
+      const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
+      said.push(
+        ok
+          ? out ? HANDED : `${NOT_YET} Look closely: picked.png shows what was cut out in colour, compare.png before and after. Is it the right thing, whole, at the right place, with nothing left behind? Then the same \`file\` with give: true. Otherwise send objects and changes again, corrected (box, points, not, numbers).`
+          : "Nothing was saved. Read the reason, correct it and send again. Never tell the user it is done.",
+      );
+      return answer(said, out, await look(box, ok ? [`${dir}/compare.png`, ...(Object.keys(objects).length ? [`${dir}/picked.png`] : [])] : Object.keys(objects).length ? [`${dir}/picked.png`] : [], [], ctx), out ? null : ok ? NOT_GIVEN : NOT_MADE);
+    },
+  };
+}
+
+/**
+ * The image model always draws a new, smaller picture of everything. Here only the part that was to change is taken
+ * from it and put on the original; if that isn't possible the reply has to say that the whole picture is new.
+ */
+export function editOnOriginal(base: Tool, o: Shared): Tool {
+  const p = base.parameters as { properties: Record<string, unknown> };
+  return {
+    ...base,
+    description:
+      "AI drawing on a picture: only for what editing tools can't do because something new must be invented (add a thing that is in no picture, change clothes or a face's expression, another season or art style, remove something so large that its background must be invented). NOT for moving, removing, resizing, recolouring, cropping, light, background or blur: that is edit_photo, on the original pixels. Only the changed part is put on the original; the rest stays as it is. Costs one of the user's daily images. Ids: upload_… for attached images, img_… for images you made. If the user marked an area in red: image_ids = [the original's id], marked_id = the attached copy.",
+    parameters: {
+      ...base.parameters,
+      properties: {
+        ...p.properties,
+        area: { type: "array", items: { type: "number" }, description: "Where the change is: [left, top, right, bottom] in percent of the picture, generously. Always give it unless `whole`." },
+        whole: { type: "boolean", description: "true only if the user wants the ENTIRE picture different (art style, day to night, a new scene): then all of it is drawn anew" },
+      },
+    },
+    async run(args, ctx) {
+      const { area, whole, ...rest } = args;
+      const r = await base.run(rest, ctx);
+      const first = Array.isArray(args.image_ids) ? str(args.image_ids[0], 400) : "";
+      const image = r.images?.[0];
+      if (!image || r.images!.length !== 1 || image.design) return r;
+      const anew = `The WHOLE picture was drawn again by AI (${image.width}×${image.height}), so small things everywhere may differ from the original. Say this to the user in plain words; never say "the rest is unchanged".`;
+      if (whole === true || args.aspect_ratio) return { ...r, text: `${r.text}\n${anew}` };
+      try {
+        const [old, fresh] = await Promise.all([bring(first, o, ctx), bring("new", { ...o, files: new Map([["new", image.url]]) }, ctx)]);
+        const { box } = await openWorkshop(o.uid, o.chat, o.later, ctx.signal);
+        const [a, b] = [`old.${kindOf(old, "")}`, `new.${kindOf(fresh, "")}`];
+        const dir = `patch_${key(image.id)}`;
+        await box.writeFiles([{ path: `${WORK}/${dir}/${a}`, content: old }, { path: `${WORK}/${dir}/${b}`, content: fresh }], { signal: ctx.signal });
+        const q = Array.isArray(area) && area.length === 4 && area.every((v) => typeof v === "number" && v >= 0 && v <= 100) ? ` --area ${area.join(",")}` : "";
+        const out = a.endsWith(".png") ? "out.png" : "out.jpg";
+        const done = await runInWorkshop(box, `cd ${dir} && photo patch ${a} ${b} -o ${out}${q}`, ctx.signal);
+        const info = JSON.parse(/\{.*\}/.exec(done.out)?.[0] ?? "{}") as { saved?: string; untouched_percent?: number; changed_box?: number[]; why?: string };
+        if (done.code !== 0 || !info.saved) return { ...r, text: `${r.text}\n${anew}${info.why ? ` (${info.why})` : ""}` };
+        const bytes = await box.readFileToBuffer({ path: `${dir}/${out}`, cwd: WORK }, { signal: ctx.signal });
+        if (!bytes?.length) return { ...r, text: `${r.text}\n${anew}` };
+        const kept = await keepPicture(bytes, image.prompt ?? "", ctx.signal, image.id);
+        closeAfter(o, box);
+        return {
+          ...r,
+          images: [{ ...image, ...kept, prompt: image.prompt }],
+          text: `Edited: ${image.id}, ${kept.width}×${kept.height}, shown to the user. Only the area ${JSON.stringify(info.changed_box)} (percent) was drawn by AI and put on the original; ${info.untouched_percent}% of the original is untouched. Look at it with view_image before you say it is right. In the reply say in a few words which part is AI-made.`,
+        };
+      } catch (e) {
+        if (ctx.signal?.aborted) throw e;
+        console.error(JSON.stringify({ event: "patch_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+        return { ...r, text: `${r.text}\n${anew}` };
+      }
+    },
+  };
+}
+
 /** What a file is, from its first bytes (names from sites and phones are often wrong or missing). */
 function kindOf(b: Buffer, from: string): string {
   const h = b.subarray(0, 12).toString("latin1");
@@ -568,6 +745,12 @@ async function bring(from: string, o: { uid: string; files: Map<string, string> 
     if (!f) throw new Error("That uploaded file is no longer kept (files stay about a day). Ask the user to attach it again.");
     return Buffer.from(f.bytes);
   }
+  // An attached photo: as it came from the phone, not the small copy made for looking at.
+  const whole = ctx.originals?.get(from);
+  if (whole) {
+    const f = await originalOf(o.uid, whole).catch(() => null);
+    if (f?.bytes.length) return Buffer.from(f.bytes);
+  }
   const ref = ctx.imageRefs.get(from) ?? o.files.get(from);
   const data = /^data:[^;,]+;base64,([\s\S]+)$/.exec(ref ?? "");
   if (data) return Buffer.from(data[1], "base64");
@@ -586,6 +769,7 @@ export const WORKSHOP_GUIDE = `Design files, with three plain tools (don't write
 - change_design: change a finished design (certificate, card, poster; psd, ai, eps, svg, pdf, picture, zip). file → file + changes → file + give.
 - make_design: a new design as editable files. template + fields (style and colors that suit the subject) → look → give. To change it, also in a later message: only what changes (adjust, colors, style, fields, formats).
 - print_ready: for a print shop (CMYK, bleed, crop marks), on a finished file.
+- edit_photo: change a real photo with editing tools (move, remove, behind/in front, recolour, background, light, crop…). file (+ marked) → grid; objects + changes → before/after; give. If the thing to change is written words on a design → change_design instead.
 How to work:
 - Bring the best original there is: psd, ai, eps, svg or zip before a picture.
 - Another change later: \`file\` = the finished file of this chat by its id (file_…: psd first, then pdf or svg; img_… only if there is nothing else), with only the new changes. Within one reply, always the original with all changes together.
@@ -600,4 +784,10 @@ Everything else (documents, archives, converting, measuring): the workshop tool,
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). edit_image and generate_image draw the whole picture, so only use them for photos or drawings. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;
+Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). generate_image makes a NEW picture from nothing: never for changing one.
+
+# Changing a picture: two different things (this replaces what is said above about edit_image)
+1. EDITING, the normal case. "Move, bring behind, take away, larger, another colour, lighter, crop, cut out, change the background, blur" → edit_photo (tool group workshop). It works on the original pixels at full size and draws nothing.
+2. AI DRAWING, only when something must be invented that is in no picture ("add a hat", "make it winter", "as a cartoon") → edit_image. Only that part is put on the original.
+If the user says no generating, no AI, or "with editing tools only": edit_image and generate_image are forbidden for that request, however hard it is; if edit_photo can't do it, say so honestly. If they complain that a picture came out as a new one, go back to their ORIGINAL (upload_… id) and use edit_photo; never go on with the redrawn one.
+Never say "the rest is unchanged" unless the tool said so. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;

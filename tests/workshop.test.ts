@@ -181,11 +181,3 @@ describe("the workshop", () => {
     expect([...parseFileRefs([{ id: "file_abc123", url: ok }, { id: "file_abc124", url: "https://evil.test/x" }, { id: "nope", url: ok }, null])]).toEqual([["file_abc123", ok]]);
   });
 });
-
-describe("posts and posters", () => {
-  it("are more than a picture", async () => {
-    const { wantsLayout } = await import("@/lib/agent/words");
-    for (const q of ["منشور انستجرام لمقهى النيل", "make a poster for jazz", "دعوة فرح"]) expect(wantsLayout(q), q).toBe(true);
-    for (const q of ["ارسم قطة في الفضاء", "a photo of a cat"]) expect(wantsLayout(q), q).toBe(false);
-  });
-});

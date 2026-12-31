@@ -17,7 +17,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { changesWords, noFileLinks, needsWords, wantsLayout, wantsPictureOnly } from "./words";
+import { changesWords, noFileLinks, needsWords, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -583,9 +583,11 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       });
       if (tool.name !== "todo_write") lastToolOk = !result.owed;
       if (result.owed !== undefined) owed = result.owed;
-      // A picture for a post or poster is only half of it: the words belong on it, as a real design.
-      if (tool.name === "generate_image" && result.images?.length && wantsLayout(recentUserText(input.turns)) && !wantsPictureOnly(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
-        result.text += `\nNot finished: the user asked for a post, poster or ad, and this is only the picture. Now call make_design (tool group workshop; template social_post, poster or flyer, style 3 or 1) with photo: "${result.images[0].id}" and the user's own words in fields, look, and give it.`;
+      // A design with words was asked for (not just a picture): the picture is only half of it.
+      if (tool.name === "generate_image" && result.images?.length && needsWords(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
+        result.owed = `the user asked for a design with words, and this is only its picture. Call make_design (tool group workshop; template social_post, poster, flyer or invitation, style 3 or 1) with photo: "${result.images[0].id}" and the user's own words in fields, look, and give it.`;
+        result.text += `\nNot finished: ${result.owed}`;
+        owed = result.owed;
       }
       // Open what was made and look for problems while the model can still fix them.
       const problems = result.files?.length ? await checkFiles(result.files) : [];

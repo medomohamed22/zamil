@@ -120,6 +120,8 @@ export interface SpaceCard {
 }
 
 export interface ToolResult {
+  /** Work that has not reached the user yet (a finished design not handed over, or one that failed). null: nothing owed any more. */
+  owed?: string | null;
   /** Short result for the model (kept small; trimmed before sending). */
   text: string;
   files?: ProducedFile[];

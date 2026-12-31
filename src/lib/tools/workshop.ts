@@ -170,12 +170,15 @@ async function start(o: Shared, ctx: ToolContext) {
   return openWorkshop(o.uid, o.chat, o.later, ctx.signal);
 }
 
-const answer = (said: string[], out: { images: ProducedImage[]; files: ProducedFile[] } | null, viewImages: string[] = []) => ({
+const answer = (said: string[], out: { images: ProducedImage[]; files: ProducedFile[] } | null, viewImages: string[] = [], owed?: string | null) => ({
   text: said.join("\n"),
   ...(out?.images.length ? { images: out.images } : {}),
   ...(out?.files.length ? { files: out.files } : {}),
   ...(viewImages.length ? { viewImages } : {}),
+  ...(owed !== undefined ? { owed } : out ? { owed: null } : {}),
 });
+const NOT_GIVEN = "the design is finished but was never handed over, the user has no file. Call the same tool again with give: true.";
+const NOT_MADE = "the last design call saved nothing, so the user has no file for this request.";
 
 /**
  * Changing a finished design in two or three plain steps, without writing commands: open (its lines or layers come
@@ -341,7 +344,7 @@ export function changeDesignTool(o: Shared): Tool {
           ? out ? HANDED : `${NOT_YET} Look at both pictures: right words, right place, like the original? Then call again with the same \`file\` and give: true (no changes). Otherwise send all \`changes\` again with font, scale or align.`
           : "Nothing was saved. Read the reason, correct `changes` (or font, scale, align) and send them again. Never tell the user it is done.",
       );
-      return answer(said, out, await look(box, ok ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], [], ctx));
+      return answer(said, out, await look(box, ok ? [`${dir}/after.png`, `${dir}/full.png`] : r.out.includes("NOT SAVED") ? [`${dir}/after.png`] : [], [], ctx), out ? null : ok ? NOT_GIVEN : NOT_MADE);
     },
   };
 }
@@ -406,10 +409,13 @@ export function makeDesignTool(o: Shared): Tool {
       const said: string[] = [];
       const adjust = (Array.isArray(args.adjust) ? args.adjust : []).slice(0, 30).map(obj);
       const own = Array.isArray(args.layers) && args.layers.length > 0;
-      const anew = typeof args.template === "string" || (own && Number(args.width) > 0);
-      const partly = adjust.length > 0 || own || ["fields", "colors", "style", "logo", "photo", "formats", "background"].some((k) => args[k] !== undefined);
       // The description outlives the machine it was drawn on, so "make it green" works tomorrow too.
-      const kept = anew ? null : ((await piDb<{ value?: MadeDesign } | null>("kv_get", { key: madeKey(o) }).catch(() => null))?.value ?? null);
+      const last = (await piDb<{ value?: MadeDesign } | null>("kv_get", { key: madeKey(o) }).catch(() => null))?.value ?? null;
+      // The template named again without words means the design at hand, not an empty new one.
+      const same = typeof args.template === "string" && args.template === last?.spec.template && !Object.keys(obj(args.fields)).length;
+      const anew = (typeof args.template === "string" && !same) || (own && Number(args.width) > 0);
+      const partly = adjust.length > 0 || own || ["fields", "colors", "style", "logo", "photo", "formats", "background"].some((k) => args[k] !== undefined);
+      const kept = anew ? null : last;
       if (!anew && !kept) {
         throw new Error("There is no design of yours open here. A new one: `template` with `fields`. To change a file made earlier in this chat: change_design with its id (file_…).");
       }
@@ -480,7 +486,7 @@ export function makeDesignTool(o: Shared): Tool {
           ? out ? HANDED : `${NOT_YET} Look at the picture like a strict designer: spelling, balance, nothing missing or invented. Right → call again with only give: true. Something to improve → send only what changes (\`adjust\` with the parts' ids, \`colors\`, \`style\`, \`fields\`).`
           : "Nothing was saved. Correct exactly what is named, with `adjust` (ids are listed) or `fields`. Never tell the user it is done.",
       );
-      return answer(said, out, await look(box, r.out.includes("full.png") ? [`${dir}/full.png`] : [], [], ctx));
+      return answer(said, out, await look(box, r.out.includes("full.png") ? [`${dir}/full.png`] : [], [], ctx), out ? null : ok ? NOT_GIVEN : NOT_MADE);
     },
   };
 }

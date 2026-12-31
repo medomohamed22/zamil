@@ -96,6 +96,14 @@ describe("changing words on a design", () => {
     await t.run({ colors: { main: "#0a5c36" }, adjust: [{ id: "title", size: 50 }] }, ctx);
     expect(JSON.parse(String(written.at(-1)!.content))).toMatchObject({ template: "poster", fields: { title: "'; id" }, colors: { main: "#0a5c36" }, adjust: [{ id: "title", size: 50 }] });
     expect(ran.at(-1)).toContain("--formats png,psd");
+    // The template named again, without words: the same design is handed over, not an empty one made.
+    disk.set("new_design/design.pdf", Buffer.from("%PDF"));
+    reply = (s) => (s.startsWith("cat") ? "design.pdf" : "");
+    const same = await t.run({ template: "poster", give: true }, ctx);
+    expect(same.files).toHaveLength(1);
+    expect(same.owed).toBeNull();
+    reply = (s) => (s.includes("make build") ? '{"saved": [], "layers": ["title"]}' : "");
+    expect((await t.run({ adjust: [{ id: "title", size: 51 }] }, ctx)).owed).toContain("never handed over");
     zip = new TextEncoder().encode("%PDF-1.7");
     await expect(printReadyTool(o).run({ file: "file_abc123", width: 9, height: 5 }, ctx)).rejects.toThrow("final size in mm");
     await printReadyTool(o).run({ file: "file_abc123", width: 90, height: 50, marks: true }, ctx);

@@ -377,6 +377,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let waiting = false;
   let lastToolOk = false;
   let toldExact = false;
+  /** A design that has not reached the user: the reply may not end on "it is ready". */
+  let owed: string | null = null;
+  let reminded = 0;
   const ctx: ToolContext = {
     apiKey: input.auth.apiKey,
     baseURL: input.auth.baseURL ?? "",
@@ -578,7 +581,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         // The tool works on its own copy: carry the flag back, or web_fetch's guard never sees it.
         if (own.privateDataSeen) ctx.privateDataSeen = true;
       });
-      if (tool.name !== "todo_write") lastToolOk = true;
+      if (tool.name !== "todo_write") lastToolOk = !result.owed;
+      if (result.owed !== undefined) owed = result.owed;
       // A picture for a post or poster is only half of it: the words belong on it, as a real design.
       if (tool.name === "generate_image" && result.images?.length && wantsLayout(recentUserText(input.turns)) && !wantsPictureOnly(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
         result.text += `\nNot finished: the user asked for a post, poster or ad, and this is only the picture. Now call make_design (tool group workshop; template social_post, poster or flyer, style 3 or 1) with photo: "${result.images[0].id}" and the user's own words in fields, look, and give it.`;
@@ -683,6 +687,13 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           text = "";
           continue;
         }
+      }
+      if (owed && reminded < 2 && steps < maxSteps - 1 && turn.finishReason !== "refusal") {
+        reminded += 1;
+        messages.push({ role: "assistant", content: turn.content || "—", ...(turn.raw?.length ? { raw: turn.raw } : {}) });
+        messages.push({ role: "user", content: `[Automatic check, the user never sees it: ${owed} Finish it now with the tool, then write the complete reply again. If it really can't be done, write a reply that says plainly no file was made, and why.]` });
+        text = "";
+        continue;
       }
       if (await steered(true, turn)) continue;
       finished = true;

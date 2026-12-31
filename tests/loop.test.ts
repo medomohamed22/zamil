@@ -47,6 +47,22 @@ function base(tools: Tool[], chat: ReturnType<typeof fakeChat>["chat"], events: 
   };
 }
 
+describe("a design that hasn't reached the user", () => {
+  it("doesn't end in \"it is ready\": the model is sent back to hand it over, at most twice", async () => {
+    const design: Tool = { name: "make_design", description: "d", parameters: { type: "object", properties: { give: { type: "boolean" } } }, run: async (a) => ({ text: "ok", owed: a.give ? null : "never handed over." }) };
+    const call = (id: string, a: string) => ({ content: "", toolCalls: [{ id, type: "function" as const, function: { name: "make_design", arguments: a } }], finishReason: "tool_calls" });
+    const said = (content: string) => ({ content, toolCalls: [], finishReason: "stop" });
+    const steps = [call("1", "{}"), said("It is ready!"), call("2", '{"give":true}'), said("Here it is.")];
+    const { chat, requests } = fakeChat((_r, n) => steps[n]);
+    const r = await runAgent(base([design], chat, []));
+    expect(r.reply.text).toBe("Here it is.");
+    expect(JSON.stringify(requests[2].messages.at(-1))).toContain("never handed over");
+    const stubborn = fakeChat((_r, n) => (n === 0 ? call("1", "{}") : said("No file was made.")));
+    expect((await runAgent(base([design], stubborn.chat, []))).reply.text).toBe("No file was made.");
+    expect(stubborn.requests).toHaveLength(4);
+  });
+});
+
 describe("runAgent", () => {
   it("answers directly when the model calls no tools", async () => {
     const events: AgentEvent[] = [];

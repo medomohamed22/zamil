@@ -208,6 +208,22 @@ describe("editing a photo and drawing with AI are two different things", () => {
     expect(ran.at(-1)).toBe(`cd ${written[0].path.split("/")[2]} && : > made.txt && photo edit source.png job.json --name 'photo'`);
     expect(r.owed).toContain("never handed over");
   });
+  it("starts a follow-up from the original, not from its own result", async () => {
+    const { editPhotoTool } = await import("@/lib/tools/workshop");
+    zip = new Uint8Array(Buffer.from("89504e470d0a1a0a00000000", "hex"));
+    const o = { uid: "u", chat: "follow", files: new Map<string, string>(), later: () => undefined };
+    const { createHash } = await import("node:crypto");
+    const key = `ph:${createHash("sha256").update("u:follow:img_aaaaaaaaaaaa").digest("hex").slice(0, 40)}`;
+    kv.set(key, { from: "upload_a", objects: [{ name: "poster", box: [1, 2, 3, 4] }], changes: [{ do: "move", what: "poster", right: 5 }] });
+    const refs = new Map([["upload_a", "https://files.test/a.png"], ["img_aaaaaaaaaaaa", "https://files.test/b.png"]]);
+    const ctx = { emit: () => undefined, imageRefs: refs, siteUrls: new Set() } as unknown as ToolContext;
+    await expect(editPhotoTool(o).run({ file: "img_aaaaaaaaaaaa" }, ctx)).rejects.toThrow(/start from its original.*"right":5.*upload_a/);
+    // The original is gone: then the result is all there is.
+    refs.delete("upload_a");
+    reply = () => "{}";
+    await editPhotoTool(o).run({ file: "img_aaaaaaaaaaaa" }, ctx);
+    expect(ran.at(-1)).toContain("photo look");
+  });
   it("puts only the AI-drawn part on the original, and says so when the whole picture is new", async () => {
     const { editOnOriginal } = await import("@/lib/tools/workshop");
     zip = new Uint8Array(Buffer.from("89504e470d0a1a0a00000000", "hex"));

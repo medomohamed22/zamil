@@ -546,6 +546,18 @@ export function printReadyTool(o: Shared): Tool {
   };
 }
 
+/** What was done to a photo, kept so that "a bit more" starts from the original again. */
+interface PhotoJob {
+  from: string;
+  objects: unknown;
+  changes: unknown;
+}
+const jobKey = (o: Shared, id: string) => `ph:${createHash("sha256").update(`${o.uid}:${o.chat}:${id}`).digest("hex").slice(0, 40)}`;
+async function keepJob(o: Shared, result: string | undefined, job: PhotoJob) {
+  if (JSON.stringify(job).length > 20_000) return;
+  await Promise.all([job.from, ...(result ? [result] : [])].map((id) => piDb("kv_put", { key: jobKey(o, id), value: job })));
+}
+
 /** Changing a real photo on its own pixels: cut out, move, take away, put behind… Nothing is drawn again. */
 export function editPhotoTool(o: Shared): Tool {
   const nums = (d: string) => ({ type: "array", items: { type: "number" }, description: d });
@@ -617,7 +629,19 @@ export function editPhotoTool(o: Shared): Tool {
       if (args.give === true && !changes.length) {
         const out = fresh ? null : await giveMade(box, dir, said, o, ctx);
         if (!out) throw new Error("There is no finished result here (any more): send `file`, `objects` and `changes` again with give: true.");
+        const asked = await box.readFileToBuffer({ path: `${dir}/asked.json`, cwd: WORK }, { signal: ctx.signal }).catch(() => null);
+        if (asked) await keepJob(o, out.images[0]?.id, JSON.parse(String(asked)) as PhotoJob).catch(() => undefined);
         return answer(said, out);
+      }
+      // A follow-up starts from the photo itself with everything together: changing a changed one shows what was hidden and loses quality.
+      const root = ctx.originals?.get(from) ?? from;
+      const before = (await piDb<{ value?: PhotoJob } | null>("kv_get", { key: jobKey(o, root) }).catch(() => null))?.value ?? null;
+      const again = before ? `Already done for the user: file "${before.from}", objects ${JSON.stringify(before.objects)}, changes ${JSON.stringify(before.changes)}.` : "";
+      if (before && before.from !== root) {
+        const there = await bring(before.from, o, ctx).then(() => true, () => false);
+        if (there) {
+          throw new Error(`This picture is a result of edit_photo. Never edit a result again: start from its original, with everything together. ${again} Now call edit_photo with file "${before.from}", the same objects (plus new ones) and ALL changes: the earlier ones with the new numbers ("a bit more to the right" = a larger \`right\` than before; "undo" = left out) and what is asked now.`);
+        }
       }
       let source = fresh ? "" : (await runInWorkshop(box, `cat ${dir}/source.txt 2>/dev/null`, ctx.signal)).out.trim();
       if (!/^source\.(png|jpg|webp)$/.test(source)) {
@@ -639,6 +663,7 @@ export function editPhotoTool(o: Shared): Tool {
         const marked = str(args.marked, 400) ? await other(args.marked, "marked") : "";
         const r = await runInWorkshop(box, `cd ${dir} && photo look ${source}${marked ? ` --marked ${marked}` : ""}`, ctx.signal);
         if (r.code !== 0) throw new Error(r.out.slice(-400) || "This photo couldn't be opened.");
+        if (before) said.push(`${again} Unless the user wants something undone, send these changes again too (with new numbers where asked), together with the new ones.`);
         said.push(r.out, "Next: the same `file` with `objects` (boxes read from this grid; a red mark's box is only roughly right: draw your own closely around the thing itself) and `changes`. If something is to end up behind another thing, give that thing as an object too and name it in `behind`.");
         return answer(said, null, await look(box, [`${dir}/preview.png`], said, ctx));
       }
@@ -653,11 +678,13 @@ export function editPhotoTool(o: Shared): Tool {
         const { saturation, image, ...rest } = c;
         list.push({ ...rest, ...(saturation !== undefined ? { color: saturation } : {}), ...(image ? { image: await other(image, `put${i}`) } : {}) });
       }
-      await box.writeFiles([{ path: `${WORK}/${dir}/job.json`, content: JSON.stringify({ objects, changes: list }) }], { signal: ctx.signal });
+      const asked: PhotoJob = { from: root, objects: args.objects ?? [], changes };
+      await box.writeFiles([{ path: `${WORK}/${dir}/job.json`, content: JSON.stringify({ objects, changes: list }) }, { path: `${WORK}/${dir}/asked.json`, content: JSON.stringify(asked) }], { signal: ctx.signal });
       const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && photo edit ${source} job.json --name ${quote(fileName(args.name, "photo"))}`, ctx.signal);
       const ok = r.code === 0;
       said.push(r.out.slice(-3_000));
       const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
+      if (out) await keepJob(o, out.images[0]?.id, asked).catch(() => undefined);
       said.push(
         ok
           ? out ? HANDED : `${NOT_YET} Look closely: picked.png shows what was cut out in colour, compare.png before and after. Is it the right thing, whole, at the right place, with nothing left behind, and is no piece of a neighbour in the coloured area? (If so, add that neighbour as an object.) Then the same \`file\` with give: true. Otherwise send objects and changes again, corrected (box, points, not, numbers).`

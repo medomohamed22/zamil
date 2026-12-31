@@ -19,14 +19,16 @@ export function VersionsView({ versions, start, lang, onBack }: { versions: Vers
   const name = (i: number) => (versions[i].original || i === 0 ? s.original : s.version.replace("{n}", String(i)));
   return (
     <div className="flex h-full w-full flex-col items-center gap-3 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-14" onClick={(e) => e.stopPropagation()}>
-      <div className="relative flex min-h-0 flex-1 items-center justify-center" dir="ltr">
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center" dir="ltr">
+       <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element -- signed or data URL */}
-        <img src={now.img.url} alt={name(at)} className="max-h-full max-w-full rounded-lg object-contain" />
+        <img src={now.img.url} alt={name(at)} className="block max-h-[56dvh] max-w-full rounded-lg" />
         {at > 0 && (
           // eslint-disable-next-line @next/next/no-img-element -- signed or data URL
-          <img src={first.img.url} alt={s.original} style={{ clipPath: `inset(0 ${100 - cut}% 0 0)` }} className="absolute inset-0 m-auto h-full w-full rounded-lg object-fill" />
+          <img src={first.img.url} alt={s.original} style={{ clipPath: `inset(0 ${100 - cut}% 0 0)` }} className="absolute inset-0 h-full w-full rounded-lg object-cover" />
         )}
         {at > 0 && <span aria-hidden="true" style={{ left: `${cut}%` }} className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_rgba(0,0,0,.6)]" />}
+       </div>
       </div>
       {at > 0 && (
         <label dir="ltr" className="w-full max-w-md">

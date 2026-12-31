@@ -43,10 +43,10 @@ export async function summarizeTurns(
 
 /* ---------------- The longer memory of the test edition ---------------- */
 
-/** Tokens of conversation sent word for word. With the instructions and tools this stays under the price step at 100k. */
-export const WINDOW = 60_000;
+/** Tokens of conversation sent word for word. With the instructions and tools this stays about at the price step of 100k. */
+export const WINDOW = 80_000;
 /** After tidying, this much of the newest part stays as it was said. */
-export const KEEP = 24_000;
+export const KEEP = 32_000;
 const LEDGER = "## Files and pictures so far (ids still work)";
 const MAX_LEDGER = 40;
 

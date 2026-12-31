@@ -1,4 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { isBeta } from "@/lib/edition";
+import { learnFromDislike } from "@/lib/server/lessons";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { authSession } from "@/lib/server/pi";
 import { REASONS, saveDislike, type Reason } from "@/lib/server/quality";
 import { sharedLimit } from "@/lib/server/rateLimit";
@@ -23,6 +25,7 @@ export async function POST(req: NextRequest) {
       tools: b.tools,
       client: b.client === "android" ? "android" : "web",
     });
+    if (isBeta() && r.ok) after(() => learnFromDislike(r.id, r.cleaned));
     return NextResponse.json({ ok: r.ok });
   } catch {
     return NextResponse.json({ error: "upstream_error" }, { status: 502 });

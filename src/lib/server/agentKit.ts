@@ -26,6 +26,8 @@ import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
 import { COMPUTER_GUIDE, computerText, computerTools } from "@/lib/tools/computer";
 import { codeProjectTools } from "@/lib/tools/codeProject";
 import { findImagesTool } from "@/lib/tools/webImages";
+import { activeLessons, lessonsNote } from "./lessons";
+import { brandNote, kitTools, type Brand } from "@/lib/tools/kit";
 import { makeLogoTool } from "@/lib/tools/logo";
 import { proofed } from "@/lib/tools/proof";
 import { removeBackgroundTool } from "@/lib/tools/cutout";
@@ -37,7 +39,7 @@ import { researchTool } from "@/lib/tools/research";
 import { browserCodeTool } from "@/lib/tools/runCode";
 import { knownNote, learnActions, type KnownActions } from "./appData";
 import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToolDefs, userSession } from "./connectors";
-import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, type Tier } from "./pi";
+import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, type Tier, extraDb } from "./pi";
 
 export interface KitOptions {
   uid: string;
@@ -140,10 +142,12 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
 
   const appLimits = appLimitsFor(o.username ?? "", () => isAdmin(o));
   const appsAllowed = appLimits[o.tier].app > 0;
-  const [{ skills, assistant, files, lists = [] }, apps, sites] = await Promise.all([
+  const [{ skills, assistant, files, lists = [] }, apps, sites, brand, lessons] = await Promise.all([
     trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
     isBeta() ? listSites(o.uid, o.signal).catch(() => []) : null,
+    isBeta() && !trial ? extraDb<Brand | null>("brand_brief", { uid: o.uid }, o.signal).catch(() => null) : null,
+    isBeta() && !trial ? activeLessons() : [],
   ]);
 
   // An assistant with its own files looks only in those.
@@ -233,7 +237,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "workshop",
         description: "editing a real photo on its own pixels (move, put behind, remove, recolour, background, light, crop) without generating anything; real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make logos (the name as part of the mark, svg and pdf); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
-        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), makeLogoTool(w), printReadyTool(w), workshopTool(w)],
+        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), makeLogoTool(w), ...kitTools(w), printReadyTool(w), workshopTool(w)],
         guide: WORKSHOP_GUIDE,
       });
     }
@@ -271,7 +275,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsReady: Boolean(apps?.tools.length && apps.asked),
     appsAllowed,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${isBeta() && !trial ? WORKSHOP_NOTE : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${isBeta() && !trial ? WORKSHOP_NOTE + brandNote(brand) + lessonsNote(lessons) : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

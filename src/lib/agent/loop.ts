@@ -44,7 +44,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_logo: 200_000, find_images: 100_000, create_pdf: 120_000, create_docx: 120_000, create_xlsx: 120_000, create_pptx: 120_000, edit_made_file: 120_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_logo: 200_000, brand_kit: 200_000, mockup: 200_000, make_like: 240_000, photo_batch: 270_000, product_ad: 270_000, find_images: 100_000, create_pdf: 120_000, create_docx: 120_000, create_xlsx: 120_000, create_pptx: 120_000, edit_made_file: 120_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -638,7 +638,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (isBeta() && result.images) {
         const given = [args.file, args.image_id, Array.isArray(args.image_ids) ? args.image_ids[0] : undefined].find((x): x is string => typeof x === "string" && /^(img|upload|up)_/.test(x));
         const from = given?.startsWith("up_") ? ([...(input.originals ?? [])].find(([, v]) => v === given)?.[0] ?? given) : given;
-        if (from && !["make_design", "make_logo", "find_images"].includes(tool.name)) result.images = result.images.map((i) => (i.id === from || i.from ? i : { ...i, from }));
+        if (from && !["make_design", "make_logo", "find_images", "mockup", "make_like", "photo_batch", "product_ad"].includes(tool.name)) result.images = result.images.map((i) => (i.id === from || i.from ? i : { ...i, from }));
       }
       if (result.images) {
         images.push(...result.images);

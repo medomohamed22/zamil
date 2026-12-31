@@ -317,9 +317,15 @@ export function TouchEdit({ img, lang, onCancel, onApply }: { img: ProducedImage
     if (ready !== "ready" || busy) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const [x, y] = at(e);
-    const t = hit(x, y);
+    // A drag may begin anywhere on the selected thing, also in a gap of it; a tap there still selects what is under it.
+    const chosen = things.find((o) => o.id === now && !o.removed);
+    const near = (o: Thing) => {
+      const b = boxOf(o);
+      return x > b[0] + o.dx && x < b[2] + o.dx && y > b[1] + o.dy && y < b[3] + o.dy;
+    };
+    const t = hit(x, y) ?? (chosen && near(chosen) ? chosen : undefined);
     drag.current = { id: mode === "pick" && t ? t.id : -1, x, y, dx: t?.dx ?? 0, dy: t?.dy ?? 0, moved: false };
-    if (mode === "pick" && t) setNow(t.id);
+    if (mode === "pick" && hit(x, y)) setNow(hit(x, y)!.id);
   }
   function move(e: React.PointerEvent) {
     const d = drag.current;

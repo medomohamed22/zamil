@@ -208,6 +208,11 @@ export function siteDb<T = unknown>(action: string, args: Record<string, unknown
   return rpc<T>("zamil_beta_sites", action, args, signal, "a");
 }
 
+/** Test edition: saved brands and lessons from disliked replies. */
+export function extraDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  return rpc<T>("zamil_beta_extra", action, args, signal, "a");
+}
+
 async function rpc<T>(fn: string, action: string, args: Record<string, unknown>, signal?: AbortSignal, argsName = "p_args"): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

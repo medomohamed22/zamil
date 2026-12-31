@@ -23,7 +23,12 @@ export function dislikeRow(uid: string, d: Dislike) {
   return { id: `q_${randomBytes(8).toString("hex")}`, uid, kind: "dislike", reason: d.reason, comment: text(d.comment, 600), question: text(d.question, 2_000), answer: text(d.answer, 4_000), tools: toolNames(d.tools), client: d.client };
 }
 
-export const saveDislike = (uid: string, d: Dislike) => agentDb<{ ok: boolean }>("quality_add", dislikeRow(uid, d));
+/** Kept without personal details; the same cleaned words go to the report. */
+export async function saveDislike(uid: string, d: Dislike): Promise<{ ok: boolean; id: string; cleaned: Dislike }> {
+  const row = dislikeRow(uid, d);
+  const r = await agentDb<{ ok: boolean }>("quality_add", row);
+  return { ok: r.ok, id: row.id, cleaned: { reason: d.reason, comment: row.comment, question: row.question, answer: row.answer, tools: row.tools, client: d.client } };
+}
 
 /** A reply that failed: the kind of failure and the tools it used, nothing that was said. Never throws. */
 export async function noteFailure(uid: string, reason: string, tools: string[], client: string): Promise<void> {

@@ -191,24 +191,50 @@ def font_for(job, text, i=0):
     stop(f'No font here has the letters of "{text}".')
 
 
+LTR_RUN = re.compile(r"[A-Za-z0-9\u0660-\u0669@+#$€£](?:[^\u0590-\u065f\u066e-\u08ff\ufb50-\ufeff]*[A-Za-z0-9\u0660-\u0669%)])?")
+
+
+def runs(text):
+    """[(start, words, right to left)] in reading order: numbers and latin words keep their own direction."""
+    out, at_ = [], 0
+    for m in LTR_RUN.finditer(text):
+        if m.start() > at_:
+            out.append((at_, text[at_:m.start()], True))
+        out.append((m.start(), m[0], False))
+        at_ = m.end()
+    if at_ < len(text):
+        out.append((at_, text[at_:], True))
+    return out
+
+
 def shape(text, path, track=0.0):
     """[(cluster, shape)] of a line, 1000 units per em, baseline at 0."""
     if path not in _fonts:
         _fonts[path] = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
     font = _fonts[path]
     upem = font.face.upem
-    b = hb.Buffer()
-    b.add_str(text)
-    b.guess_segment_properties()
-    hb.shape(font, b, {"kern": True, "liga": not track, "calt": True})
-    out, x = [], 0.0
     k = 1000 / upem
-    for g, p in zip(b.glyph_infos, b.glyph_positions):
-        q = new()
-        font.draw_glyph_with_pen(g.codepoint, q.getPen())
-        if len(list(q.segments)):
-            out.append((g.cluster, moved(q, k, 0, 0, -k, (x + p.x_offset) * k, -p.y_offset * k)))
-        x += p.x_advance + (track * upem / 1000 if not RTL.search(text) else 0)
+    mixed = bool(RTL.search(text))
+    parts = runs(text) if mixed else [(0, text, False)]
+    # Seen from the left, an arabic line begins with its last part; a latin line with an arabic word in it doesn't.
+    first = re.search(r"[A-Za-z\u0590-\u08ff\ufb50-\ufeff]", text)
+    if mixed and (not first or RTL.match(first[0])):
+        parts = parts[::-1]
+    elif mixed:
+        parts = parts[:1] + parts[1:][::-1]
+    out, x = [], 0.0
+    for start, words, rtl in parts:
+        b = hb.Buffer()
+        b.add_str(words)
+        b.guess_segment_properties()
+        b.direction = "rtl" if rtl else "ltr"
+        hb.shape(font, b, {"kern": True, "liga": not track, "calt": True})
+        for g, p in zip(b.glyph_infos, b.glyph_positions):
+            q = new()
+            font.draw_glyph_with_pen(g.codepoint, q.getPen())
+            if len(list(q.segments)):
+                out.append((start + g.cluster, moved(q, k, 0, 0, -k, (x + p.x_offset) * k, -p.y_offset * k)))
+            x += p.x_advance + (track * upem / 1000 if not mixed else 0)
     if not out:
         stop(f'"{text}" could not be drawn.')
     return out

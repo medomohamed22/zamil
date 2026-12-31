@@ -19,7 +19,7 @@ export const RUN_MS = 150_000;
 const IDLE_MS = RUN_MS + 15_000;
 
 /** Our own programs, brought to every copy. */
-const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "photo.py", "logo.py", "office.py", "psd.cjs", "resvg.cjs"];
+const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "photo.py", "logo.py", "office.py", "kit.py", "psd.cjs", "resvg.cjs"];
 const file = (name: string) => readFileSync(join(process.cwd(), "workshop", name), "utf8");
 const status = (e: unknown) => (e instanceof APIError ? e.response.status : 0);
 
@@ -59,6 +59,11 @@ const pause = (ms: number, signal?: AbortSignal) =>
     const t = setTimeout(ok, ms);
     signal?.addEventListener("abort", () => (clearTimeout(t), fail(signal.reason)), { once: true });
   });
+
+/** The scenes for mockups are brought in only when one is made. */
+export async function bringScenes(box: Sandbox, dir: string, names: string[], signal?: AbortSignal): Promise<void> {
+  await box.writeFiles(names.map((n) => ({ path: `${WORK}/${dir}/mock-${n}.webp`, content: file(`mock-${n}.webp`) })), { signal });
+}
 
 /** This chat's machine: the running one, or a fresh copy (then `fresh`: files of earlier must be brought again). */
 export async function openWorkshop(uid: string, chat: string, later: (work: () => Promise<unknown>) => void, signal?: AbortSignal): Promise<{ box: Sandbox; fresh: boolean }> {

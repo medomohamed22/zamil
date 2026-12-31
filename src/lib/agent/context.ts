@@ -5,12 +5,16 @@
  * Arabic/English text, and a flat cost per image.
  */
 
+import { isBeta } from "@/lib/edition";
 import type { ChatTurn, MessageContent } from "./types";
 
 export const IMAGE_TOKENS = 1_000;
 
 export function estimateTextTokens(text: string): number {
-  return Math.ceil(text.length / 3);
+  if (!isBeta()) return Math.ceil(text.length / 3);
+  // Measured on real chats: arabic takes about three tokens for four letters, the rest about one for three and a half.
+  const ar = text.length - text.replace(/[\u0600-\u06ff]/g, "").length;
+  return Math.ceil(ar * 0.77 + (text.length - ar) / 3.5);
 }
 
 export function estimateContentTokens(content: MessageContent): number {

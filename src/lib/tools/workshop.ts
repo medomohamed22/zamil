@@ -782,6 +782,10 @@ export function kindOf(b: Buffer, from: string): string {
 
 export async function bring(from: string, o: { uid: string; files: Map<string, string> }, ctx: ToolContext): Promise<Buffer> {
   const id: string = from;
+  if (id.startsWith("brand")) {
+    const logo = await (await import("./kit")).brandPicture(o.uid, id);
+    if (logo) return logo;
+  }
   if (isUploadId(id)) {
     const f = await originalOf(o.uid, id);
     if (!f) throw new Error("That uploaded file is no longer kept (files stay about a day). Ask the user to attach it again.");
@@ -811,6 +815,7 @@ export const WORKSHOP_GUIDE = `Design files, with three plain tools (don't write
 - change_design: change a finished design (certificate, card, poster; psd, ai, eps, svg, pdf, picture, zip). file → file + changes → file + give.
 - make_design: a new design as editable files. template + fields (style and colors that suit the subject) → look → give. To change it, also in a later message: only what changes (adjust, colors, style, fields, formats).
 - make_logo: a logo (لوجو، شعار). name + symbols (+ mood, colors) → a sheet with up to four directions → pick + give. Also when a name has to go INTO a mark they already have: picture = its id.
+- brand_kit: the whole identity from the saved logo in one go; contact details of the brand. mockup: a logo or design on a mug, shirt, bag, phone, shop sign, cards, billboard. make_like: a new design in the style of one they like. photo_batch: watermark, one tone and sizes for many photos or a zip. product_ad: a product photo to clean shot, ads in three sizes and a video.
 - print_ready: for a print shop (CMYK, bleed, crop marks), on a finished file.
 - edit_photo: change a real photo with editing tools (move, remove, behind/in front, recolour, background, light, crop…). file (+ marked) → grid; objects + changes → before/after; give. If the thing to change is written words on a design → change_design instead.
 How to work:
@@ -827,7 +832,7 @@ Everything else (documents, archives, converting, measuring): the workshop tool,
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; make_logo for every logo (لوجو، شعار، logo, brand mark), also for putting a name into an existing mark; print_ready for a print shop. A logo is never made with generate_image, image_add_text, make_design or studio. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). generate_image makes a NEW picture from nothing: never for changing one.
+Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; brand_kit for a whole identity (هوية); mockup for "how does it look on a mug, shirt, shop"; make_like for "like this one" with a picture; photo_batch for the same thing on many photos; product_ad for a product photo to sell with; make_logo for every logo (لوجو، شعار، logo, brand mark), also for putting a name into an existing mark; print_ready for a print shop. A logo is never made with generate_image, image_add_text, make_design or studio. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). generate_image makes a NEW picture from nothing: never for changing one.
 
 # Pictures from the web, and being corrected
 - "Pictures from the net", "real photos", "don't generate" (صور من النت، حقيقية، متولدهاش), or a presentation or document about real places, monuments, history, animals or people: find_images, one search for each slide in one call, BEFORE making the file; then create_pptx with image_id on each slide and a last slide of picture credits. You can bring pictures from the internet: never say you can't, never ask the user to download them, never offer generated ones instead. Asked again for pictures in an existing file: find_images, then edit_made_file.

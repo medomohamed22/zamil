@@ -1,7 +1,8 @@
 /** Logos as real vector shapes, in directions to choose from. Server only. */
 import { createHash } from "node:crypto";
 import type { Tool } from "@/lib/agent/types";
-import { piDb } from "@/lib/server/pi";
+import { extraDb, piDb } from "@/lib/server/pi";
+import type { Brand } from "./kit";
 import { runInWorkshop, WORK } from "@/lib/server/workshop";
 import { answer, bring, fileName, giveMade, HANDED, kindOf, look, NOT_YET, obj, quote, type Shared, start, str } from "./workshop";
 
@@ -115,11 +116,26 @@ export function makeLogoTool(o: Shared): Tool {
       said.push(r.out);
       if (r.code !== 0) return answer([...said, "Nothing was saved. Choose another direction or change what is named."], null, views, "no logo files were made: the last make_logo call failed. Correct it.");
       const out = args.give === true ? await giveMade(box, DIR, said, o, ctx) : null;
+      // The logo starts or renews this person's brand: every later design can use it without being asked.
+      let saved = "";
+      if (out) {
+        try {
+          const [color, dark, black, white] = await Promise.all(["", "-for-dark", "-black", "-white"].map(async (t) => String((await box.readFileToBuffer({ path: `${DIR}/${file}${t}.svg`, cwd: WORK }, { signal: ctx.signal })) ?? "")));
+          const was = await extraDb<Brand | null>("brand_brief", { uid: o.uid });
+          if (color && (!was || was.name === job.name || was.auto)) {
+            const { colors } = JSON.parse(/\{.*\}/.exec(r.out)?.[0] ?? "{}") as { colors?: Brand["colors"] };
+            const data: Brand = { ...(was?.name === job.name ? was : {}), name: String(job.name), ...(job.second ? { second: String(job.second) } : {}), ...(job.line ? { line: String(job.line) } : {}), mood: String(job.mood ?? "modern"), colors: colors ?? {}, auto: was && !was.auto ? undefined : true, logo: { color, dark, black, white, has_line: Boolean(job.line) } };
+            if ((await extraDb<{ ok: boolean }>("brand_put", { uid: o.uid, data })).ok) saved = " This logo is saved as the user's brand; offer in one short line the full set (business card, letterhead, covers…) with brand_kit, and to see it on a mug or a shop sign with mockup.";
+          }
+        } catch (e) {
+          if (ctx.signal?.aborted) throw e;
+        }
+      }
       kept = { ...kept, pick: chosen, ...(out ? { shown: true } : {}) };
       await piDb("kv_put", { key: keyOf(o), value: kept }).catch(() => undefined);
       said.push(
         out
-          ? `${HANDED} In the reply, in the user's language and short: ${sheet ? "one line for each direction on the sheet (A, B, …) saying its idea; which one you finished and why; " : "what the logo says and why it looks like this (idea, letters, colours); "}that they can answer with a letter, or ask for other colours, letters or another symbol. The zip has the versions for dark backgrounds, black and white. The symbol comes from a free library, so for a registered trademark it should be drawn further.`
+          ? `${HANDED} In the reply, in the user's language and short: ${sheet ? "one line for each direction on the sheet (A, B, …) saying its idea; which one you finished and why; " : "what the logo says and why it looks like this (idea, letters, colours); "}that they can answer with a letter, or ask for other colours, letters or another symbol. The zip has the versions for dark backgrounds, black and white. The symbol comes from a free library, so for a registered trademark it should be drawn further.${saved}`
           : `${NOT_YET} Look, then make_logo with only give: true.`,
       );
       return answer(said, out, views.length ? views : await look(box, [`${DIR}/sheet.png`], [], ctx), out ? null : "the logo is finished but the user has nothing. Call make_logo with only give: true.");

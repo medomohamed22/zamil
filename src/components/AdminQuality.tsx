@@ -15,7 +15,8 @@ interface Task {
 }
 interface Dislike { id: string; reason: string; comment: string | null; question: string | null; answer: string | null; tools: string[]; created_at: string }
 interface Fail { reason: string; tools: string[]; n: number; users: number; last: string }
-interface Data { dislikes: Dislike[]; fails: Fail[]; reasons: Record<string, number>; cases: Task[]; tools: string[] }
+interface Lesson { id: string; quality_id: string | null; report: { asked?: string; wrong?: string; cause?: string; fix?: string; needs_code?: boolean }; lesson: string; status: "proposed" | "active" | "off"; created_at: string }
+interface Data { lessons?: Lesson[];  dislikes: Dislike[]; fails: Fail[]; reasons: Record<string, number>; cases: Task[]; tools: string[] }
 
 const L = {
   en: {
@@ -35,6 +36,44 @@ const L = {
 } as const;
 
 const split = (s: string) => s.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean);
+
+const R = {
+  en: { title: "What Zamil can learn", hint: "Every dislike is looked into by itself. A lesson becomes part of Zamil's instructions for everyone only after you approve it.", asked: "Wanted", wrong: "Got", cause: "Why", fix: "What to change", code: "Needs a change in the tools: send this report to your developer.", rule: "The lesson (you can edit it)", on: "Approve", off: "Stop using it", again: "Use it again", del: "Delete", active: "In use", proposed: "Waiting for you", stopped: "Stopped" },
+  ar: { title: "ما يمكن أن يتعلمه زميل", hint: "كل تقييم سلبي يُحلَّل وحده. لا يصبح الدرس جزءًا من تعليمات زميل لكل المستخدمين إلا بعد موافقتك.", asked: "المطلوب", wrong: "ما حصل عليه", cause: "السبب", fix: "ما يجب تغييره", code: "يحتاج تعديلًا في الأدوات نفسها: أرسل هذا التقرير للمطوّر.", rule: "الدرس (يمكنك تعديله)", on: "اعتمد", off: "أوقفه", again: "أعد استخدامه", del: "حذف", active: "مستخدم الآن", proposed: "ينتظر موافقتك", stopped: "موقوف" },
+} as const;
+
+/** Reports made from dislikes, and the owner's word on each lesson. */
+function Lessons({ lang, list, busy, onSet, onDelete }: { lang: UILang; list: Lesson[]; busy: boolean; onSet: (id: string, status: Lesson["status"], lesson: string) => void; onDelete: (id: string) => void }) {
+  const r = R[lang === "ar" ? "ar" : "en"];
+  const [text, setText] = useState<Record<string, string>>({});
+  if (!list.length) return null;
+  const btn = "min-h-9 rounded-full border border-black/15 px-3.5 text-xs font-semibold disabled:opacity-40 dark:border-white/20";
+  return (
+    <div className="mt-4">
+      <h3 className="text-xs font-bold">{r.title}</h3>
+      <p className="mt-1 text-xs leading-5 text-neutral-500">{r.hint}</p>
+      <ul className="mt-2 space-y-3">
+        {[...list].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed")).map((l) => (
+          <li key={l.id} className="rounded-xl border border-black/10 p-3 text-sm dark:border-white/10">
+            <p className="text-xs font-bold">{l.status === "active" ? `✓ ${r.active}` : l.status === "off" ? r.stopped : r.proposed} <span className="font-normal text-neutral-500">{new Date(l.created_at).toLocaleDateString("en-GB")}</span></p>
+            {(["asked", "wrong", "cause", "fix"] as const).map((k) => l.report[k] && <p key={k} dir="auto" className="mt-1 text-start leading-6"><b>{r[k]}:</b> {l.report[k]}</p>)}
+            {l.report.needs_code && <p className="mt-2 rounded-lg bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">{r.code}</p>}
+            {l.lesson && (
+              <label className="mt-2 block text-xs font-semibold">{r.rule}
+                <textarea dir="auto" rows={2} maxLength={400} value={text[l.id] ?? l.lesson} onChange={(e) => setText({ ...text, [l.id]: e.target.value })} className="mt-1 w-full rounded-xl border border-black/15 bg-transparent px-3 py-2 text-sm font-normal dark:border-white/20" />
+              </label>
+            )}
+            <div className="mt-2 flex gap-2">
+              {l.lesson && (l.status !== "active" || (text[l.id] ?? l.lesson) !== l.lesson) && <button type="button" disabled={busy} onClick={() => onSet(l.id, "active", text[l.id] ?? l.lesson)} className={`${btn} !border-transparent bg-black text-white dark:bg-white dark:text-black`}>{l.status === "off" ? r.again : r.on}</button>}
+              {l.status === "active" && <button type="button" disabled={busy} onClick={() => onSet(l.id, "off", l.lesson)} className={btn}>{r.off}</button>}
+              <button type="button" disabled={busy} onClick={() => onDelete(l.id)} className={btn}>{r.del}</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /** Disliked and failed replies, and turning them into tests that every later change must pass. */
 export function AdminQuality({ lang }: { lang: UILang }) {
@@ -79,7 +118,7 @@ export function AdminQuality({ lang }: { lang: UILang }) {
     });
   const btn = "min-h-9 rounded-full border border-black/15 px-3.5 text-xs font-semibold disabled:opacity-40 dark:border-white/20";
   const field = "mt-1 w-full rounded-xl border border-black/15 bg-transparent px-3 py-2 text-base dark:border-white/20";
-  const nothing = !data.dislikes.length && !data.fails.length && !data.cases.length;
+  const nothing = !data.lessons?.length && !data.dislikes.length && !data.fails.length && !data.cases.length;
   return (
     <section className="mt-3 rounded-2xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-neutral-950">
       <h2 className="text-sm font-bold">{s.title}</h2>
@@ -87,6 +126,13 @@ export function AdminQuality({ lang }: { lang: UILang }) {
       {Object.keys(data.reasons).length > 0 && (
         <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{Object.entries(data.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${reason(k)}: ${n}`).join(" · ")}</p>
       )}
+      <Lessons
+        lang={lang}
+        list={data.lessons ?? []}
+        busy={Boolean(busy)}
+        onSet={(id, status, lesson) => void act("lesson", async () => setData(await call<Data>({ action: "lesson", id, status, lesson })))}
+        onDelete={(id) => void act("lesson", async () => setData(await call<Data>({ action: "lesson_delete", id })))}
+      />
       <ul className="mt-3 space-y-3">
         {data.dislikes.map((d) => (
           <li key={d.id} className="rounded-xl border border-black/10 p-3 text-sm dark:border-white/10">

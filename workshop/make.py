@@ -166,11 +166,11 @@ def colour(v, default="#222222"):
     return "#" + v.lstrip("#").lower()
 
 
-def fill(v, gid, defs, angle=90):
+def fill(v, gid, defs, angle=90, fade=False):
     if isinstance(v, list) and len(v) >= 2:
         a = np.radians(float(angle))
         dx, dy = float(np.cos(a)) / 2, float(np.sin(a)) / 2
-        stops = "".join(f'<stop offset="{i / (len(v) - 1):.3f}" stop-color="{colour(c)}"/>' for i, c in enumerate(v))
+        stops = "".join(f'<stop offset="{i / (len(v) - 1):.3f}" stop-color="{colour(c)}"{" stop-opacity=" + chr(34) + "0" + chr(34) if fade and i == 0 else ""}/>' for i, c in enumerate(v))
         defs.append(f'<linearGradient id="{gid}" x1="{0.5 - dx:.4f}" y1="{0.5 - dy:.4f}" x2="{0.5 + dx:.4f}" y2="{0.5 + dy:.4f}">{stops}</linearGradient>')
         return f"url(#{gid})"
     return colour(v[0] if isinstance(v, list) and v else v)
@@ -216,7 +216,7 @@ def draw(l, u, defs, own=False):
     st = f' stroke="{colour(l["stroke"])}" stroke-width="{float(l.get("strokeWidth", 0.5)) * u:.3f}"' if l.get("stroke") else ""
     if t == "line":
         return f'<line id="{l["id"]}" {label}{op} x1="{x:.3f}" y1="{y:.3f}" x2="{x + w:.3f}" y2="{y + h:.3f}" stroke="{colour(l.get("color") or l.get("fill"))}" stroke-width="{float(l.get("strokeWidth", 0.4)) * u:.3f}"/>'
-    f = fill(l.get("fill") if l.get("fill") is not None else ("none" if l.get("stroke") else l.get("color")), f'g_{l["id"]}', defs, l.get("angle", 90))
+    f = fill(l.get("fill") if l.get("fill") is not None else ("none" if l.get("stroke") else l.get("color")), f'g_{l["id"]}', defs, l.get("angle", 90), bool(l.get("fade")))
     if t == "rect":
         r = float(l.get("radius", 0)) * u
         return f'<rect id="{l["id"]}" {label}{op} x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" rx="{r:.3f}" fill="{f}"{st}/>'

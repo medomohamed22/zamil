@@ -138,6 +138,7 @@ async function give(box: Sandbox, names: unknown[], said: string[], o: Shared, c
 const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 const PAPER = /^(A3|A4|A5|Letter|\d{2,4}x\d{2,4})$/i;
 
+const styleOf = (v: unknown) => (Number(v) === 2 || Number(v) === 3 ? Number(v) : 1);
 const HEX = /^#?[0-9a-f]{6}$/i;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const fileName = (v: unknown, or: string) => (inWork(v) ?? or).split("/").at(-1)!.replace(/\.\w{2,4}$/, "").slice(0, 60) || or;
@@ -350,20 +351,20 @@ export function makeDesignTool(o: Shared): Tool {
   return {
     name: "make_design",
     description:
-      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, invoices, posts, or your own page. Quickest and best looking: a `template` with `fields`, in a `style` and `colors` that suit the subject (not the same look every time). The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
+      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, posts, invitations, invoices, or your own page. Quickest and best looking: a `template` with `fields`, in a `style` and `colors` that suit the subject (not the same look every time). The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
     parameters: {
       type: "object",
       properties: {
-        template: { type: "string", enum: ["certificate", "business_card", "poster", "flyer", "social_post", "invoice"] },
-        style: { type: "integer", enum: [1, 2], description: "Each template has two looks. certificate: 1 classic frame, 2 modern dark and gold. business_card: 1 light, 2 dark. poster/flyer/social_post: 1 dark and bold, 2 light and elegant. invoice: 1 coloured top, 2 plain." },
+        template: { type: "string", enum: ["certificate", "business_card", "poster", "flyer", "social_post", "invitation", "invoice"] },
+        style: { type: "integer", enum: [1, 2, 3], description: "certificate: 1 classic frame, 2 modern dark and gold. business_card: 1 light, 2 dark. poster/flyer/social_post: 1 dark and bold (offers, tech), 2 light and elegant (culture, crafts, food), 3 the photo fills the page, or playful shapes without one. invitation: 1 cream and gold, 2 dark red and gold, 3 garden green. invoice: 1 coloured top, 2 plain." },
         fields: {
           type: "object",
           description:
-            "The words, in the language of the design (arabic layouts turn right-to-left by themselves). certificate: name, title, subtitle, presented, body, date, signer, signer_title, organization. business_card: name, role, company, phone, email, website, address, mark (1-2 letters). poster/flyer/social_post: kicker, title, subtitle, details (list), date, place, cta, contact. invoice: company, company_info, client, client_info, number, date, due, currency, items [{name, qty, price}], discount, tax_percent, notes (sums are worked out). Use only facts the user gave; leave the others out.",
+            "The words, in the language of the design (arabic layouts turn right-to-left by themselves). certificate: name, title, subtitle, presented, body, date, signer, signer_title, organization. business_card: name, role, company, phone, email, website, address, mark (1-2 letters). invitation (wedding, party, opening; 150x210 mm): title (the names), kicker, intro, date, time, place, address, closing. poster/flyer/social_post: kicker, title, subtitle, details (list), date, place, cta, contact. invoice: company, company_info, client, client_info, number, date, due, currency, items [{name, qty, price}], discount, tax_percent, notes (sums are worked out). Use only facts the user gave; leave the others out.",
         },
         colors: { type: "object", properties: { main: { type: "string" }, accent: { type: "string" }, background: { type: "string" } }, description: "#rrggbb, only to change the template's colours" },
         logo: { type: "string", description: "Id of a picture (upload_…, img_…)" },
-        photo: { type: "string", description: "Id of a picture for poster, flyer or social_post" },
+        photo: { type: "string", description: "Id of a picture for poster, flyer or social_post (img_… from generate_image is fine; a photo without words on it)" },
         width: { type: "number", description: "Only for your own page (no template)" },
         height: { type: "number" },
         unit: { type: "string", enum: ["mm", "px"], description: "mm for print, px for screens" },
@@ -423,11 +424,11 @@ export function makeDesignTool(o: Shared): Tool {
       const was: MadeDesign = kept ?? { spec: {}, adjust: [], formats: ["png", "pdf"], name: "design" };
       const spec: Record<string, unknown> = anew
         ? args.template
-          ? { template: String(args.template), style: Number(args.style) === 2 ? 2 : 1, fields: some(args.fields), colors: some(args.colors) }
+          ? { template: String(args.template), style: styleOf(args.style), fields: some(args.fields), colors: some(args.colors) }
           : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm" }
         : {
             ...was.spec,
-            ...(args.style ? { style: Number(args.style) === 2 ? 2 : 1 } : {}),
+            ...(args.style ? { style: styleOf(args.style) } : {}),
             ...(args.fields ? { fields: { ...obj(was.spec.fields), ...some(args.fields) } } : {}),
             ...(args.colors ? { colors: { ...obj(was.spec.colors), ...some(args.colors) } } : {}),
           };

@@ -136,7 +136,7 @@ def business_card(s, st):
     hf, tf = ("Cairo Bold", "Cairo") if f.ar else ("Montserrat Bold", "Montserrat")
     soft = mix(m, bg, 0.2 if light(bg) else 0.25)
     company = f.get("company")
-    mark = f.get("mark") or "".join(w[0] for w in re.findall(r"\S+", company or f.get("name", "Z", "ز")) if w.lower() not in ("the", "شركة", "مؤسسة"))[: 1 if f.ar else 2].upper()
+    mark = f.get("mark") or "".join(re.sub(r"^ال(?=..)", "", w)[0] for w in re.findall(r"\S+", company or f.get("name", "Z", "ز")) if w.lower() not in ("the", "شركة", "مؤسسة", "مكتب", "محل"))[: 1 if f.ar else 2].upper()
     if st == 1:
         px = 0 if f.ar else W - 28
         on = best(m)
@@ -168,14 +168,14 @@ def business_card(s, st):
 
 
 def poster(s, st, W=297, H=420, unit="mm"):
-    base = {1: {"main": "#101426", "accent": "#ff7a2f", "background": "#101426"}, 2: {"main": "#123b33", "accent": "#e2b04a", "background": "#f6f1e6"}}[st]
+    base = {1: {"main": "#101426", "accent": "#ff7a2f", "background": "#101426"}, 2: {"main": "#123b33", "accent": "#e2b04a", "background": "#f6f1e6"}, 3: {"main": "#ffffff", "accent": "#ffd23f", "background": "#1c2340"}}[st]
     f = Fields(s, base, st)
     m, a, bg = f.c["main"], f.c["accent"], f.c["background"]
     k = W / 297
     v = H / 420
     pt = (1 if unit == "mm" else 25.4 / 72) * k  # type sizes: points on paper, pixels on a screen
     al = "right" if f.ar else "left"
-    hf, tf, sf = ("Cairo Black", "Cairo", "Cairo Bold") if f.ar else ("Montserrat ExtraBold", "Montserrat", "Montserrat Bold") if st == 1 else ("Playfair Display Bold", "Montserrat", "Montserrat SemiBold")
+    hf, tf, sf = ("Cairo Black", "Cairo", "Cairo Bold") if f.ar else ("Montserrat ExtraBold", "Montserrat", "Montserrat Bold") if st != 2 else ("Playfair Display Bold", "Montserrat", "Montserrat SemiBold")
     X, w = 24 * k, W - 48 * k
     ink = read_on(m if light(bg) else "#ffffff", bg, 7)
     soft = mix(ink, bg, 0.22)
@@ -189,6 +189,15 @@ def poster(s, st, W=297, H=420, unit="mm"):
             f.add({"id": "sun", "type": "ellipse", "x": W * 0.38, "y": -W * 0.22, "w": W * 0.86, "h": W * 0.86, "fill": [a, mix(a, bg, 0.55)], "angle": 60}, {"id": "ring", "type": "ellipse", "x": W * 0.3, "y": -W * 0.3, "w": W * 1.02, "h": W * 1.02, "fill": None, "stroke": mix(a, bg, 0.6), "strokeWidth": 0.8 * k},
                   {"id": "wave", "type": "path", "x": 0, "y": 0, "fill": mix(bg, a, 0.14), "d": f"M0 {150 * v:.2f} C{W * 0.3:.2f} {120 * v:.2f} {W * 0.55:.2f} {215 * v:.2f} {W:.2f} {165 * v:.2f} V{205 * v:.2f} H0 Z"})
         y = 222 * v
+    elif st == 3:
+        if f.photo:
+            f.add({"id": "photo", "type": "image", "file": f.photo, "x": 0, "y": 0, "w": W, "h": H, "fit": "cover"}, R("shade", 0, 0, W, H, bg, opacity=0.18), R("shade2", 0, 60 * v, W, 180 * v, [bg, bg], fade=True, opacity=0.84), R("shade3", 0, 240 * v, W, H - 240 * v, bg, opacity=0.84))
+        else:
+            q = W * 0.27
+            for i, (cx, cy, s2, c) in enumerate(((0.80, 0.09, 1.0, a), (0.52, 0.09, 1.0, mix(a, bg, 0.55)), (0.80, 0.285, 1.0, mix(a, bg, 0.78)), (0.24, 0.09, 1.0, mix(a, bg, 0.88)), (0.52, 0.285, 1.0, mix(a, bg, 0.9)))):
+                x0, y0 = (1 - cx) * W if f.ar else cx * W, cy * H
+                f.add({"id": f"tile{i + 1}", "type": "ellipse" if i % 2 else "rect", "x": x0 - q / 2, "y": y0 - q / 2 + 6 * k, "w": q, "h": q, "fill": c, **({} if i % 2 else {"radius": q * 0.12})})
+        y = 206 * v
     else:
         f.add(R("head", 0, 0, W, 170 * v, m))
         if f.photo:
@@ -227,6 +236,32 @@ def poster(s, st, W=297, H=420, unit="mm"):
 
 def flyer(s, st):
     return poster(s, st, 148, 210)
+
+
+def invitation(s, st):
+    W, H = 150, 210
+    base = {1: {"main": "#5b1230", "accent": "#b8893b", "background": "#fffaf3"}, 2: {"main": "#f7e9cf", "accent": "#d8b066", "background": "#4a1027"}, 3: {"main": "#2f4a3c", "accent": "#c2925a", "background": "#f4f1ea"}}[st]
+    f = Fields(s, base, st)
+    m, a, bg = f.c["main"], f.c["accent"], f.c["background"]
+    ink, gold = read_on(m, bg, 6), read_on(a, bg)
+    big, tf = ("Aref Ruqaa Bold", "Amiri") if f.ar else ("Great Vibes", "EB Garamond")
+    if st == 3:
+        for i, (x, y, r) in enumerate(((0, 0, 38), (W, 0, 26), (0, H, 26), (W, H, 38))):
+            f.add({"id": f"leaf{i + 1}", "type": "ellipse", "x": x - r, "y": y - r, "w": 2 * r, "h": 2 * r, "fill": mix(m, bg, 0.72 if i % 3 else 0.55)}, {"id": f"ring{i + 1}", "type": "ellipse", "x": x - r - 5, "y": y - r - 5, "w": 2 * r + 10, "h": 2 * r + 10, "fill": None, "stroke": a, "strokeWidth": 0.35})
+    else:
+        f.add(R("frame", 7, 7, W - 14, H - 14, None, stroke=a, strokeWidth=0.9, radius=2), R("frame2", 9.5, 9.5, W - 19, H - 19, None, stroke=a, strokeWidth=0.25, radius=1.2))
+        arch = f"M0 0 C{14} {-9} {30} {-9} {36} 0 C{42} {-9} {58} {-9} {72} 0"
+        f.add({"id": "ornament", "type": "path", "x": W / 2 - 36, "y": 30, "fill": None, "stroke": a, "strokeWidth": 0.7, "d": arch}, {"id": "gem", "type": "path", "x": W / 2, "y": 30, "fill": a, "d": "M0 -3.4 L3.4 0 L0 3.4 L-3.4 0 Z"})
+    X, w = 20, W - 40
+    f.add(T("kicker", f.get("kicker", "You are invited", "دعوة"), X, 37, w, 10, 17, tf, gold, tracking=100),
+          T("title", f.need("title", "whose event it is, such as the couple's names"), X - 2, 50, w + 4, 34, 46, big, ink, leading=1.5 if f.ar else 1.1),
+          T("intro", f.get("intro", "request the pleasure of your company", "يتشرفان بدعوتكم لحضور حفلهما"), X, 88, w, 16, 15, tf, read_on(mix(ink, bg, 0.12), bg)),
+          {"id": "line1", "type": "line", "x": W / 2 - 22, "y": 109, "w": 44, "h": 0, "color": a, "strokeWidth": 0.5},
+          T("date", f.get("date"), X, 113, w, 12, 21, tf + " Bold", ink), T("time", f.get("time"), X, 126, w, 9, 16, tf, ink),
+          {"id": "line2", "type": "line", "x": W / 2 - 22, "y": 139, "w": 44, "h": 0, "color": a, "strokeWidth": 0.5},
+          T("place", f.get("place"), X, 143, w, 12, 20, tf + " Bold", ink), T("address", f.get("address"), X, 156, w, 9, 13.5, tf, read_on(mix(ink, bg, 0.12), bg)),
+          T("closing", f.get("closing"), X, 170, w, 14, 14.5, tf, gold))
+    return W, H, "mm", bg, f.out
 
 
 def social_post(s, st):
@@ -318,7 +353,7 @@ def invoice(s, st):
     return W, H, "mm", bg, f.out
 
 
-ALL = {"certificate": certificate, "business_card": business_card, "poster": poster, "flyer": flyer, "social_post": social_post, "invoice": invoice}
+ALL = {"certificate": certificate, "business_card": business_card, "poster": poster, "flyer": flyer, "social_post": social_post, "invoice": invoice, "invitation": invitation}
 
 
 _P = "kicker title subtitle details date place cta contact"
@@ -326,6 +361,7 @@ KNOWN = {
     "certificate": "name title subtitle presented body date date_label signer signer_title organization",
     "business_card": "name role company phone email website address mark",
     "poster": _P, "flyer": _P, "social_post": _P,
+    "invitation": "kicker title intro date time place address closing",
     "invoice": "title company company_info client client_info to_label number number_label date date_label due due_label currency items discount tax_percent notes footer total_label",
 }
 
@@ -335,8 +371,9 @@ def fill(spec):
     if k not in ALL:
         stop(f'There is no template "{k}". There are: {", ".join(ALL)}. Or describe the page yourself with width, height and layers.')
     st = int(spec.get("style") or 1)
-    if st not in (1, 2):
-        stop("style is 1 or 2.")
+    many = 3 if k in ("poster", "flyer", "social_post", "invitation") else 2
+    if not 1 <= st <= many:
+        stop(f"{k} has styles 1 to {many}.")
     lost = [x for x in (spec.get("fields") or {}) if x not in KNOWN[k].split()]
     if lost:
         stop(f"{k} has no fields called {', '.join(lost)}. Its fields: {KNOWN[k].replace(' ', ', ')}. Put the words in one of these, or add a text layer.")

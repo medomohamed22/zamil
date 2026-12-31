@@ -428,9 +428,12 @@ export function makeDesignTool(o: Shared): Tool {
       const formats = (Array.isArray(args.formats) ? args.formats : []).filter((f): f is string => ["psd", "pdf", "svg", "png"].includes(String(f)));
       const some = (v: unknown) => Object.fromEntries(Object.entries(obj(v)).filter(([, x]) => x !== undefined && x !== null));
       const was: MadeDesign = kept ?? { spec: {}, adjust: [], formats: ["png", "pdf"], name: "design" };
+      // A new design without colours of its own wears the user's.
+      const brand = anew && args.template && !Object.keys(some(args.colors)).length ? (await (await import("./kit")).brandOf(o.uid)) : null;
+      if (brand?.colors?.main) said.push("The colours of the user's saved brand were used. (Their logo can go on it: logo: \"brand\", or \"brand_dark\" on a dark page.)");
       const spec: Record<string, unknown> = anew
         ? args.template
-          ? { template: String(args.template), style: styleOf(args.style), fields: some(args.fields), colors: some(args.colors) }
+          ? { template: String(args.template), style: styleOf(args.style), fields: some(args.fields), colors: brand?.colors?.main ? { ...brand.colors } : some(args.colors) }
           : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm" }
         : {
             ...was.spec,

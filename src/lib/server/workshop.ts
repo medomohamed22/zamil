@@ -62,7 +62,7 @@ const pause = (ms: number, signal?: AbortSignal) =>
 
 /** The scenes for mockups are brought in only when one is made. */
 export async function bringScenes(box: Sandbox, dir: string, names: string[], signal?: AbortSignal): Promise<void> {
-  await box.writeFiles(names.map((n) => ({ path: `${WORK}/${dir}/mock-${n}.webp`, content: file(`mock-${n}.webp`) })), { signal });
+  await box.writeFiles(names.map((n) => ({ path: `${WORK}/${dir}/mock-${n}.webp`, content: readFileSync(join(process.cwd(), "workshop", `mock-${n}.webp`)) })), { signal });
 }
 
 /** This chat's machine: the running one, or a fresh copy (then `fresh`: files of earlier must be brought again). */

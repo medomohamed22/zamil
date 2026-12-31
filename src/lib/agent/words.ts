@@ -39,6 +39,10 @@ export function sayDrawn(reply: string, drawn: "part" | "all" | null): string {
 export const asksLogo = (text: string): boolean =>
   /لوجو|لوغو|لوقو|شعار|\blogos?\b|\bbrand mark\b/iu.test(text) && !/(حط|ضع|ضيف|أضف|اضف|ركب|ركّب)[^\n]{0,12}(اللوجو|الشعار|لوجو|شعار)[^\n]{0,25}(على|علي|في|فوق)|\b(put|place|add) (my|our|the|this) logo\b/iu.test(text);
 
+/** "Make me one like this": a new design in the style of a picture they sent. */
+export const asksLike = (text: string): boolean =>
+  /(اعمل|صم[ّ]?م|عايز|عاوز|محتاج|نفّ?ذ)[^\n]{0,40}((زي|مثل|شبه)\s*(ده|دي|دا|كده|كدا|التصميم)|زي(ه|ها)(?!\p{L})|(نفس|بنفس) (ال)?(ستايل|تصميم|شكل|روح))|\b(make|design|create)\b[^\n]{0,40}\b(like (this|it)|similar to|same style|in this style)\b/iu.test(text);
+
 /** What editing tools do on the original pixels; the image model would draw the whole picture again. */
 export const editingDoes = (prompt: string): boolean =>
   /\b(move|shift|slide|reposition|relocate|nudge|bring|place|put)\b.{0,160}\b(right|left|up|down|behind|front|forward|back|closer|away|side)\b|\b(remove|erase|delete|take away|get rid of|crop|rotate|straighten|flip|mirror|resize|enlarge|shrink|recolou?r|brighten|darken|blur|sharpen|cut ?out)\b|\b(change|make|turn|replace|swap)\b.{0,60}\b(colou?r|background|brighter|darker|larger|bigger|smaller|transparent)\b/i.test(prompt);

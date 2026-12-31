@@ -19,7 +19,7 @@ import { validateArgs } from "./validate";
 export { validateArgs };
 import { isBeta } from "@/lib/edition";
 import { Repeats } from "./repeat";
-import { asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
+import { asksLike, asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -382,6 +382,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let toldExact = false;
   let toldEdit = false;
   let toldLogo = false;
+  let toldLike = false;
   const repeats = isBeta() ? new Repeats() : null;
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
@@ -583,10 +584,16 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
     // A logo is drawn as shapes with the name inside it, not painted, and not a text laid on a picture.
     const paints = ["generate_image", "image_add_text", "design_compose", "make_design", "create_scene"].includes(tool.name);
-    if (paints && !toldLogo && asksLogo(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_logo"))) {
+    if (paints && !toldLogo && asksLogo(lastUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_logo"))) {
       toldLogo = true;
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: a logo is made with make_logo (tool group workshop): the name becomes part of the mark, as clean vector shapes. Give the exact name and `symbols` (plain things such as star, leaf, camera); if they already have a mark they like, `picture` = its id. Call this tool again only if they want something make_logo can't do." });
+    }
+    const composes = ["generate_image", "design_compose", "make_design", "create_scene"].includes(tool.name);
+    if (composes && !toldLike && ctx.imageRefs.size > 0 && asksLike(lastUserText(input.turns)) && !asksLogo(lastUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_like"))) {
+      toldLike = true;
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not done, on purpose: for a design in the style of a picture they sent there is make_like (tool group workshop). First only `reference` = that picture's id: its slots, colours and shapes come back. Then texts, recolor, look, give. It keeps the style far better than building it from nothing. Call this tool again only if the picture is a photo and not a design." });
     }
     const stuck = repeats?.before(tool.name, args);
     if (stuck) {

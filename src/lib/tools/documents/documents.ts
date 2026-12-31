@@ -15,6 +15,7 @@
  * runaway model cannot produce a multi-megabyte file in a serverless call.
  */
 
+import { isBeta } from "@/lib/edition";
 import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
@@ -1161,13 +1162,16 @@ export async function createPptx(args: Record<string, unknown>, opts: DocOptions
     const bodyH = H - top - 0.85;
     // With a picture or chart, text takes one half and the visual the other.
     const half = (W - 2 * PAD - 0.4) / 2;
-    const textBox = hasVisual ? { x: rtl ? W - PAD - half : PAD, w: half } : { x: PAD, w: W - 2 * PAD };
-    const visualBox = { x: rtl ? PAD : W - PAD - half, y: top, w: half, h: bodyH };
+    // A few short points beside a photo: larger letters, and the photo gets the larger part.
+    const airy = isBeta() && Boolean(pic) && !spec.chart && (text?.length ?? 0) + bullets.join("").length < 420;
+    const photoW = airy ? W - 2 * PAD - 0.4 - half * 0.9 : half;
+    const textBox = airy ? { x: rtl ? W - PAD - half * 0.9 : PAD, w: half * 0.9 } : hasVisual ? { x: rtl ? W - PAD - half : PAD, w: half } : { x: PAD, w: W - 2 * PAD };
+    const visualBox = { x: rtl ? PAD : W - PAD - photoW, y: top, w: photoW, h: bodyH };
     const paras: PptxGenJS.TextProps[] = [];
     const base = { fontFace: DECK_FONT, color: BODY, align, rtlMode: rtl } as const;
-    if (text) paras.push({ text, options: { ...base, fontSize: hasVisual ? 16 : 18, breakLine: true, paraSpaceAfter: 10 } });
+    if (text) paras.push({ text, options: { ...base, fontSize: airy ? 20 : hasVisual ? 16 : 18, breakLine: true, paraSpaceAfter: airy ? 14 : 10 } });
     for (const b of bullets) {
-      paras.push({ text: b, options: { ...base, fontSize: hasVisual ? 16 : 19, bullet: { indent: 22 }, breakLine: true, paraSpaceAfter: 8 } });
+      paras.push({ text: b, options: { ...base, fontSize: airy ? 20 : hasVisual ? 16 : 19, bullet: { indent: 22 }, breakLine: true, paraSpaceAfter: airy ? 14 : 8 } });
     }
     // Bullets alone would leave most of the slide white: they become numbered cards that fill it.
     const cards = !hasVisual && !text && bullets.length >= 2 && bullets.length <= 6 && bullets.every((b) => b.length <= 170);
@@ -1189,7 +1193,7 @@ export async function createPptx(args: Record<string, unknown>, opts: DocOptions
         slide.addText(b, { x: rtl ? x + 0.2 : bx + d + 0.2, y, w: cw - d - 0.7, h: ch, margin: 0, fontFace: DECK_FONT, fontSize: 20, color: INK, align, valign: "middle", rtlMode: rtl, fit: "shrink" });
       });
     } else if (paras.length > 0) {
-      slide.addText(paras, { x: textBox.x, y: top, w: textBox.w, h: bodyH, valign: "top", lineSpacingMultiple: 1.15, fit: "shrink" });
+      slide.addText(paras, { x: textBox.x, y: top, w: textBox.w, h: bodyH, valign: airy ? "middle" : "top", lineSpacingMultiple: 1.15, fit: "shrink" });
     }
     if (spec.chart) {
       const type = spec.chart.type === "line" ? pptx.ChartType.line : spec.chart.type === "pie" ? pptx.ChartType.pie : pptx.ChartType.bar;

@@ -42,13 +42,45 @@ async function json<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
+const INFO = "prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280";
+const failed = (where: string, e: unknown) => console.error(JSON.stringify({ event: "find_images_failed", where, error: e instanceof Error ? e.message.slice(0, 160) : "" }));
+
+/** Wikimedia only serves programs that say who they are; other sites are fetched like any page. */
+async function photo(url: string, signal?: AbortSignal): Promise<{ bytes: Buffer; mime: string } | null> {
+  try {
+    if (new URL(url).hostname === "upload.wikimedia.org") {
+      const limit = AbortSignal.timeout(15_000);
+      const res = await fetch(url, { headers: { "User-Agent": UA }, redirect: "error", signal: signal ? AbortSignal.any([signal, limit]) : limit });
+      if (!res.ok) throw new Error(`wikimedia answered ${res.status}`);
+      const mime = /^image\/(jpeg|png|webp)/.exec(res.headers.get("content-type") ?? "")?.[0];
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return mime && bytes.length < 12_000_000 ? { bytes, mime } : null;
+    }
+    const r = await safeFetch(url, { maxBytes: 9_000_000, timeoutMs: 15_000, signal });
+    const mime = /^image\/(jpeg|png|webp)/.exec(r.contentType)?.[0];
+    return mime ? { bytes: Buffer.from(r.bytes), mime } : null;
+  } catch (e) {
+    failed("photo", e);
+    return null;
+  }
+}
+
 async function search(query: string, signal?: AbortSignal): Promise<Found[]> {
   const q = encodeURIComponent(`${query} filetype:bitmap`);
-  const commons = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
-    `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=14&gsrsearch=${q}&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280`,
+  // The picture an encyclopedia article opens with is nearly always the right one: it comes first.
+  const lead = await json<{ query?: { pages?: Record<string, { pageimage?: string }> } }>(
+    `https://${/[\u0600-\u06ff]/.test(query) ? "ar" : "en"}.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(query)}&prop=pageimages&piprop=name`,
     signal,
-  ).then(fromCommons, () => []);
-  if (commons.length >= 2) return commons;
+  )
+    .then((d) => Object.values(d.query?.pages ?? {})[0]?.pageimage)
+    .then((name) => (name ? json<{ query?: { pages?: Record<string, CommonsPage> } }>(`https://commons.wikimedia.org/w/api.php?action=query&format=json&titles=${encodeURIComponent(`File:${name}`)}&${INFO}`, signal).then(fromCommons) : []))
+    .catch((e: unknown) => (failed("wikipedia", e), []));
+  const commons = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
+    `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=14&gsrsearch=${q}&${INFO}`,
+    signal,
+  ).then(fromCommons, (e: unknown) => (failed("commons", e), []));
+  const first = [...lead, ...commons.filter((c) => c.page !== lead[0]?.page)];
+  if (first.length >= 2) return first;
   const more = await json<{ results?: { title?: string; url?: string; foreign_landing_url?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number }[] }>(
     `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=8&license_type=commercial,modification&category=photograph`,
     signal,
@@ -59,9 +91,9 @@ async function search(query: string, signal?: AbortSignal): Promise<Found[]> {
           ? [{ title: plain(r.title, 100), url: r.url, page: r.foreign_landing_url ?? r.url, credit: `${plain(r.creator, 60) || "unknown author"}, CC ${String(r.license ?? "").toUpperCase()} ${r.license_version ?? ""}, ${plain(r.source, 30)}` }]
           : [],
       ),
-    () => [],
+    (e: unknown) => (failed("openverse", e), []),
   );
-  return [...commons, ...more];
+  return [...first, ...more];
 }
 
 /** One row for each search, so the model sees what each picture really shows. */
@@ -125,12 +157,11 @@ export const findImagesTool: Tool = {
         if (got.length >= each) break;
         if (taken.has(f.page)) continue;
         taken.add(f.page);
-        const r = await safeFetch(f.url, { maxBytes: 9_000_000, timeoutMs: 15_000, signal: ctx.signal }).catch(() => null);
-        const mime = r ? (/^image\/(jpeg|png|webp)/.exec(r.contentType)?.[0] ?? null) : null;
-        if (!r || !mime) continue;
+        const r = await photo(f.url, ctx.signal);
+        if (!r) continue;
         const id = `web_${randomBytes(4).toString("hex")}`;
-        const bytes = Buffer.from(r.bytes);
-        ctx.imageRefs.set(id, `data:${mime};base64,${bytes.toString("base64")}`);
+        const { bytes } = r;
+        ctx.imageRefs.set(id, `data:${r.mime};base64,${bytes.toString("base64")}`);
         got.push({ ...f, id, bytes });
       }
       return got;

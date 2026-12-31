@@ -48,6 +48,9 @@ def look(doc, kind, bad):
                 for b, t in lines[k + 1:]:
                     # Ink, not the airy line box: two lines of a paragraph touch by design.
                     ia, ib = [(q[0], q[1] + (q[3] - q[1]) * 0.24, q[2], q[3] - (q[3] - q[1]) * 0.24) for q in (a, b)]
+                    # On one line: a dot, a number or a bracket beside arabic is reported a little into its neighbour.
+                    if abs((ia[1] + ia[3]) - (ib[1] + ib[3])) < 0.7 * min(ia[3] - ia[1], ib[3] - ib[1]) and min(len(re.sub(r"\W", "", s)), len(re.sub(r"\W", "", t))) < 6:
+                        continue
                     small = min((ia[2] - ia[0]) * (ia[3] - ia[1]), (ib[2] - ib[0]) * (ib[3] - ib[1]))
                     if small > 0 and overlap(ia, ib) > 0.3 * small:
                         bad.append(f'{word} {i + 1}: "{short(s)}" and "{short(t)}" lie on each other')

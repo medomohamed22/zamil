@@ -31,7 +31,7 @@ export function makeLogoTool(o: Shared): Tool {
         name: { type: "string", description: "The name exactly as the user writes it, in their letters (arabic letters if they ask for arabic or kufic). Only the name: no slogan." },
         second: { type: "string", description: "The same name in the other alphabet, only if it is known or wanted (جلال → Galal)" },
         line: { type: "string", description: "A short line under it that the user gave or that says plainly what they do (2 to 4 words). Leave out rather than invent." },
-        symbols: { type: "array", maxItems: 4, items: { type: "string" }, description: "One to three plain English things that fit the business, best first; the first that exists is used: pen-nib, camera, coffee, leaf, scissors, storefront, barbell, book-open, planet, crown, lightning, heart, house, car, tooth, paint-brush, music-note, device-mobile, star-four…" },
+        symbols: { type: "array", maxItems: 4, items: { type: "string" }, description: "One to three plain English things that fit the business, best first; the first that exists is used: pen-nib, camera, coffee, leaf, scissors, storefront, barbell, book-open, planet, crown, lightning, heart, house, car, tooth, paint-brush, music-note, device-mobile, star-four, mosque, buildings, moon-stars… Architecture or mosques with a LATIN name: symbols mosque, shape arch, ideas shape, seal, letter, initial (the name is cut out of an arch); arch and kufi need the name in arabic letters." },
         picture: { type: "string", description: "Instead of symbols: id of the user's own mark or of a flat one-colour drawing on white (img_…, upload_…). It is traced as one clean shape." },
         mood: { type: "string", enum: MOODS, description: "Letters: modern, elegant (calligraphy, serif), geometric (kufi), friendly (round), strong (heavy), kufic (square kufic, for islamic or egyptian architecture, heritage, mosques; arabic names)" },
         shape: { type: "string", enum: SHAPES, description: "The solid shape for the direction `shape`" },
@@ -68,6 +68,9 @@ export function makeLogoTool(o: Shared): Tool {
         delete (base as Record<string, unknown>).symbols;
       }
       const job: Record<string, unknown> = { ...base, ...some };
+      // Where the letters are the whole mark no symbol is drawn.
+      const asked = Array.isArray(args.ideas) ? args.ideas.map(String) : [];
+      if (!job.symbols && !job.picture && asked.length && asked.every((k) => k === "arch" || k === "kufi")) job.symbols = ["star-four"];
       if (!job.symbols && !job.picture) throw new Error("Give `symbols`: one to three plain English things that fit this business (or `picture`, their own mark).");
       const wanted = (Array.isArray(args.ideas) ? args.ideas : []).filter((k): k is string => KINDS.includes(String(k)));
       const order = wanted.length ? [...new Set(wanted)] : same ? last.order : [];

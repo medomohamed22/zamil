@@ -561,7 +561,7 @@ export function editPhotoTool(o: Shared): Tool {
         objects: {
           type: "array",
           maxItems: 8,
-          description: "The things the changes are about, and the things that stand in front of them. Each is cut out exactly by itself.",
+          description: "The things the changes are about, AND every thing that touches or partly covers them (a card in front of a phone's foot): naming it as an object of its own keeps it out of the cut. Each is cut out exactly by itself.",
           items: {
             type: "object",
             properties: {
@@ -660,7 +660,7 @@ export function editPhotoTool(o: Shared): Tool {
       const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
       said.push(
         ok
-          ? out ? HANDED : `${NOT_YET} Look closely: picked.png shows what was cut out in colour, compare.png before and after. Is it the right thing, whole, at the right place, with nothing left behind? Then the same \`file\` with give: true. Otherwise send objects and changes again, corrected (box, points, not, numbers).`
+          ? out ? HANDED : `${NOT_YET} Look closely: picked.png shows what was cut out in colour, compare.png before and after. Is it the right thing, whole, at the right place, with nothing left behind, and is no piece of a neighbour in the coloured area? (If so, add that neighbour as an object.) Then the same \`file\` with give: true. Otherwise send objects and changes again, corrected (box, points, not, numbers).`
           : "Nothing was saved. Read the reason, correct it and send again. Never tell the user it is done.",
       );
       return answer(said, out, await look(box, ok ? [`${dir}/compare.png`, ...(Object.keys(objects).length ? [`${dir}/picked.png`] : [])] : Object.keys(objects).length ? [`${dir}/picked.png`] : [], [], ctx), out ? null : ok ? NOT_GIVEN : NOT_MADE);
@@ -712,7 +712,7 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
         return {
           ...r,
           images: [{ ...image, ...kept, prompt: image.prompt }],
-          text: `Edited: ${image.id}, ${kept.width}×${kept.height}, shown to the user. Only the area ${JSON.stringify(info.changed_box)} (percent) was drawn by AI and put on the original; ${info.untouched_percent}% of the original is untouched. Look at it with view_image before you say it is right. In the reply say in a few words which part is AI-made.`,
+          text: `Edited: ${image.id}, ${kept.width}×${kept.height}, shown to the user. Only the area ${JSON.stringify(info.changed_box)} (percent) was drawn by AI and put on the original; ${info.untouched_percent}% of the original is untouched. Look at it with view_image before you say it is right. The reply MUST say in a few words that this part is AI-made (بالذكاء الاصطناعي) and the rest is the original.`,
         };
       } catch (e) {
         if (ctx.signal?.aborted) throw e;

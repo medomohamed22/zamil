@@ -153,6 +153,13 @@ def segment(rgb, box, yes, no):
     guide = cv2.cvtColor(part, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
     a = guided(guide, p.astype(np.float32), max(2, int(round(k * 1.6))), 1e-4)
     a = np.clip((a - 0.12) / 0.76, 0, 1)
+    # Soft only along the edge: where the model was unsure over a wide place there would be fog.
+    core = (cv2.GaussianBlur(a, (0, 0), max(0.8, k * 0.6)) > 0.5).astype(np.uint8)
+    band = max(2.0, k * 2.2)
+    far = cv2.distanceTransform(1 - core, cv2.DIST_L2, 5)
+    deep = cv2.distanceTransform(core, cv2.DIST_L2, 5)
+    a = np.minimum(a, np.clip((band - far) / band * 2, 0, 1))
+    a = np.maximum(a, np.clip((deep - band) / band, 0, 1))
     # Only what hangs together with the object: no stray specks.
     n, lab, st, _ = cv2.connectedComponentsWithStats((a > 0.5).astype(np.uint8), connectivity=8)
     if n > 2:
@@ -447,6 +454,16 @@ class Photo:
         out[..., 0] = np.clip(want[0] + l * room, 0, 100)
         fade = np.clip(1 - np.maximum(0, lab[..., 0] - mid - 35) / 40, 0.15, 1)
         out[..., 1], out[..., 2] = want[1] * fade, want[2] * fade
+        # Only what has the object's own colour: a black lens, a chrome edge or a stand on it stay as they are.
+        ab = [float(np.median(lab[..., i][on])) for i in (1, 2)]
+        own = float(np.hypot(*ab))
+        if own > 14:
+            along = (lab[..., 1] * ab[0] + lab[..., 2] * ab[1]) / own
+            like = np.clip((along / own - 0.18) / 0.3, 0, 1)
+        else:
+            like = np.clip((55 - np.abs(lab[..., 0] - mid)) / 20, 0, 1)
+        like = cv2.GaussianBlur(like.astype(np.float32), (0, 0), max(0.6, max(m.shape) / 3000))
+        m = m * like
         self.blend(np.clip(cv2.cvtColor(out.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1) * 255, m)
 
     def blur(self, c, back=False):

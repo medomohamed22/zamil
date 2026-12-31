@@ -561,7 +561,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
     }
     const canEdit = groups.some((g) => g.tools.some((t) => t.name === "edit_photo"));
-    if (canEdit && (tool.name === "edit_image" || tool.name === "generate_image") && forbidsDrawing(recentUserText(input.turns))) {
+    if (canEdit && (tool.name === "edit_image" || tool.name === "generate_image") && noDrawing(input.turns)) {
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not allowed: the user asked for editing without any AI drawing. Use edit_photo (tool group workshop) on the ORIGINAL picture the user attached (upload_… id), never on one that AI has redrawn. If it can't be done that way, say so honestly." });
     }
@@ -855,6 +855,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 }
 
 /** The last two things the user wrote. */
+/** "No generating" holds for the request it was said in, and for a short "a bit more" after it. */
+function noDrawing(turns: ChatTurn[]): boolean {
+  const [last = "", before = ""] = turns.filter((t) => t.role === "user").slice(-2).reverse().map((t) => lastUserText([t]));
+  return forbidsDrawing(last) || (last.length < 60 && forbidsDrawing(before) && !/ول[ّ]?د|ارسم|اعمل|ضيف|أضف|لب[ّ]?س|generate|draw|create|add|make/iu.test(last));
+}
+
 function recentUserText(turns: ChatTurn[]): string {
   const users = turns.filter((t) => t.role === "user").slice(-2);
   return users.map((t) => lastUserText([t])).join("\n");

@@ -12,3 +12,7 @@ export const wantsPictureOnly = (text: string): boolean => NONE.test(text) || (P
 
 /** The picture alone isn't the finished work: words belong on it. */
 export const needsWords = (text: string): boolean => asksForWords(text) || (!NONE.test(text) && DESIGN.test(text) && !PICTURE.test(text));
+
+/** An image instruction that takes away or swaps words already on a picture. */
+export const changesWords = (prompt: string): boolean =>
+  /\b(change|replace|remove|erase|delete|swap|update|clean)\b.{0,80}\b(names?|texts?|words?|letters?|titles?|captions?|dates?|prices?|writing|script|lettering)\b/i.test(prompt) || /(غي[ّ]?ر|بد[ّ]?ل|شيل|احذف|امسح|عد[ّ]?ل).{0,60}(اسم|نص|كلم|تاريخ|سعر|حروف|عنوان|كتاب)/.test(prompt);

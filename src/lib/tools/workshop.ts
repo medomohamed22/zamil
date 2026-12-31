@@ -5,6 +5,7 @@ import type { ProducedFile, ProducedImage, Tool, ToolContext } from "@/lib/agent
 import { isUploadId } from "@/lib/uploadId";
 import { storeMedia } from "@/lib/server/media";
 import { safeFetch } from "@/lib/server/safeUrl";
+import { piDb } from "@/lib/server/pi";
 import { sharedLimit } from "@/lib/server/rateLimit";
 import { keepPicture } from "@/lib/server/sites";
 import { originalOf } from "@/lib/server/uploads";
@@ -186,7 +187,7 @@ export function changeDesignTool(o: Shared): Tool {
               n: { type: "integer", description: "The number from step 1" },
               was: { type: "string", description: "For words: what is written there now, letter by letter, as you see it in the picture" },
               now: { type: "string", description: "For words: the new words. \\n starts a new line. Leave out to keep the words." },
-              color: { type: "string", description: "New colour of this text or plain shape, #rrggbb" },
+              color: { type: "string", description: "New colour of this text or plain shape, #rrggbb. A psd text of several lines: with `was` = one of its lines, only that line." },
               hide: { type: "boolean", description: "Take it away" },
               show: { type: "boolean", description: "psd only: show a hidden layer" },
               image: { type: "string", description: "Id of a picture (img_…, upload_…) to put here instead. In a psd: n is the picture's layer. In other files: give `box` too." },
@@ -255,7 +256,8 @@ export function changeDesignTool(o: Shared): Tool {
       if (psd) {
         const ops = changes.map((c, i) => ({
           n: Math.round(Number(c.n)),
-          ...(str(c.now, 600) ? { now: str(c.now, 600), ...(str(c.was, 300) ? { was: str(c.was, 300) } : {}), ...(font ? { font } : {}), ...(scale ? { scale } : {}) } : {}),
+          ...(str(c.was, 300) ? { was: str(c.was, 300) } : {}),
+          ...(str(c.now, 600) ? { now: str(c.now, 600), ...(font ? { font } : {}), ...(scale ? { scale } : {}) } : {}),
           ...(c.color ? { color: str(c.color, 9) } : {}),
           ...(c.hide === true ? { hide: true } : c.show === true ? { show: true } : {}),
           ...(pictures[i] ? { image: pictures[i] } : {}),
@@ -327,7 +329,7 @@ export function makeDesignTool(o: Shared): Tool {
   return {
     name: "make_design",
     description:
-      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, invoices, posts, or your own page. Quickest and best looking: a `template` with `fields`. The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
+      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, invoices, posts, or your own page. Quickest and best looking: a `template` with `fields`, in a `style` and `colors` that suit the subject (not the same look every time). The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
     parameters: {
       type: "object",
       properties: {
@@ -368,7 +370,7 @@ export function makeDesignTool(o: Shared): Tool {
             required: ["type", "x", "y"],
           },
         },
-        adjust: { type: "array", maxItems: 30, items: { type: "object" }, description: 'Change single parts of the design you just made: [{"id": "title", "size": 40, "color": "#…", "y": 60, "text": "…"}] or {"id": "…", "remove": true}. Send only `adjust` (and give); the rest stays.' },
+        adjust: { type: "array", maxItems: 30, items: { type: "object" }, description: 'Change single parts of the design you just made: [{"id": "title", "size": 40, "color": "#…", "y": 60, "text": "…"}] or {"id": "…", "remove": true}. Send only what changes (adjust, or also colors, style, fields, formats); the rest stays, also in a later message of this chat.' },
         formats: { type: "array", items: { type: "string", enum: ["psd", "pdf", "svg", "png"] }, description: "What the user asked for; default png and pdf. Add psd or svg when they want to edit it in Photoshop or Illustrator." },
         name: { type: "string", description: "Name for the files, without extension" },
         give: { type: "boolean", description: "After you have looked at the result and it is right (alone, nothing else needed)" },
@@ -383,55 +385,91 @@ export function makeDesignTool(o: Shared): Tool {
       const adjust = (Array.isArray(args.adjust) ? args.adjust : []).slice(0, 30).map(obj);
       const own = Array.isArray(args.layers) && args.layers.length > 0;
       const anew = typeof args.template === "string" || (own && Number(args.width) > 0);
-      if (!anew && (fresh || !(await runInWorkshop(box, `ls ${dir}/spec.json 2>/dev/null`, ctx.signal)).out)) {
-        throw new Error("There is no design open here. A new one: `template` with `fields`. To change a file made earlier in this chat: change_design with its id (file_…).");
+      const partly = adjust.length > 0 || own || ["fields", "colors", "style", "logo", "photo", "formats", "background"].some((k) => args[k] !== undefined);
+      // The description outlives the machine it was drawn on, so "make it green" works tomorrow too.
+      const kept = anew ? null : ((await piDb<{ value?: MadeDesign } | null>("kv_get", { key: madeKey(o) }).catch(() => null))?.value ?? null);
+      if (!anew && !kept) {
+        throw new Error("There is no design of yours open here. A new one: `template` with `fields`. To change a file made earlier in this chat: change_design with its id (file_…).");
       }
-      if (!anew && !adjust.length) {
+      if (!anew && !partly) {
         if (args.give !== true) throw new Error("Say what to make (`template` with `fields`), or what to `adjust`.");
-        const out = await giveMade(box, dir, said, o, ctx);
-        if (!out) throw new Error("There is no finished result yet: correct the design first.");
-        return answer(said, out);
+        const out = fresh ? null : await giveMade(box, dir, said, o, ctx);
+        if (out) return answer(said, out);
+        if (!fresh) throw new Error("There is no finished result yet: correct the design first.");
       }
-      let count = 0;
-      const picture = async (id: unknown) => {
-        const bytes = await bring(str(id, 400), o, ctx);
+      const formats = (Array.isArray(args.formats) ? args.formats : []).filter((f): f is string => ["psd", "pdf", "svg", "png"].includes(String(f)));
+      const some = (v: unknown) => Object.fromEntries(Object.entries(obj(v)).filter(([, x]) => x !== undefined && x !== null));
+      const was: MadeDesign = kept ?? { spec: {}, adjust: [], formats: ["png", "pdf"], name: "design" };
+      const spec: Record<string, unknown> = anew
+        ? args.template
+          ? { template: String(args.template), style: Number(args.style) === 2 ? 2 : 1, fields: some(args.fields), colors: some(args.colors) }
+          : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm" }
+        : {
+            ...was.spec,
+            ...(args.style ? { style: Number(args.style) === 2 ? 2 : 1 } : {}),
+            ...(args.fields ? { fields: { ...obj(was.spec.fields), ...some(args.fields) } } : {}),
+            ...(args.colors ? { colors: { ...obj(was.spec.colors), ...some(args.colors) } } : {}),
+          };
+      if (args.background && !spec.template) spec.background = str(args.background, 9);
+      for (const k of ["logo", "photo"] as const) if (args[k]) spec[k] = str(args[k], 400);
+      if (own) spec.layers = (args.layers as unknown[]).slice(0, 60).map(obj);
+      const now: MadeDesign = { spec, adjust: anew ? adjust : [...was.adjust, ...adjust].slice(-120), formats: formats.length ? [...new Set(["png", ...formats])] : was.formats, name: str(args.name, 60) ? fileName(args.name, "design") : was.name };
+      // Pictures travel by id and become files next to the page.
+      const files = new Map<string, string>();
+      const picture = async (v: unknown): Promise<string> => {
+        const id = str(v, 400);
+        const known = files.get(id);
+        if (known) return known;
+        const bytes = await bring(id, o, ctx);
         const kind = kindOf(bytes, "");
         if (!/^(png|jpg|webp)$/.test(kind)) throw new Error("Pictures must be png, jpg or webp.");
-        const path = `${WORK}/${dir}/${anew ? "pic" : "more"}${Date.now().toString(36)}${count++}.${kind}`;
+        const path = `${WORK}/${dir}/pic_${key(id)}.${kind}`;
         await box.writeFiles([{ path, content: bytes }], { signal: ctx.signal });
+        files.set(id, path);
         return path;
       };
-      const withPictures = async (l: Record<string, unknown>) => (l.image ? { ...l, image: undefined, file: await picture(l.image) } : { ...l, file: undefined });
-      const layers = await Promise.all((own ? (args.layers as unknown[]) : []).slice(0, 60).map(obj).map(withPictures));
-      const formats = (Array.isArray(args.formats) ? args.formats : []).filter((f): f is string => ["psd", "pdf", "svg", "png"].includes(String(f)));
-      const name = fileName(args.name, "design");
-      const changed = adjust.length ? await Promise.all(adjust.map(async (l) => (l.image ? withPictures(l) : l))) : [];
-      const spec = anew
-        ? {
-            ...(args.template ? { template: String(args.template), style: Number(args.style) === 2 ? 2 : 1, fields: obj(args.fields), colors: obj(args.colors) } : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm", background: args.background }),
-            ...(args.logo ? { logo: await picture(args.logo) } : {}),
-            ...(args.photo ? { photo: await picture(args.photo) } : {}),
-            ...(layers.length ? { layers } : {}),
-            ...(changed.length ? { adjust: changed } : {}),
-          }
-        : null;
-      await box.writeFiles([{ path: `${WORK}/${dir}/in.json`, content: JSON.stringify(spec ?? { changes: changed }) }], { signal: ctx.signal });
-      const join = spec ? "" : ` && python3 -c 'import json;s=json.load(open("spec.json"));s["adjust"]=json.load(open("in.json"))["changes"];json.dump(s,open("in.json","w"))'`;
-      const want = formats.length ? `echo ${[...new Set(["png", ...formats])].join(",")} > formats.txt` : anew ? "echo png,pdf > formats.txt" : "true";
-      const as = str(args.name, 60) || anew ? `echo ${quote(name)} > name.txt` : "true";
-      const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && ${want} && ${as}${join} && make build in.json --name "$(cat name.txt)" --formats "$(cat formats.txt)"`, ctx.signal);
+      const drawn = async (l: Record<string, unknown>) => {
+        const rest = { ...l };
+        delete rest.file;
+        delete rest.image;
+        return l.image ? { ...rest, file: await picture(l.image) } : rest;
+      };
+      const each = async (ls: unknown) => {
+        const out: Record<string, unknown>[] = [];
+        for (const l of Array.isArray(ls) ? ls : []) out.push(await drawn(obj(l)));
+        return out;
+      };
+      const page = {
+        ...spec,
+        ...(spec.logo ? { logo: await picture(spec.logo) } : {}),
+        ...(spec.photo ? { photo: await picture(spec.photo) } : {}),
+        ...(spec.layers ? { layers: await each(spec.layers) } : {}),
+        adjust: await each(now.adjust),
+      };
+      await box.writeFiles([{ path: `${WORK}/${dir}/in.json`, content: JSON.stringify(page) }], { signal: ctx.signal });
+      const r = await runInWorkshop(box, `cd ${dir} && : > made.txt && make build in.json --name ${quote(now.name)} --formats ${now.formats.join(",")}`, ctx.signal);
       said.push(r.out);
       const ok = r.code === 0;
+      // Kept once the page could be drawn: then the next correction builds on this one.
+      if (/"layers": \[/.test(r.out) && JSON.stringify(now).length < 60_000) await piDb("kv_put", { key: madeKey(o), value: now }).catch(() => undefined);
       const out = ok && args.give === true ? await giveMade(box, dir, said, o, ctx) : null;
       said.push(
         ok
-          ? out ? HANDED : `${NOT_YET} Look at the picture like a strict designer: spelling, balance, nothing missing or invented. Right → call again with only give: true. Something to improve → \`adjust\` with the parts' ids.`
-          : "Nothing was saved. Correct exactly what is named, with `adjust` (ids are listed) if the page was drawn, else by sending it again. Never tell the user it is done.",
+          ? out ? HANDED : `${NOT_YET} Look at the picture like a strict designer: spelling, balance, nothing missing or invented. Right → call again with only give: true. Something to improve → send only what changes (\`adjust\` with the parts' ids, \`colors\`, \`style\`, \`fields\`).`
+          : "Nothing was saved. Correct exactly what is named, with `adjust` (ids are listed) or `fields`. Never tell the user it is done.",
       );
       return answer(said, out, await look(box, r.out.includes("full.png") ? [`${dir}/full.png`] : [], [], ctx));
     },
   };
 }
+
+interface MadeDesign {
+  spec: Record<string, unknown>;
+  adjust: Record<string, unknown>[];
+  formats: string[];
+  name: string;
+}
+const madeKey = (o: Shared) => `mk:${createHash("sha256").update(`${o.uid}:${o.chat}`).digest("hex").slice(0, 40)}`;
 
 /** For the print shop: cmyk, bleed, trim marks, fonts inside. One call. */
 export function printReadyTool(o: Shared): Tool {
@@ -510,7 +548,7 @@ async function bring(from: string, o: { uid: string; files: Map<string, string> 
 
 export const WORKSHOP_GUIDE = `Design files, with three plain tools (don't write your own code for these):
 - change_design: change a finished design (certificate, card, poster; psd, ai, eps, svg, pdf, picture, zip). file → file + changes → file + give.
-- make_design: a new design as editable files. template + fields → look → give. Another part: adjust.
+- make_design: a new design as editable files. template + fields (style and colors that suit the subject) → look → give. To change it, also in a later message: only what changes (adjust, colors, style, fields, formats).
 - print_ready: for a print shop (CMYK, bleed, crop marks), on a finished file.
 How to work:
 - Bring the best original there is: psd, ai, eps, svg or zip before a picture.

@@ -13,8 +13,10 @@ import { APIError, Sandbox } from "@vercel/sandbox";
 const BASE = "zamil-workshop-v2";
 export const WORK = "/work";
 /** A machine lives this long after it was last used. */
-const LIVE_MS = 8 * 60_000;
+const LIVE_MS = 5 * 60_000;
 export const RUN_MS = 150_000;
+/** The free plan runs ten machines at once. One unused for longer than any script can run is surely idle. */
+const IDLE_MS = RUN_MS + 15_000;
 
 /** Our own programs, brought to every copy. */
 const HELPERS = ["design.py", "psd.py", "make.py", "templates.py", "psd.cjs", "resvg.cjs"];
@@ -36,6 +38,27 @@ export async function prepareWorkshop(): Promise<void> {
 }
 
 const nameOf = (uid: string, chat: string) => `ws-${createHash("sha256").update(`${uid}:${chat}`).digest("hex").slice(0, 32)}`;
+
+/** All places are taken: close the machine nobody has used for longest. True when one was closed. */
+async function closeIdlest(): Promise<boolean> {
+  const { sandboxes } = await Sandbox.list({ limit: 50, sortBy: "createdAt" });
+  // Every use sets a machine's end to LIVE_MS from then, so its end tells when it was last used.
+  const idle = sandboxes
+    .filter((b) => b.name.startsWith("ws-") && b.status === "running" && b.expiresAt)
+    .map((b) => ({ name: b.name, unused: Date.now() + LIVE_MS - (b.expiresAt as number) }))
+    .filter((b) => b.unused > IDLE_MS)
+    .sort((a, b) => b.unused - a.unused)[0];
+  if (!idle) return false;
+  const box = await Sandbox.get({ name: idle.name, resume: false }).catch(() => null);
+  await box?.stop().catch(() => undefined);
+  return Boolean(box);
+}
+
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((ok, fail) => {
+    const t = setTimeout(ok, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), fail(signal.reason)), { once: true });
+  });
 
 /** This chat's machine: the running one, or a fresh copy (then `fresh`: files of earlier must be brought again). */
 export async function openWorkshop(uid: string, chat: string, later: (work: () => Promise<unknown>) => void, signal?: AbortSignal): Promise<{ box: Sandbox; fresh: boolean }> {
@@ -64,12 +87,22 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
   }
   try {
     await running?.delete().catch(() => undefined);
-    const box = await Sandbox.fork({ sourceSandbox: BASE, name, persistent: false, timeout: LIVE_MS, networkPolicy: "deny-all", resources: { vcpus: 2 }, signal });
+    const copy = () => Sandbox.fork({ sourceSandbox: BASE, name, persistent: false, timeout: LIVE_MS, networkPolicy: "deny-all", resources: { vcpus: 2 }, signal });
+    let box: Sandbox | undefined;
+    for (let round = 0; !box; round++) {
+      try {
+        box = await copy();
+      } catch (e) {
+        if (status(e) !== 429 || round >= 6) throw e;
+        if (!(await closeIdlest().catch(() => false))) await pause(6_000, signal);
+      }
+    }
     await box.writeFiles(HELPERS.map((name) => ({ path: `${WORK}/.${name}`, content: file(name) })));
     return { box, fresh: true };
   } catch (e) {
     console.error(JSON.stringify({ event: "workshop_open_failed", status: status(e), error: e instanceof Error ? e.message.slice(0, 300) : "" }));
-    if (status(e) === 402 || status(e) === 429) throw new WorkshopError("The workshop has no free time left right now. Say so, and help with the other file tools.");
+    if (status(e) === 429) throw new WorkshopError("Many people are using the workshop this minute. Tell the user to ask again in two minutes, and that nothing was made. Don't do the work another way that would spoil the design.");
+    if (status(e) === 402) throw new WorkshopError("The workshop has no free time left right now. Say so, and help with the other file tools.");
     throw new WorkshopError("The workshop didn't open. Try once more; if it fails again, say so.");
   }
 }

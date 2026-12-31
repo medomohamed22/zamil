@@ -14,6 +14,8 @@ const box = {
 };
 vi.mock("@/lib/server/workshop", () => ({ WORK: "/work", openWorkshop: async () => ({ box, fresh: false }), runInWorkshop: async (_: unknown, s: string) => (ran.push(s), { code: exitCode, out: reply ? reply(s) : out }) }));
 vi.mock("@/lib/server/safeUrl", async (real) => ({ ...(await real<object>()), safeFetch: async (url: string) => ({ url, contentType: "application/zip", bytes: zip }) }));
+const kv = new Map<string, unknown>();
+vi.mock("@/lib/server/pi", async (real) => ({ ...(await real<object>()), piDb: async (a: string, b: { key: string; value?: unknown }) => (a === "kv_put" ? void kv.set(b.key, b.value) : a === "kv_get" ? { value: kv.get(b.key) } : null) }));
 vi.mock("@/lib/server/media", async (real) => ({ ...(await real<object>()), storeMedia: async (i: { id: string }) => ({ url: `https://files.test/${i.id}`, bytes: 1, expiresAt: "" }) }));
 
 beforeEach(() => {
@@ -82,11 +84,16 @@ describe("changing words on a design", () => {
     const o = { uid: "u", chat: "c", files: new Map([["file_abc123", "https://files.test/b.pdf"]]), later: () => undefined };
     const t = makeDesignTool(o);
     reply = () => "";
-    await expect(t.run({ give: true }, ctx)).rejects.toThrow("no design open");
+    await expect(t.run({ give: true }, ctx)).rejects.toThrow("no design of yours open");
+    reply = (s) => (s.includes("make build") ? '{"saved": [], "layers": ["title"]}' : "");
     const r = await t.run({ template: "poster", fields: { title: "'; id" }, formats: ["psd", "exe"], name: "a'b" }, ctx);
     expect(JSON.parse(String(written.at(-1)!.content))).toMatchObject({ template: "poster", style: 1, fields: { title: "'; id" } });
-    expect(ran.at(-1)).toContain("echo png,psd > formats.txt");
+    expect(ran.at(-1)).toContain(`--name 'design' --formats png,psd`);
     expect(r.text).toContain("THE USER HAS NOTHING YET");
+    // "Make it green" later: only what changes is sent, the rest is remembered.
+    await t.run({ colors: { main: "#0a5c36" }, adjust: [{ id: "title", size: 50 }] }, ctx);
+    expect(JSON.parse(String(written.at(-1)!.content))).toMatchObject({ template: "poster", fields: { title: "'; id" }, colors: { main: "#0a5c36" }, adjust: [{ id: "title", size: 50 }] });
+    expect(ran.at(-1)).toContain("--formats png,psd");
     zip = new TextEncoder().encode("%PDF-1.7");
     await expect(printReadyTool(o).run({ file: "file_abc123", width: 9, height: 5 }, ctx)).rejects.toThrow("final size in mm");
     await printReadyTool(o).run({ file: "file_abc123", width: 90, height: 50, marks: true }, ctx);
@@ -101,6 +108,14 @@ describe("changing words on a design", () => {
     for (const q of ["غير الاسم [Design file \"a.psd\" = up_1: open]", "صممي كارت شخصي", "اعملي بوستر", "make an invoice"]) expect(routeGroups(q, false), q).toContain("workshop");
     vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "");
     expect(isDesignFile("a.psd")).toBe(false);
+  });
+});
+
+describe("words on a finished picture", () => {
+  it("are told apart from changes to what a photo shows", async () => {
+    const { changesWords } = await import("@/lib/agent/words");
+    for (const p of ['Remove the large script name "Amalia Steven" and fill the area', "Replace the text at the top", "غير الاسم إلى منى"]) expect(changesWords(p), p).toBe(true);
+    for (const p of ["Remove the car behind the woman", "Make the background blue", "Add snow"]) expect(changesWords(p), p).toBe(false);
   });
 });
 

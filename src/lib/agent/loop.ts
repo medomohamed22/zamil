@@ -17,7 +17,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { needsWords, wantsPictureOnly } from "./words";
+import { changesWords, needsWords, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -376,6 +376,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   /** For the plan at the end: something was left for the person to decide; how the last tool ended. */
   let waiting = false;
   let lastToolOk = false;
+  let toldExact = false;
   const ctx: ToolContext = {
     apiKey: input.auth.apiKey,
     baseURL: input.auth.baseURL ?? "",
@@ -552,6 +553,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns))) {
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
+    }
+    // Words on a finished picture are swapped exactly in the workshop; the image model would redraw all of it.
+    if (tool.name === "edit_image" && !toldExact && groups.some((g) => g.tools.some((t) => t.name === "change_design")) && changesWords(String(args.prompt ?? ""))) {
+      toldExact = true;
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not done, on purpose: this would redraw the whole picture and lose its size and letters. Use change_design (tool group workshop) with `file` = this picture's id: it changes only the words, in the same font. (Only for a photo where words are part of the scene: call edit_image again.)" });
     }
     // Counted only once the arguments are valid, so a fixed retry isn't refused.
     const used = (callsPerTool.get(tool.name) ?? 0) + 1;

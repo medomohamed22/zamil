@@ -196,10 +196,11 @@ def poster(s, st, W=297, H=420, unit="mm"):
         f.add({"id": "logo", "type": "image", "file": f.logo, "x": W - X - 40 * k if not f.ar else X, "y": 12 * k, "w": 40 * k, "h": 26 * k, "fit": "contain"})
     f.add(T("kicker", f.get("kicker"), X, y, w, 12 * v, 20 * pt, sf, read_on(a, bg), al, tracking=120))
     y += 14 * v if f.get("kicker") else 0
-    f.add(T("title", f.get("title", "Your title", "عنوان الإعلان"), X, y, w, 62 * v, 74 * pt, hf, ink, al, leading=1.35 if f.ar else 1.05, valign="top"))
-    y += 66 * v
+    few = len(details) < 2
+    f.add(T("title", f.get("title", "Your title", "عنوان الإعلان"), X, y, w, (84 if few else 62) * v, (96 if few else 74) * pt, hf, ink, al, leading=1.35 if f.ar else 1.05, valign="top"))
+    y += (88 if few else 66) * v
     sub = f.get("subtitle")
-    f.add(T("subtitle", sub, X, y, w, 20 * v, 24 * pt, tf, soft, al, valign="top", below="title", gap=8 * v))
+    f.add(T("subtitle", sub, X, y, w, 24 * v, (30 if few else 24) * pt, tf, soft, al, valign="top", below="title", gap=8 * v))
     y += 25 * v if sub else 3 * v
     lead = {"below": "subtitle" if sub else "title", "gap": 10 * v}
     end = H - 52 * v

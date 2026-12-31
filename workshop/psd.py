@@ -6,7 +6,7 @@
   psd check FILE.psd                 opens the file with a second, independent program
 
 OPS.json: a list of {"n": layer number, and any of:
-  "now": new text, "was": old text, "font": family, "scale": 0.9, "color": "#rrggbb",
+  "now": new text, "was": old text (with only a colour: the one line to colour), "font": family, "scale": 0.9, "color": "#rrggbb",
   "hide": true, "show": true, "image": picture file, "fit": "cover"|"contain", "move": [dx, dy] in percent of the page}
 Writes NAME.psd (NAME.zip when large) and NAME.png, and after.png / full.png to look at. Saves nothing when a check fails.
 """
@@ -207,7 +207,8 @@ def close_font(name, text):
     n = name.lower()
     bold = "Bold" if re.search(r"bold|black|heavy|semi|demi", n) else "Regular"
     if RTL.search(text):
-        order = ["Amiri" if re.search(r"naskh|amiri|times|trad|serif|diwan|thuluth", n) else "Cairo", "Tajawal"]
+        script = re.search(r"script|vibes|brush|hand|sign|callig|cursive|allura|allison|amsterdam", n)
+        order = ["Aref Ruqaa" if script else "Amiri" if re.search(r"naskh|amiri|times|trad|serif|diwan|thuluth|garamond|roman|baskerville|didot|bodoni|playfair|trajan|caslon", n) else "Cairo", "Tajawal"]
     elif re.search(r"script|vibes|brush|hand|signature|sign|callig|cursive", n):
         order, bold = ["Great Vibes", "Allura"], "Regular"
     elif re.search(r"times|garamond|serif|roman|minion|georgia|baskerville|didot|bodoni|playfair|trajan|caslon", n) and "sans" not in n:
@@ -265,6 +266,18 @@ def wrap(text, path, px, track, room):
         else:
             line = t
     return out + [line]
+
+
+def rows_of(lines, just):
+    """Where each line of a block begins and ends (rows of the mask), to colour one of them."""
+    out, last = [], 0
+    for i in range(1, len(lines) + 1):
+        m, _ = set_block([dict(l, text=" ") if j >= i else l for j, l in enumerate(lines)], just)
+        b = box_of(m)
+        end = b[3] if b else last
+        out.append((last, end))
+        last = end
+    return out
 
 
 def set_block(lines, just):
@@ -376,7 +389,7 @@ class Words:
                 out.append({"text": s, "path": path, "px": px, "track": track, "lead": lead})
         return out, exact
 
-    def write(self, text, k=1.0, colour=None, font=None):
+    def write(self, text, k=1.0, colour=None, font=None, only=None):
         """Put the new words, sizes and colour into the layer's own data."""
         old_starts, n = [0], 0
         for o in self.split(self.text)[:-1]:
@@ -407,13 +420,13 @@ class Words:
             new = copy(fs[0])
             new["Name"] = ed.String(ps_name(design.find_font(font)[0]))
             fs.append(new)
-        for st in runs:
+        for i, st in enumerate(runs):
             size = st.get("FontSize") if "FontSize" in st else self.base.get("FontSize", 12)
             if abs(k - 1) > 0.001:
                 st["FontSize"] = ed.Float(round(float(size) * k, 4))
                 if st.get("Leading") is not None:
                     st["Leading"] = ed.Float(round(float(st["Leading"]) * k, 4))
-            if colour is not None:
+            if colour is not None and (only is None or i in only):
                 c = colour["engine"]
                 st["FillColor"] = ed.Dict.frombytes(("<< /Type %d /Values [ %s ] >>" % (c[0], " ".join("%.5f" % v for v in c[1]))).encode())
                 st["FillFlag"] = ed.Bool(True)
@@ -523,6 +536,7 @@ def change_text(psd, l, op):
         fit = 1.0
     k = fit * float(op.get("scale") or 1)
     new_l, ok = w.lines(now, op.get("font"), k)
+    ls_font = new_l[0]["path"]
     if not exact or not ok or op.get("font"):
         missing = [n for n in {w.names[int(s.get("Font", 0) or 0)] for _, s in w.runs} if not by_postscript(n)]
         if missing and not op.get("font"):
@@ -569,7 +583,15 @@ def change_text(psd, l, op):
     if first:
         note.append(f"made {round(kk / first * 100)}% as large, to fit its place")
     flat, one = main_colour(pl)
-    colour = None
+    colour, only = None, None
+    if op.get("color") and op.get("was") and not op.get("now"):
+        # "was" names one line of several: only that one gets the colour.
+        f = lambda t: re.sub(r"\s+", "", t).lower()
+        parts = w.split(w.text)
+        hit = [i for i, t in enumerate(parts) if f(str(op["was"])) == f(t)]
+        if len(parts) > 1 and hit and not w.box and not turn:
+            only = set(hit)
+            old_c = flat
     if op.get("color"):
         colour = ink_of(psd, hexed(op["color"]))
         flat = colour["planes"]
@@ -578,7 +600,20 @@ def change_text(psd, l, op):
     ids = sorted(i for i in pl if i >= 0)
     vals = {i: np.full(nm.shape, c, np.float32) for i, c in zip(ids, flat)}
     vals[-1] = nm
-    w.write(now, kk, colour, op.get("font"))
+    if only is not None:
+        ls, _ = w.lines(now, op.get("font"), fit * kk)
+        q = box_of(set_block(ls, side)[0])
+        for i, (a0, a1) in enumerate(rows_of(ls, side)):
+            if i not in only:
+                for c, v in zip(ids, old_c):
+                    vals[c][max(0, a0 - q[1]):max(0, a1 - q[1])] = v
+    use = op.get("font")
+    if not use and not ok and RTL.search(now):
+        # The layer gets a font that has these letters, or photoshop would pick one by itself.
+        path = ls_font
+        use = " ".join(str(x) for x in ImageFont.truetype(path, 20).getname())
+        note = [x for x in note if "no letters" not in x and "similar one" not in x] + [f"the design's own font has no arabic letters, so the layer uses {ImageFont.truetype(path, 20).getname()[0]} (free from Google Fonts)"]
+    w.write(now, kk, colour, use, only)
     store(psd, l, x, y, vals)
     return {"layer": op["n"], "was": w.text.replace("\r", " / "), "now": now.replace("\r", " / "), "font": op.get("font") or w.names[int(w.style(0, "Font", 0))], **({"notes": note} if note else {})}
 
@@ -794,7 +829,7 @@ def verify(before, data, touched, words, z):
             bad.append(f"layer {n}: the words weren't kept")
         if n in touched:
             continue
-        if x.name != y.name or x.kind != y.kind or x.visible != y.visible or rect_of(x) != rect_of(y):
+        if x.name != y.name or x.kind != y.kind or x.visible != y.visible or (not isinstance(x, Group) and rect_of(x) != rect_of(y)):
             bad.append(f"layer {n} ({x.name}) changed too")
         elif [c.data for c in getattr(x, "_channels", []) or []] != [c.data for c in getattr(y, "_channels", []) or []]:
             bad.append(f"the pixels of layer {n} ({x.name}) changed too")

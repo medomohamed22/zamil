@@ -443,6 +443,8 @@ export function makeDesignTool(o: Shared): Tool {
           };
       if (args.background && !spec.template) spec.background = str(args.background, 9);
       for (const k of ["logo", "photo"] as const) if (args[k]) spec[k] = str(args[k], 400);
+      // Templates darken a photo under the words: the coloured logo would be lost there.
+      if (spec.logo === "brand" && spec.photo) spec.logo = "brand_dark";
       if (own) spec.layers = (args.layers as unknown[]).slice(0, 60).map(obj);
       const now: MadeDesign = { spec, adjust: anew ? adjust : [...was.adjust, ...adjust].slice(-120), formats: formats.length ? [...new Set(["png", ...formats])] : was.formats, name: str(args.name, 60) ? fileName(args.name, "design") : was.name };
       // Pictures travel by id and become files next to the page.

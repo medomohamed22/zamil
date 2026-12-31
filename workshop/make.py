@@ -582,7 +582,11 @@ def cmd_press(a):
     r += (trim.x0 - (r.width - tw) / 2, trim.y0 - (r.height - th) / 2) * 2
     # The bleed is the design's own edge, mirrored outwards: nothing gets cut off and no white line can show.
     e = int(np.ceil(b / k)) + 2
-    wide = design.cv2.copyMakeBorder(px, e, e, e, e, design.cv2.BORDER_REFLECT)
+    # The outermost pixels of a drawn page are half white; the ones next to them are its real edge.
+    edge = px.copy()
+    edge[:3], edge[-3:] = edge[3:4], edge[-4:-3]
+    edge[:, :3], edge[:, -3:] = edge[:, 3:4], edge[:, -4:-3]
+    wide = design.cv2.copyMakeBorder(edge, e, e, e, e, design.cv2.BORDER_REFLECT)
     f = design.tmp(".png")
     Image.fromarray(wide).save(f)
     pg.insert_image(r + (-e * k, -e * k, e * k, e * k), filename=f)
@@ -591,7 +595,9 @@ def cmd_press(a):
         res = w / (r.width / 72)
     else:
         greys(thing)
-        pg.show_pdf_page(r, thing, 0)
+        # A hair inside its own edge, where the picture below goes on in the same colours: no seam at the cut.
+        q0, i = thing[0].rect, 0.6 / k * thing[0].rect.width / w
+        pg.show_pdf_page(r + (0.6, 0.6, -0.6, -0.6), thing, 0, clip=q0 + (i, i, -i, -i), keep_proportion=False)
     # nothing outside the bleed
     for q in (fitz.Rect(0, 0, pg.rect.width, full.y0), fitz.Rect(0, full.y1, pg.rect.width, pg.rect.height), fitz.Rect(0, 0, full.x0, pg.rect.height), fitz.Rect(full.x1, 0, pg.rect.width, pg.rect.height)):
         if q.width > 0.01 and q.height > 0.01:

@@ -55,9 +55,26 @@ def best(bg):
     return "#ffffff" if ratio("#ffffff", bg) >= 3.6 or ratio("#ffffff", bg) > ratio("#111111", bg) else "#111111"
 
 
+def single(f):
+    """The same words twice on one page look like a mistake: the smaller place gives way."""
+    n = lambda v: re.sub(r"[\W_]+", "", str(v or "")).lower()
+    top = n(f.get("title"))
+    for k in ("subtitle", "kicker", "intro", "body"):
+        others = [top] + [n(f.get(o)) for o in ("organization", "subtitle", "date", "place", "name") if o != k]
+        if n(f.get(k)) and any(n(f[k]) == o or (o == top and n(f[k]) in o) for o in others if o):
+            f[k] = " "
+    if top and not f.get("subtitle") and "appreciation" in top + n(f.get("title")) or (f.get("title") and "subtitle" not in f):
+        f["subtitle"] = " "  # the usual second line belongs to the usual title
+    if isinstance(f.get("details"), list):
+        foot = n(f"{f.get('date', '')}{f.get('place', '')}")
+        rest = [d for d in f["details"] if n(d) and n(d) not in foot and n(d) not in (top, n(f.get("subtitle")), n(f.get("cta")))]
+        f["details"] = list(dict.fromkeys(map(str, rest)))
+    return f
+
+
 class Fields:
     def __init__(self, spec, colors, style):
-        self.f = spec.get("fields") or {}
+        self.f = single(dict(spec.get("fields") or {}))
         self.ar = any(RTL.search(str(v)) for v in self.f.values()) if spec.get("arabic") is None else bool(spec["arabic"])
         c = {**colors, **{k: v for k, v in (spec.get("colors") or {}).items() if v}}
         for k, v in c.items():

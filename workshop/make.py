@@ -294,7 +294,7 @@ def alike(a, b):
     return float((d > 40).mean()), float(d.mean())
 
 
-def same_words(a, b, box, size):
+def same_words(a, b, box, size, color=None):
     """Whether one text looks the same in two pictures of the page (box and size in their pixels)."""
     e = max(3, size * 0.25)
     q = [max(0, int(box[0] - e)), max(0, int(box[1] - e)), min(a.width, int(box[2] + e)), min(a.height, int(box[3] + e))]
@@ -303,7 +303,11 @@ def same_words(a, b, box, size):
     g = []
     for im in (a, b):
         v = np.asarray(im.crop(q).convert("RGB"), np.float32)
-        v = np.linalg.norm(v - np.median(v.reshape(-1, 3), axis=0), axis=1 + 1)
+        if color is not None:
+            # Over a photo: only what has the colour of the letters counts, not the picture behind them.
+            v = np.exp(-np.linalg.norm(v - np.array(color, np.float32), axis=2) / 45) * 255
+        else:
+            v = np.linalg.norm(v - np.median(v.reshape(-1, 3), axis=0), axis=2)
         g.append(design.cv2.GaussianBlur(v, (0, 0), max(0.6, size * 0.06)))
     pad = max(2, int(size * 0.12))
     if min(g[0].shape) <= 2 * pad + 2:
@@ -318,6 +322,9 @@ def words_same(texts, page, two, W, kind, bad):
         v = same_words(one, two, [c * k for c in l["_"]["ink"]], l["_"]["size"] * k)
         if os.environ.get("ZAMIL_DEBUG"):
             print(kind, l["id"], round(v, 3), file=sys.stderr)
+        c = str(l.get("color") or "")
+        if v < 0.95 and re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            v = max(v, same_words(one, two, [q * k for q in l["_"]["ink"]], l["_"]["size"] * k, [int(c[i:i + 2], 16) for i in (1, 3, 5)]))
         if v < 0.95:
             bad.append(f'{l["id"]}: "{l["_"]["text"][:30]}" comes out differently in the {kind} (likeness {v:.2f}); try another font')
 

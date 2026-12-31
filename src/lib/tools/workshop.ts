@@ -354,7 +354,7 @@ export function makeDesignTool(o: Shared): Tool {
   return {
     name: "make_design",
     description:
-      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, posts, invitations, invoices, or your own page. Quickest and best looking: a `template` with `fields`, in a `style` and `colors` that suit the subject (not the same look every time). The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
+      "Make a new design as real, editable files: psd with layers, pdf and svg for Illustrator, png. Certificates, business cards, posters, flyers, posts, invitations, invoices, or your own page. Quickest and best looking: a `template` with `fields`, in a `style` and `colors` that suit the subject (not the same look every time). Only what the user told you goes on it: never add offers, gifts, discounts, prices, branches or promises they didn't mention. The program checks that every text fits, can be read and doesn't overlap, and that all files look the same; then you look at it and give it.",
     parameters: {
       type: "object",
       properties: {

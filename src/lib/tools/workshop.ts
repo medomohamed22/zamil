@@ -25,14 +25,14 @@ const MIMES: Record<string, string> = {
 };
 const PICTURES = /\.(png|jpe?g|webp)$/i;
 const MAX_OUT = 48_000_000;
-const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+export const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** A plain file name inside the work folder: no paths out of it, nothing hidden. */
 export const inWork = (v: unknown): string | null => {
   const p = str(v, 200).replace(/^\/work\//, "").replace(/^\.\//, "");
   return p && !p.startsWith("/") && !p.split("/").some((x) => x === ".." || x.startsWith(".")) && /^[^\u0000-\u001f"'`$\\]+$/.test(p) ? p : null;
 };
 
-type Shared = { closing?: boolean; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
+export type Shared = { closing?: boolean; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
 
 export function workshopTool(o: Shared): Tool {
   return {
@@ -94,7 +94,7 @@ async function read(box: Sandbox, v: unknown, said: string[], ctx: ToolContext) 
   return { name, bytes };
 }
 
-async function look(box: Sandbox, names: unknown[], said: string[], ctx: ToolContext): Promise<string[]> {
+export async function look(box: Sandbox, names: unknown[], said: string[], ctx: ToolContext): Promise<string[]> {
   const seen: string[] = [];
   for (const v of names) {
     const f = await read(box, v, said, ctx);
@@ -135,19 +135,19 @@ async function give(box: Sandbox, names: unknown[], said: string[], o: Shared, c
   return { images, files };
 }
 
-const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
+export const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 const PAPER = /^(A3|A4|A5|Letter|\d{2,4}x\d{2,4})$/i;
 
 const styleOf = (v: unknown) => (Number(v) === 2 || Number(v) === 3 ? Number(v) : 1);
 const HEX = /^#?[0-9a-f]{6}$/i;
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const fileName = (v: unknown, or: string) => (inWork(v) ?? or).split("/").at(-1)!.replace(/\.\w{2,4}$/, "").slice(0, 60) || or;
+export const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+export const fileName = (v: unknown, or: string) => (inWork(v) ?? or).split("/").at(-1)!.replace(/\.\w{2,4}$/, "").slice(0, 60) || or;
 const key = (v: string) => createHash("sha256").update(v.split("?")[0]).digest("hex").slice(0, 10);
-const HANDED = "The user has it now. Look at the pictures; only if something is wrong, correct it and send it again with give: true.";
-const NOT_YET = "THE USER HAS NOTHING YET.";
+export const HANDED = "The user has it now. Look at the pictures; only if something is wrong, correct it and send it again with give: true.";
+export const NOT_YET = "THE USER HAS NOTHING YET.";
 
 /** The files the last successful step made, listed by our programs in made.txt. */
-async function giveMade(box: Sandbox, dir: string, said: string[], o: Shared, ctx: ToolContext) {
+export async function giveMade(box: Sandbox, dir: string, said: string[], o: Shared, ctx: ToolContext) {
   const made = (await runInWorkshop(box, `cat ${dir}/made.txt 2>/dev/null`, ctx.signal)).out.split("\n").map((x) => x.trim()).filter((x) => /\.\w{2,4}$/.test(x));
   if (!made.length) return null;
   const out = await give(box, made.map((f) => `${dir}/${f}`), said, o, ctx);
@@ -159,18 +159,18 @@ async function giveMade(box: Sandbox, dir: string, said: string[], o: Shared, ct
  * The work is handed over: the machine closes once this reply has ended, so its place is free for someone else.
  * Nothing is lost by it, files are kept by their ids and a new design by its description.
  */
-function closeAfter(o: Shared, box: Sandbox) {
+export function closeAfter(o: Shared, box: Sandbox) {
   if (o.closing) return;
   o.closing = true;
   o.later(() => box.stop().catch(() => undefined));
 }
 
-async function start(o: Shared, ctx: ToolContext) {
+export async function start(o: Shared, ctx: ToolContext) {
   if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) throw new Error("The workshop was used very often in the last hour. Finish with what you have.");
   return openWorkshop(o.uid, o.chat, o.later, ctx.signal);
 }
 
-const answer = (said: string[], out: { images: ProducedImage[]; files: ProducedFile[] } | null, viewImages: string[] = [], owed?: string | null) => ({
+export const answer = (said: string[], out: { images: ProducedImage[]; files: ProducedFile[] } | null, viewImages: string[] = [], owed?: string | null) => ({
   text: said.join("\n"),
   ...(out?.images.length ? { images: out.images } : {}),
   ...(out?.files.length ? { files: out.files } : {}),
@@ -763,7 +763,7 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
 }
 
 /** What a file is, from its first bytes (names from sites and phones are often wrong or missing). */
-function kindOf(b: Buffer, from: string): string {
+export function kindOf(b: Buffer, from: string): string {
   const h = b.subarray(0, 12).toString("latin1");
   if (h.startsWith("PK")) return "zip";
   if (h.startsWith("%PDF")) return "pdf";
@@ -777,7 +777,7 @@ function kindOf(b: Buffer, from: string): string {
   throw new Error(`This isn't a design file that can be opened${e ? ` (${e})` : ""}. Bring the original: zip, ai, eps, svg, psd, pdf, png or jpg.`);
 }
 
-async function bring(from: string, o: { uid: string; files: Map<string, string> }, ctx: ToolContext): Promise<Buffer> {
+export async function bring(from: string, o: { uid: string; files: Map<string, string> }, ctx: ToolContext): Promise<Buffer> {
   const id: string = from;
   if (isUploadId(id)) {
     const f = await originalOf(o.uid, id);
@@ -807,6 +807,7 @@ async function bring(from: string, o: { uid: string; files: Map<string, string> 
 export const WORKSHOP_GUIDE = `Design files, with three plain tools (don't write your own code for these):
 - change_design: change a finished design (certificate, card, poster; psd, ai, eps, svg, pdf, picture, zip). file → file + changes → file + give.
 - make_design: a new design as editable files. template + fields (style and colors that suit the subject) → look → give. To change it, also in a later message: only what changes (adjust, colors, style, fields, formats).
+- make_logo: a logo (لوجو، شعار). name + symbols (+ mood, colors) → a sheet with up to four directions → pick + give. Also when a name has to go INTO a mark they already have: picture = its id.
 - print_ready: for a print shop (CMYK, bleed, crop marks), on a finished file.
 - edit_photo: change a real photo with editing tools (move, remove, behind/in front, recolour, background, light, crop…). file (+ marked) → grid; objects + changes → before/after; give. If the thing to change is written words on a design → change_design instead.
 How to work:
@@ -823,7 +824,11 @@ Everything else (documents, archives, converting, measuring): the workshop tool,
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). generate_image makes a NEW picture from nothing: never for changing one.
+Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; make_logo for every logo (لوجو، شعار، logo, brand mark), also for putting a name into an existing mark; print_ready for a print shop. A logo is never made with generate_image, image_add_text, make_design or studio. Use the original file, or the finished one by its id (file_…, img_…). A poster, card, invitation or designed post has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). generate_image makes a NEW picture from nothing: never for changing one.
+
+# Pictures from the web, and being corrected
+- "Pictures from the net", "real photos", "don't generate" (صور من النت، حقيقية، متولدهاش), or a presentation or document about real places, monuments, history, animals or people: find_images, one search for each slide in one call, BEFORE making the file; then create_pptx with image_id on each slide and a last slide of picture credits. You can bring pictures from the internet: never say you can't, never ask the user to download them, never offer generated ones instead. Asked again for pictures in an existing file: find_images, then edit_made_file.
+- Told that a file or answer is wrong ("كله غلط", "مش ده اللي طلبته"): first suspect that you misread the request. Read their messages again word by word (a singular or an ordinal changes everything: "الأسرة الخامسة" is the Fifth Dynasty alone, not five dynasties; بس = only), say in one line what you had misread, and make it right at once. Don't defend the old version and don't ask them to list the mistakes.
 
 # Changing a picture: two different things (this replaces what is said above about edit_image)
 1. EDITING, the normal case. "Move, bring behind, take away, larger, another colour, lighter, crop, cut out, change the background, blur" → edit_photo (tool group workshop). It works on the original pixels at full size and draws nothing.

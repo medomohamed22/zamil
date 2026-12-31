@@ -7,11 +7,13 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends inkscape ghostscript poppler-utils imagemagick librsvg2-bin libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
   unzip p7zip-full unar potrace pandoc qpdf tesseract-ocr tesseract-ocr-ara ffmpeg fontconfig python3-pip fonts-noto-core
 python3 -m pip install -q --break-system-packages --root-user-action=ignore pymupdf pillow opencv-python-headless numpy fonttools psd-tools pikepdf cairosvg svgpathtools lxml openpyxl python-docx python-pptx \
-  reportlab matplotlib pandas arabic-reshaper python-bidi scikit-image scipy aggdraw onnxruntime
+  reportlab matplotlib pandas arabic-reshaper python-bidi scikit-image scipy aggdraw onnxruntime uharfbuzz skia-pathops
 mkdir -p /opt/zamil /tmp/gf /usr/local/share/fonts/zamil
 cd /opt/zamil
 npm init -y >/dev/null
-npm i --no-audit --no-fund --silent --save-exact ag-psd@34.4.5 @napi-rs/canvas@1 @resvg/resvg-js@2
+npm i --no-audit --no-fund --silent --save-exact ag-psd@34.4.5 @napi-rs/canvas@1 @resvg/resvg-js@2 @phosphor-icons/core@2.1.1
+# Symbols for logos (Phosphor, MIT licence): only the solid ones are needed.
+find node_modules/@phosphor-icons/core/assets -mindepth 1 -maxdepth 1 -type d ! -name fill -exec rm -rf {} +
 # Fonts with every weight as a file of its own: design programs and the match by look need that.
 cd /tmp/gf
 npm init -y >/dev/null
@@ -39,7 +41,7 @@ aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119  vision_encoder
 260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456  vision_encoder.onnx_data
 SUMS
 cd /
-for c in design psd make photo; do
+for c in design psd make photo logo office; do
   printf '#!/bin/bash\nexec python3 -W ignore /work/.%s.py "$@"\n' $c > /usr/local/bin/$c
   chmod 755 /usr/local/bin/$c
 done

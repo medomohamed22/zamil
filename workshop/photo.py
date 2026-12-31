@@ -180,11 +180,16 @@ def guided(I, p, r, eps):
     return f(a) * I + f(b)
 
 
-def select(rgb, name, o):
+def select(rgb, name, o, cut=False):
     H, W = rgb.shape[:2]
     if not isinstance(o, dict) or not o.get("box"):
         stop(f'objects.{name}: give "box": [left, top, right, bottom] in percent, drawn closely around it.')
     b = box_px(o["box"], W, H, f"objects.{name}.box")
+    if o.get("whole_box") and cut:
+        # Something to be moved or taken away is cut out along its edge whenever that works.
+        m, like = segment(rgb, b, [], [])
+        if m is not None and like > 0.72:
+            return m
     if o.get("whole_box"):
         m = np.zeros((H, W), np.float32)
         m[b[1]:b[3], b[0]:b[2]] = 1
@@ -200,6 +205,15 @@ def select(rgb, name, o):
 
 
 # ---------------------------------------------------------------- filling what was behind
+
+
+def grain(f, where):
+    """How noisy the photo is, measured only where nothing is drawn: details of things are not noise."""
+    g = f.mean(axis=2) if f.ndim == 3 else f
+    d = g - cv2.GaussianBlur(g, (0, 0), 1.2)
+    sd = np.sqrt(np.maximum(0, cv2.blur(d * d, (9, 9)) - cv2.blur(d, (9, 9)) ** 2))
+    v = sd[where]
+    return float(np.percentile(v, 12)) if v.size > 200 else 0.0
 
 
 def fill(rgb, hole, beside=()):
@@ -234,14 +248,10 @@ def fill(rgb, hole, beside=()):
         # The grain of the photo, so the filled place doesn't look smoother than the rest.
         ring = (cv2.dilate(m, np.ones((41, 41), np.uint8)) > 0) & (m == 0)
         if ring.sum() > 200:
-            f = part.astype(np.float32)
-            fine = f - cv2.GaussianBlur(f, (0, 0), 1.2)
-            have = r - cv2.GaussianBlur(r, (0, 0), 1.2)
-            want = float(np.median(np.abs(fine[ring]))) * 1.48
-            own = float(np.median(np.abs(have[m > 0]))) * 1.48
+            want, own = grain(part.astype(np.float32), ring), grain(r, m > 0)
             if want > own:
                 g = np.random.default_rng(7).normal(0, 1, r.shape[:2] + (1,)).astype(np.float32)
-                r += g * min(6.0, float(np.sqrt(max(0, want ** 2 - own ** 2))) * 1.1)
+                r += g * min(3.0, float(np.sqrt(want ** 2 - own ** 2)) * 1.15)
         s = cv2.GaussianBlur(cv2.dilate(m, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1.0)
         s = np.maximum(s, m)[..., None]
         out[y0:y1, x0:x1] = np.clip(part * (1 - s) + r * s + 0.5, 0, 255).astype(np.uint8)
@@ -480,6 +490,8 @@ class Photo:
             new = cv2.GaussianBlur(f * w, (0, 0), s) / cv2.GaussianBlur(w[..., 0], (0, 0), s)[..., None]
         else:
             new = cv2.GaussianBlur(f, (0, 0), s)
+            if m is not None:
+                m = np.minimum(m, cv2.GaussianBlur(m, (0, 0), max(1.0, s * 0.8)) * 1.3).clip(0, 1)  # no hard rim
         self.blend(new, m)
 
     def background(self, c):
@@ -559,7 +571,7 @@ def cmd_edit(a):
     H, W = rgb.shape[:2]
     objects = job.get("objects") or {}
     for name, o in objects.items():
-        p.masks[str(name)] = select(rgb, name, o)
+        p.masks[str(name)] = select(rgb, name, o, any(c.get("what") == name and c.get("do") in ("move", "copy", "remove") for c in changes))
     # Two objects can't own the same pixels: what stands in front keeps them, else the smaller one.
     front = {str(f) for c in changes for f in (c.get("behind") if isinstance(c.get("behind"), list) else [c.get("behind")]) if f}
     names = sorted(p.masks, key=lambda n: (n not in front, p.masks[n].sum()))
@@ -805,10 +817,9 @@ def cmd_patch(a):
     f = up.astype(np.float32)
     if ring.sum() > 500:
         f += np.clip(np.median(old[ring].astype(np.float32) - f[ring], axis=0), -25, 25)
-        fine = lambda v: float(np.median(np.abs((v.astype(np.float32) - cv2.GaussianBlur(v.astype(np.float32), (0, 0), 1.2))[ring]))) * 1.48
-        g = fine(old) - fine(f)
-        if g > 0.6:
-            f += np.random.default_rng(7).normal(0, 1, (H, W, 1)).astype(np.float32) * min(5, g)
+        g = grain(old.astype(np.float32), ring) - grain(f, ring)
+        if g > 0.3:
+            f += np.random.default_rng(7).normal(0, 1, (H, W, 1)).astype(np.float32) * min(3, g)
     z = s[..., None]
     out = np.where(z > 0.004, np.clip(old * (1 - z) + f * z + 0.5, 0, 255), old).astype(np.uint8)
     png = os.path.splitext(a.out)[1].lower() == ".png"

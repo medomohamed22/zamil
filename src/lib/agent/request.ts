@@ -2,6 +2,7 @@
  * Validate and normalize the chat request body (untrusted client input).
  */
 
+import { wrongLayout } from "./layout";
 import { isStoredMediaUrl } from "@/lib/server/media";
 import { isUploadId } from "@/lib/uploadId";
 import { MEMORY_KINDS, type ChatTurn, type MemoryItem, type MemoryKind, type MessageContent, type MessageContentPart } from "./types";
@@ -242,6 +243,17 @@ const REWRITE_LINES: Record<Rewrite, string> = {
 
 export function parseRewrite(raw: unknown): Rewrite | undefined {
   return typeof raw === "string" && raw in REWRITE_LINES ? (raw as Rewrite) : undefined;
+}
+
+/** Arabic typed with the English keyboard on: the model is told what it says. */
+export function noteLayout(turns: ChatTurn[]): ChatTurn[] {
+  const last = turns.at(-1);
+  if (last?.role !== "user") return turns;
+  const text = typeof last.content === "string" ? last.content : last.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+  const meant = wrongLayout(text);
+  if (!meant) return turns;
+  const note = `\n\n[Part of this was typed with the wrong keyboard layout. In Arabic it reads: "${meant}". Take that as what the user said, exactly (بس = only); don't mention it unless it stays unclear.]`;
+  return [...turns.slice(0, -1), { ...last, content: typeof last.content === "string" ? last.content + note : [...last.content, { type: "text", text: note.trim() }] }];
 }
 
 /** Append the rewrite instruction (and the previous answer, so "shorter" has something to shorten). */

@@ -61,6 +61,8 @@ export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string 
   change_media: { icon: "edit", en: "Changed the montage", ar: "تعديل المونتاج" },
   edit_photo: { icon: "edit", en: "Edited the original photo", ar: "تعديل على الصورة الأصلية" },
   change_design: { icon: "edit", en: "Changed the design", ar: "تعديل التصميم" },
+  find_images: { icon: "image", en: "Found photos on the web", ar: "البحث عن صور من الإنترنت" },
+  make_logo: { icon: "edit", en: "Designed the logo", ar: "تصميم الشعار" },
   make_design: { icon: "image", en: "Made the design", ar: "إنشاء التصميم" },
   print_ready: { icon: "file", en: "Prepared for the print shop", ar: "تجهيز ملف المطبعة" },
   workshop: { icon: "edit", en: "Worked on the file", ar: "العمل على الملف" },

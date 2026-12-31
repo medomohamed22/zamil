@@ -25,6 +25,9 @@ import { placesTool } from "@/lib/tools/places";
 import { STUDIO_GUIDE } from "@/lib/agent/studioGuide";
 import { COMPUTER_GUIDE, computerText, computerTools } from "@/lib/tools/computer";
 import { codeProjectTools } from "@/lib/tools/codeProject";
+import { findImagesTool } from "@/lib/tools/webImages";
+import { makeLogoTool } from "@/lib/tools/logo";
+import { proofed } from "@/lib/tools/proof";
 import { removeBackgroundTool } from "@/lib/tools/cutout";
 import { studioTools } from "@/lib/tools/studio";
 import { publishPage } from "./pages";
@@ -221,12 +224,16 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       });
     }
     if (isBeta()) {
+      tools.push(findImagesTool);
       const w = { uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map<string, string>(), later: o.later };
-      groups = groups.map((g) => (g.name === "image_editing" ? { ...g, tools: g.tools.map((t) => (t.name === "edit_image" ? editOnOriginal(t, w) : t)) } : g));
+      const seen = proofed(w);
+      groups = groups.map((g) =>
+        g.name === "image_editing" ? { ...g, tools: g.tools.map((t) => (t.name === "edit_image" ? editOnOriginal(t, w) : t)) } : g.name === "files" || g.name === "edit_files" ? { ...g, tools: g.tools.map(seen) } : g,
+      );
       groups.push({
         name: "workshop",
-        description: "editing a real photo on its own pixels (move, put behind, remove, recolour, background, light, crop) without generating anything; real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
-        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), printReadyTool(w), workshopTool(w)],
+        description: "editing a real photo on its own pixels (move, put behind, remove, recolour, background, light, crop) without generating anything; real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make logos (the name as part of the mark, svg and pdf); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
+        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), makeLogoTool(w), printReadyTool(w), workshopTool(w)],
         guide: WORKSHOP_GUIDE,
       });
     }

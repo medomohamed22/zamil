@@ -8,6 +8,7 @@ import { ARABIC_NOTE, systemPromptParts } from "@/lib/agent/prompt";
 import {
   contentText,
   labelUploads,
+  noteLayout,
   nonEmptyString,
   normalizeTurns,
   parseFileRefs,
@@ -269,7 +270,7 @@ export async function POST(req: NextRequest) {
   const withFiles = allTurns.map((t) => opened.find(([was]) => was === t)?.[1] ?? t);
   const turnsIn = trial ? trimTrialTurns(withFiles) : withFiles;
   const originals = new Map<string, string>();
-  const labeled = applyRewrite(applyToolHint(labelUploads(turnsIn, imageRefs, originals), toolHint), rewrite, previousAnswer);
+  const labeled = applyRewrite(applyToolHint((beta ? noteLayout : (t: ChatTurn[]) => t)(labelUploads(turnsIn, imageRefs, originals)), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
   // When the history no longer fits, cut down to ~60% so the summary (and the
   // cache miss it causes) happens once every several turns, not on every turn.

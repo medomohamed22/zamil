@@ -17,7 +17,9 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
+import { isBeta } from "@/lib/edition";
+import { Repeats } from "./repeat";
+import { asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -42,7 +44,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_logo: 200_000, find_images: 100_000, create_pdf: 120_000, create_docx: 120_000, create_xlsx: 120_000, create_pptx: 120_000, edit_made_file: 120_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -379,6 +381,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let lastToolOk = false;
   let toldExact = false;
   let toldEdit = false;
+  let toldLogo = false;
+  const repeats = isBeta() ? new Repeats() : null;
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
   let drawn: "part" | "all" | null = null;
@@ -557,7 +561,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
     // A new picture nobody asked to write on stays clean.
     const writes = tool.name === "image_add_text" || (tool.name === "design_compose" && (args.layers as { type?: string }[] | undefined)?.some((l) => l.type === "text"));
-    if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns))) {
+    if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns)) && !(isBeta() && namesIt(input.turns))) {
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
     }
@@ -576,6 +580,18 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       toldExact = true;
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: this would redraw the whole picture and lose its size and letters. Use change_design (tool group workshop) with `file` = this picture's id: it changes only the words, in the same font. (Only for a photo where words are part of the scene: call edit_image again.)" });
+    }
+    // A logo is drawn as shapes with the name inside it, not painted, and not a text laid on a picture.
+    const paints = ["generate_image", "image_add_text", "design_compose", "make_design", "create_scene"].includes(tool.name);
+    if (paints && !toldLogo && asksLogo(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_logo"))) {
+      toldLogo = true;
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: "Not done, on purpose: a logo is made with make_logo (tool group workshop): the name becomes part of the mark, as clean vector shapes. Give the exact name and `symbols` (plain things such as star, leaf, camera); if they already have a mark they like, `picture` = its id. Call this tool again only if they want something make_logo can't do." });
+    }
+    const stuck = repeats?.before(tool.name, args);
+    if (stuck) {
+      input.emit({ type: "tool", step: { ...step, status: "error", summary: "" } });
+      return JSON.stringify({ ok: false, error: stuck });
     }
     // Counted only once the arguments are valid, so a fixed retry isn't refused.
     const used = (callsPerTool.get(tool.name) ?? 0) + 1;
@@ -647,8 +663,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       const numbered = numberSources(sources, result.sources);
       resultChars += Math.min(result.text.length, tool.maxResultChars ?? 8_000);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
+      const again = repeats?.after(tool.name, args, result.text, true);
       return JSON.stringify({
         ok: true,
+        ...(again ? { notice: again } : {}),
         // Once a turn has fed back a lot, later results are kept short so the
         // context window does not overflow mid-task.
         result: truncateForModel(result.text, resultChars > TURN_RESULT_BUDGET ? TIGHT_RESULT_CHARS : tool.maxResultChars),
@@ -664,7 +682,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       const message = err instanceof Error ? err.message : "Tool failed.";
       input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(message) } });
       toolErrors += 1;
-      return JSON.stringify({ ok: false, error: message });
+      const again = repeats?.after(tool.name, args, message, false);
+      return JSON.stringify({ ok: false, error: message, ...(again ? { notice: again } : {}) });
     }
   };
 
@@ -861,6 +880,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 function noDrawing(turns: ChatTurn[]): boolean {
   const [last = "", before = ""] = turns.filter((t) => t.role === "user").slice(-2).reverse().map((t) => lastUserText([t]));
   return forbidsDrawing(last) || (last.length < 60 && forbidsDrawing(before) && !/ول[ّ]?د|ارسم|اعمل|ضيف|أضف|لب[ّ]?س|generate|draw|create|add|make/iu.test(last));
+}
+
+/** The user has asked for a name or words on it at some point of this chat, or it is a logo: then writing is no mistake. */
+function namesIt(turns: ChatTurn[]): boolean {
+  const all = turns.filter((t) => t.role === "user").slice(-10).map((t) => lastUserText([t])).join("\n");
+  return asksLogo(all) || /(اسم(ي|ه|ها|نا)?|الاسم|باسم)(?!\p{L})|\b(my|the) name\b/u.test(all);
 }
 
 function recentUserText(turns: ChatTurn[]): string {

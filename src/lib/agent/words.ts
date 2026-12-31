@@ -35,6 +35,10 @@ export function sayDrawn(reply: string, drawn: "part" | "all" | null): string {
   return `${clean}\n\n_${ar ? "الصورة كلها رُسمت من جديد بالذكاء الاصطناعي، فقد تختلف تفاصيل صغيرة عن الأصل." : "The whole picture was drawn anew by AI, so small details may differ from the original."}_${end}`;
 }
 
+/** A logo is wanted (not: put the finished logo on this poster). */
+export const asksLogo = (text: string): boolean =>
+  /لوجو|لوغو|لوقو|شعار|\blogos?\b|\bbrand mark\b/iu.test(text) && !/(حط|ضع|ضيف|أضف|اضف|ركب|ركّب)[^\n]{0,12}(اللوجو|الشعار|لوجو|شعار)[^\n]{0,25}(على|علي|في|فوق)|\b(put|place|add) (my|our|the|this) logo\b/iu.test(text);
+
 /** What editing tools do on the original pixels; the image model would draw the whole picture again. */
 export const editingDoes = (prompt: string): boolean =>
   /\b(move|shift|slide|reposition|relocate|nudge|bring|place|put)\b.{0,160}\b(right|left|up|down|behind|front|forward|back|closer|away|side)\b|\b(remove|erase|delete|take away|get rid of|crop|rotate|straighten|flip|mirror|resize|enlarge|shrink|recolou?r|brighten|darken|blur|sharpen|cut ?out)\b|\b(change|make|turn|replace|swap)\b.{0,60}\b(colou?r|background|brighter|darker|larger|bigger|smaller|transparent)\b/i.test(prompt);

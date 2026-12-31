@@ -8,7 +8,6 @@ import { copyText, sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
 import { ImageGallery, Lightbox, VideoGallery, type PictureTools } from "./ImageGallery";
 import { earlierFiles, versionsOf, type Version } from "@/lib/versions";
-import type { TouchJob } from "./TouchEdit";
 import { MarkdownText } from "./Markdown";
 import { SiteConnectCard } from "./SiteCards";
 import {
@@ -80,8 +79,7 @@ interface ChatPanelProps {
   onRegenerate: (messageId: string) => void;
   onFeedback: (messageId: string, f: "like" | "dislike" | undefined) => void;
   onEditMessage: (messageId: string, text: string) => void;
-  /** Test edition: changes made by touching a picture, and going back to an earlier version. */
-  onTouch?: (img: ProducedImage, job: TouchJob) => Promise<string | null>;
+  /** Test edition: going back to an earlier version of a picture. */
   onVersion?: (v: Version, n: number) => void;
 }
 
@@ -107,7 +105,6 @@ export function ChatPanel({
   onRegenerate,
   onFeedback,
   onEditMessage,
-  onTouch,
   onVersion,
   needsKey,
   userName,
@@ -177,9 +174,8 @@ export function ChatPanel({
 
   const [ownPhoto, setOwnPhoto] = useState<ProducedImage | null>(null);
   const pictureTools: PictureTools | undefined =
-    onTouch && onVersion
+    onVersion
       ? {
-          touch: onTouch,
           versions: (img) => versionsOf(messages, img),
           back: (v) => onVersion(v, versionsOf(messages, v.img).findIndex((x) => x.img.id === v.img.id)),
         }

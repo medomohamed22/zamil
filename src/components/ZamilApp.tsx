@@ -46,8 +46,6 @@ const LibraryView = dynamic(() => import("@/components/LibraryView").then((m) =>
 const ProjectsView = dynamic(() => import("@/components/ProjectsView").then((m) => m.ProjectsView));
 import { PlansCard } from "@/components/PlansCard";
 import { UsageRing } from "@/components/UsageRing";
-import type { ProducedImage } from "@/lib/agent/types";
-import type { TouchJob } from "@/components/TouchEdit";
 import type { Version } from "@/lib/versions";
 import { ChatMemory } from "@/components/ChatMemory";
 import { BetaBar, BetaCard, BETA_STOP, chosenModel } from "@/components/BetaBar";
@@ -1596,28 +1594,6 @@ export default function ZamilApp() {
   }
 
 
-  /** A change made by touching a picture: done on the server without any model, and written into the chat so it is remembered. */
-  async function touchPicture(img: ProducedImage, job: TouchJob): Promise<string | null> {
-    const chatId = activeChatId;
-    if (!chatId) return "failed";
-    const own = (chats.find((c) => c.id === chatId)?.messages ?? []).flatMap((m) => m.attachments ?? []).find((a) => `upload_${a.id}` === img.id);
-    const res = await fetch("/api/photo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(await authHeader()) },
-      body: JSON.stringify({ chatId, source: { id: img.id, url: img.url, ...(own?.file ? { original: own.file } : {}) }, objects: job.objects, changes: job.changes }),
-    }).catch(() => null);
-    const d = (await res?.json().catch(() => null)) as { image?: ProducedImage; error?: string } | null;
-    if (!d?.image) return d?.error ?? "failed";
-    const image = d.image;
-    const at = Date.now();
-    updateChatMessages(chatId, (msgs) => [
-      ...msgs,
-      { id: uid(), role: "user", text: `${lang === "ar" ? "تعديل باللمس" : "Edited by touch"}: ${job.said}`, createdAt: at },
-      { id: uid(), role: "agent", text: lang === "ar" ? "تم على الصورة نفسها، وباقي الصورة كما هو." : "Done on the photo itself; the rest of it is unchanged.", images: [image], createdAt: at + 1 },
-    ]);
-    return null;
-  }
-
   function backToVersion(v: Version, n: number) {
     if (!activeChatId) return;
     const at = Date.now();
@@ -1809,7 +1785,6 @@ export default function ZamilApp() {
               onFeedback={rateReply}
               onRegenerate={(id) => void regenerateMessage(id)}
               onEditMessage={editMessage}
-              onTouch={isBeta() ? touchPicture : undefined}
               onVersion={isBeta() ? backToVersion : undefined}
               needsKey={needsKey}
               userName={userName}

@@ -182,30 +182,6 @@ def guided(I, p, r, eps):
 
 def select(rgb, name, o, cut=False):
     H, W = rgb.shape[:2]
-    if isinstance(o, dict) and o.get("mask"):
-        # Touched on the user's own screen: what they saw selected is what is taken, with its edge from the photo.
-        try:
-            h = np.array(Image.open(o["mask"]).convert("L").resize((W, H), Image.BILINEAR), np.float32) / 255
-        except Exception:
-            stop(f'The selection of "{name}" can\'t be read.')
-        if (h > 0.5).sum() < 30:
-            stop(f'NOT SAVED: the selection of "{name}" is empty.')
-        n, lab, st, _ = cv2.connectedComponentsWithStats((h > 0.5).astype(np.uint8), connectivity=8)
-        if n > 2:
-            big = st[1:, 4].max()
-            for i in range(1, n):
-                if st[i, 4] < 0.3 * big:
-                    h[cv2.dilate((lab == i).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0] = 0
-        q = bbox(h, 0.5)
-        spot = lambda v: [(float(p[0]) * W / 100, float(p[1]) * H / 100) for p in v or []]
-        m, _ = segment(rgb, q, spot(o.get("points")), spot(o.get("not")))
-        if m is not None:
-            a, b = m > 0.5, h > 0.5
-            if (a & b).sum() > 0.72 * (a | b).sum():
-                return m
-        g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
-        r = max(2, round(max(W, H) / 400))
-        return np.clip((guided(g, h, r, 1e-4) - 0.12) / 0.76, 0, 1).astype(np.float32)
     if not isinstance(o, dict) or not o.get("box"):
         stop(f'objects.{name}: give "box": [left, top, right, bottom] in percent, drawn closely around it.')
     b = box_px(o["box"], W, H, f"objects.{name}.box")

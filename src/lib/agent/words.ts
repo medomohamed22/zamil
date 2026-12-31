@@ -21,6 +21,15 @@ export const changesWords = (prompt: string): boolean =>
 export const forbidsDrawing = (text: string): boolean =>
   /(بدون|من غير|بلا|مش عا[يو]ز|لا|ما?ت|متعملش).{0,14}(توليد|تول[ّ]?د|ذكاء|رسم من (الاول|الأول|جديد))|(ب|بي? ?)?(استخدام )?[اأ]دوات (ال)?تعديل (بس|فقط)|(تعديل|عد[ّ]?ل).{0,30}(على|علي) (ال)?[اأ]صل|\b(without|no|don'?t|not) (ai|a\.i\.|generat\w*|regenerat\w*|redraw\w*)\b|\bediting tools only\b|\bonly (use )?edit(ing)? tools\b/iu.test(text);
 
+/** Which part an image model drew, said by the app; a claim that the rest is unchanged goes when all of it is new. */
+export function sayDrawn(text: string, drawn: "part" | "all" | null): string {
+  if (!drawn) return text;
+  const ar = /[\u0600-\u06ff]/.test(text);
+  if (drawn === "part") return `${text}\n\n_${ar ? "الجزء المضاف مرسوم بالذكاء الاصطناعي، وباقي الصورة هو الأصل بدقته الكاملة." : "The added part is drawn by AI; the rest is your original at its full size."}_`;
+  const clean = text.replace(/[،,;.]?\s*(?:و\s?)?(?:ال)?باقي[^\n.،]{0,50}(?:زي ما|كما ه|ما ?اتغير|لم يتغير|بدون تغيير|ثابت)[^\n.،]*/gu, "").replace(/[,;.]?\s*(?:and |while )?(?:everything else|the rest)[^\n.,]{0,40}(?:unchanged|the same|as it was|untouched|intact)[^\n.,]*/giu, "").trim();
+  return `${clean}\n\n_${ar ? "الصورة كلها رُسمت من جديد بالذكاء الاصطناعي، فقد تختلف تفاصيل صغيرة عن الأصل." : "The whole picture was drawn anew by AI, so small details may differ from the original."}_`;
+}
+
 /** What editing tools do on the original pixels; the image model would draw the whole picture again. */
 export const editingDoes = (prompt: string): boolean =>
   /\b(move|shift|slide|reposition|relocate|nudge|bring|place|put)\b.{0,160}\b(right|left|up|down|behind|front|forward|back|closer|away|side)\b|\b(remove|erase|delete|take away|get rid of|crop|rotate|straighten|flip|mirror|resize|enlarge|shrink|recolou?r|brighten|darken|blur|sharpen|cut ?out)\b|\b(change|make|turn|replace|swap)\b.{0,60}\b(colou?r|background|brighter|darker|larger|bigger|smaller|transparent)\b/i.test(prompt);

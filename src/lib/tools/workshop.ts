@@ -693,7 +693,9 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
       const image = r.images?.[0];
       if (!image || r.images!.length !== 1 || image.design) return r;
       const anew = `The WHOLE picture was drawn again by AI (${image.width}×${image.height}), so small things everywhere may differ from the original. Say this to the user in plain words; never say "the rest is unchanged".`;
-      if (whole === true || args.aspect_ratio) return { ...r, text: `${r.text}\n${anew}` };
+      const all = (more = ""): typeof r => ({ ...r, drawn: "all", text: `${r.text}\n${anew}${more}` });
+      // Another shape than the original can't be put back on it.
+      if (args.aspect_ratio) return all();
       try {
         const [old, fresh] = await Promise.all([bring(first, o, ctx), bring("new", { ...o, files: new Map([["new", image.url]]) }, ctx)]);
         const { box } = await openWorkshop(o.uid, o.chat, o.later, ctx.signal);
@@ -704,20 +706,23 @@ export function editOnOriginal(base: Tool, o: Shared): Tool {
         const out = a.endsWith(".png") ? "out.png" : "out.jpg";
         const done = await runInWorkshop(box, `cd ${dir} && photo patch ${a} ${b} -o ${out}${q}`, ctx.signal);
         const info = JSON.parse(/\{.*\}/.exec(done.out)?.[0] ?? "{}") as { saved?: string; untouched_percent?: number; changed_box?: number[]; why?: string };
-        if (done.code !== 0 || !info.saved) return { ...r, text: `${r.text}\n${anew}${info.why ? ` (${info.why})` : ""}` };
+        if (done.code !== 0 || !info.saved) return all(info.why ? ` (${info.why})` : "");
+        // Models say `whole` too easily: what turns out to be a small change is put on the original all the same.
+        if (whole === true && (info.untouched_percent ?? 0) < 85) return all();
         const bytes = await box.readFileToBuffer({ path: `${dir}/${out}`, cwd: WORK }, { signal: ctx.signal });
-        if (!bytes?.length) return { ...r, text: `${r.text}\n${anew}` };
+        if (!bytes?.length) return all();
         const kept = await keepPicture(bytes, image.prompt ?? "", ctx.signal, image.id);
         closeAfter(o, box);
         return {
           ...r,
+          drawn: "part",
           images: [{ ...image, ...kept, prompt: image.prompt }],
           text: `Edited: ${image.id}, ${kept.width}×${kept.height}, shown to the user. Only the area ${JSON.stringify(info.changed_box)} (percent) was drawn by AI and put on the original; ${info.untouched_percent}% of the original is untouched. Look at it with view_image before you say it is right. The reply MUST say in a few words that this part is AI-made (بالذكاء الاصطناعي) and the rest is the original.`,
         };
       } catch (e) {
         if (ctx.signal?.aborted) throw e;
         console.error(JSON.stringify({ event: "patch_failed", error: e instanceof Error ? e.message.slice(0, 200) : "" }));
-        return { ...r, text: `${r.text}\n${anew}` };
+        return all();
       }
     },
   };

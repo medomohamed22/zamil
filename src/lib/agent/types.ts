@@ -122,6 +122,8 @@ export interface SpaceCard {
 export interface ToolResult {
   /** Work that has not reached the user yet (a finished design not handed over, or one that failed). null: nothing owed any more. */
   owed?: string | null;
+  /** How much of the picture an image model drew: the user is told by the app itself, whatever the reply says. */
+  drawn?: "part" | "all";
   /** Short result for the model (kept small; trimmed before sending). */
   text: string;
   files?: ProducedFile[];

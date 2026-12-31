@@ -17,7 +17,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, wantsPictureOnly } from "./words";
+import { changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -381,6 +381,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let toldEdit = false;
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
+  let drawn: "part" | "all" | null = null;
   let reminded = 0;
   const ctx: ToolContext = {
     apiKey: input.auth.apiKey,
@@ -596,6 +597,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       });
       if (tool.name !== "todo_write") lastToolOk = !result.owed;
       if (result.owed !== undefined) owed = result.owed;
+      if (result.drawn) drawn = result.drawn;
       // A design with words was asked for (not just a picture): the picture is only half of it.
       if (tool.name === "generate_image" && result.images?.length && needsWords(recentUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
         result.owed = `the user asked for a design with words, and this is only its picture. Call make_design (tool group workshop; template social_post, poster, flyer or invitation, style 3 or 1) with photo: "${result.images[0].id}" and the user's own words in fields, look, and give it.`;
@@ -829,7 +831,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const settled = paused ? todos : settlePlan(todos, { finished: finished && !refused, waiting: waiting || !!draft || !!task, lastToolOk });
   if (settled !== todos && settled) input.emit({ type: "todos", todos: (todos = settled) });
   const reply: AgentReply = {
-    text: noFileLinks(dedupeParagraphs(text.trim())),
+    text: sayDrawn(noFileLinks(dedupeParagraphs(text.trim())), drawn),
     ...(sources.length ? { sources } : {}),
     ...(files.length ? { files } : {}),
     ...(visibleImages.length ? { images: visibleImages } : {}),

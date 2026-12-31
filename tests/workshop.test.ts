@@ -219,6 +219,12 @@ describe("editing a photo and drawing with AI are two different things", () => {
     const all = await t.run({ image_ids: ["upload_a"], prompt: "add a hat", area: [10, 10, 40, 40] }, ctx);
     expect(ran.at(-1)).toContain("--area 10,10,40,40");
     expect(all.text).toContain("WHOLE picture was drawn again");
-    expect((await t.run({ image_ids: ["upload_a"], prompt: "as a cartoon", whole: true }, ctx)).text).toContain("WHOLE picture");
+    expect((await t.run({ image_ids: ["upload_a"], prompt: "as a cartoon", whole: true }, ctx)).drawn).toBe("all");
+    const { sayDrawn } = await import("@/lib/agent/words");
+    const said = sayDrawn("تم، ضفت نضارة للراجل، والباقي زي ما هو.", "all");
+    expect(said).not.toContain("زي ما هو");
+    expect(said).toContain("رُسمت من جديد");
+    expect(sayDrawn("Added a hat.", "part")).toContain("rest is your original");
+    expect(sayDrawn("Done.", null)).toBe("Done.");
   });
 });

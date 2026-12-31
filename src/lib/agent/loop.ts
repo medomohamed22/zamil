@@ -383,6 +383,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let toldEdit = false;
   let toldLogo = false;
   let toldLike = false;
+  let toldDesign = false;
   const repeats = isBeta() ? new Repeats() : null;
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
@@ -594,6 +595,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       toldLike = true;
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: for a design in the style of a picture they sent there is make_like (tool group workshop). First only `reference` = that picture's id: its slots, colours and shapes come back. Then texts, recolor, look, give. It keeps the style far better than building it from nothing. Call this tool again only if the picture is a photo and not a design." });
+    }
+    // A designed page comes out far better from the designer's templates than from loose layers.
+    if (isBeta() && tool.name === "design_compose" && !toldDesign && !toldLike && needsWords(lastUserText(input.turns)) && !asksLogo(lastUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
+      toldDesign = true;
+      input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      return JSON.stringify({ ok: false, error: `Not done, on purpose: posts, posters, cards and invitations are made with make_design (tool group workshop): template social_post, poster, flyer, invitation or business_card, the user's words in fields, their saved logo as logo: "brand" if there is one, and a picture from generate_image as photo if it helps. Look, then give: true. Call design_compose again only for something no template fits.` });
     }
     const stuck = repeats?.before(tool.name, args);
     if (stuck) {

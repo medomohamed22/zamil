@@ -32,7 +32,7 @@ export const inWork = (v: unknown): string | null => {
   return p && !p.startsWith("/") && !p.split("/").some((x) => x === ".." || x.startsWith(".")) && /^[^\u0000-\u001f"'`$\\]+$/.test(p) ? p : null;
 };
 
-type Shared = { uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
+type Shared = { closing?: boolean; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
 
 export function workshopTool(o: Shared): Tool {
   return {
@@ -149,7 +149,19 @@ const NOT_YET = "THE USER HAS NOTHING YET.";
 async function giveMade(box: Sandbox, dir: string, said: string[], o: Shared, ctx: ToolContext) {
   const made = (await runInWorkshop(box, `cat ${dir}/made.txt 2>/dev/null`, ctx.signal)).out.split("\n").map((x) => x.trim()).filter((x) => /\.\w{2,4}$/.test(x));
   if (!made.length) return null;
-  return give(box, made.map((f) => `${dir}/${f}`), said, o, ctx);
+  const out = await give(box, made.map((f) => `${dir}/${f}`), said, o, ctx);
+  if (out.files.length || out.images.length) closeAfter(o, box);
+  return out;
+}
+
+/**
+ * The work is handed over: the machine closes once this reply has ended, so its place is free for someone else.
+ * Nothing is lost by it, files are kept by their ids and a new design by its description.
+ */
+function closeAfter(o: Shared, box: Sandbox) {
+  if (o.closing) return;
+  o.closing = true;
+  o.later(() => box.stop().catch(() => undefined));
 }
 
 async function start(o: Shared, ctx: ToolContext) {
@@ -172,7 +184,7 @@ export function changeDesignTool(o: Shared): Tool {
   return {
     name: "change_design",
     description:
-      "Change a finished design file and keep everything else as it is: words, colours, pictures, hiding or moving parts. For photoshop files (psd, all layers stay), ai, eps, svg, pdf, png, jpg, and a zip with one of them. Step 1: only `file` → its lines or layers come back numbered, with a picture. Step 2: same `file` + `changes` → done exactly, checked, and shown to you. Step 3: `give: true` → the user gets the files. Use this before anything else for such requests.",
+      "Change a finished design file and keep everything else as it is: words, colours, pictures, hiding or moving parts. For photoshop files (psd, all layers stay), ai, eps, svg, pdf, png, jpg, and a zip with one of them. Step 1: only `file` → its lines or layers come back numbered, with a picture. Step 2: same `file` + `changes` → done exactly, checked, and shown to you. Step 3: `give: true` → the user gets the files. Only another format wanted, nothing changed: `file` + give: true. Use this before anything else for such requests.",
     parameters: {
       type: "object",
       properties: {
@@ -215,10 +227,8 @@ export function changeDesignTool(o: Shared): Tool {
       const dir = `design_${key(from)}`;
       const changes = (Array.isArray(args.changes) ? args.changes : []).slice(0, 16).map(obj);
       if (args.give === true && !changes.length) {
-        if (fresh) throw new Error("The workshop was closed in between. Send `file` and `changes` once more with give: true.");
-        const out = await giveMade(box, dir, said, o, ctx);
-        if (!out) throw new Error("There is no finished result yet: send `changes` first.");
-        return answer(said, out);
+        const out = fresh ? null : await giveMade(box, dir, said, o, ctx);
+        if (out) return answer(said, out);
       }
       let source = fresh ? "" : /FILE (\S.*)/.exec((await runInWorkshop(box, `cat ${dir}/source.txt 2>/dev/null`, ctx.signal)).out)?.[1] ?? "";
       if (!source) {
@@ -230,6 +240,17 @@ export function changeDesignTool(o: Shared): Tool {
         if (!source) throw new Error(r.out.slice(-400) || "This file couldn't be opened.");
       }
       const psd = /\.psd$/i.test(source);
+      if (!changes.length && args.give === true) {
+        // Nothing changed: the same design in the other formats.
+        const name = fileName(args.name, "design");
+        const paper = PAPER.test(str(args.paper, 12)) ? str(args.paper, 12) : "keep";
+        const files = [`${name}.png`, `${name}.pdf`, ...(args.svg === true && !psd ? [`${name}.svg`] : [])];
+        const r = await runInWorkshop(box, `cd ${dir} && design export ${quote(source)} --size ${paper} ${files.map((f) => `-o ${quote(f)}`).join(" ")} && printf '%s\\n' ${files.map(quote).join(" ")} > made.txt`, ctx.signal);
+        if (r.code !== 0) throw new Error(r.out.slice(-400) || "This file couldn't be converted.");
+        said.push("No `changes` were sent, so this is the ORIGINAL design, only converted. If the user wanted something changed, it is not done yet: say so or send `changes`.");
+        const out = await giveMade(box, dir, said, o, ctx);
+        return answer(said, out, await look(box, [`${dir}/${name}.png`], [], ctx));
+      }
       if (!changes.length) {
         const r = await runInWorkshop(box, `cd ${dir} && ${psd ? "psd" : "design"} info ${quote(source)}`, ctx.signal);
         if (r.code !== 0) throw new Error(r.out.slice(-500) || "This file couldn't be opened.");
@@ -479,14 +500,14 @@ export function printReadyTool(o: Shared): Tool {
     parameters: {
       type: "object",
       properties: {
-        file: { type: "string", description: "The finished design: file_… (pdf, svg or psd are best), up_… or img_…" },
+        file: { type: "string", description: "The finished design: file_… (pdf, svg or psd are best), up_… or img_…. Leave out for the design made with make_design in this chat." },
         width: { type: "number", description: "Final size after cutting, in mm (business card 90, A4 210)" },
         height: { type: "number" },
         bleed: { type: "number", description: "mm on each side, default 3" },
         marks: { type: "boolean", description: "Crop marks" },
         name: { type: "string" },
       },
-      required: ["file", "width", "height"],
+      required: ["width", "height"],
     },
     maxResultChars: 3_000,
     preview: (a) => `${Number(a.width) || ""}×${Number(a.height) || ""} mm`,
@@ -494,10 +515,18 @@ export function printReadyTool(o: Shared): Tool {
       const [w, h] = [Number(args.width), Number(args.height)];
       if (!(w >= 20 && h >= 20 && w <= 1300 && h <= 1300)) throw new Error("`width` and `height` are the final size in mm, e.g. 90 and 50.");
       const { box } = await start(o, ctx);
-      const from = str(args.file, 4_000);
       const said: string[] = [];
+      // Without a file: the design just made here, or the newest file of this chat.
+      let bytes: Buffer | null = null;
+      let from = str(args.file, 4_000);
+      if (!from) {
+        bytes = await box.readFileToBuffer({ path: "new_design/master.svg", cwd: WORK }, { signal: ctx.signal }).catch(() => null);
+        if (bytes?.length) from = "new_design/master.svg";
+        else from = [...o.files.keys()].at(-1) ?? "";
+        if (!from) throw new Error("Which design? Give its id (file_…).");
+      }
       const dir = `print_${key(from)}`;
-      const bytes = await bring(from, o, ctx);
+      if (!bytes?.length) bytes = await bring(from, o, ctx);
       const as = `source.${kindOf(bytes, from)}`;
       await box.writeFiles([{ path: `${WORK}/${dir}/${as}`, content: bytes }], { signal: ctx.signal });
       const bleed = args.bleed === undefined ? 3 : Math.max(0, Math.min(20, Number(args.bleed) || 0));
@@ -564,4 +593,4 @@ Everything else (documents, archives, converting, measuring): the workshop tool,
 
 /** For every chat of the test edition: when the workshop is the right tool. */
 export const WORKSHOP_NOTE = `\n\n# Exact work on files and designs
-Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). edit_image and generate_image redraw the whole picture, so only use them for photos or drawings. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;
+Tool group "workshop" works on real design files (psd, ai, eps, svg, pdf, zip): change_design to change words, colours, pictures or layers of a finished design; make_design for a new certificate, business card, poster, flyer, post, invoice or any page that should look designed and stay editable; print_ready for a print shop. Use the original file, or the finished one by its id (file_…, img_…). A post, ad, poster or card has words on it, so it is make_design, never generate_image alone (a picture from generate_image can go in as \`photo\`). edit_image and generate_image draw the whole picture, so only use them for photos or drawings. Keep working on the exact item you showed: note its id, and never replace it with a similar one.`;

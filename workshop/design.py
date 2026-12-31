@@ -1287,9 +1287,9 @@ def resolve(path, flat=True):
     if ext(path) == "psd" and flat:
         out = os.path.splitext(path)[0] + "_flat.png"
         if not os.path.exists(out):
-            from psd_tools import PSDImage
-
-            PSDImage.open(path).composite().convert("RGB").save(out)
+            here = os.path.dirname(os.path.abspath(__file__))
+            py = next(p for p in (os.path.join(here, "psd.py"), os.path.join(here, ".psd.py")) if os.path.exists(p))
+            run(sys.executable, "-W", "ignore", py, "flat", path, "-o", out)
         return out
     return path
 

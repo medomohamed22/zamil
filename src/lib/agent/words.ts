@@ -16,3 +16,6 @@ export const needsWords = (text: string): boolean => asksForWords(text) || (!NON
 /** An image instruction that takes away or swaps words already on a picture. */
 export const changesWords = (prompt: string): boolean =>
   /\b(change|replace|remove|erase|delete|swap|update|clean)\b.{0,80}\b(names?|texts?|words?|letters?|titles?|captions?|dates?|prices?|writing|script|lettering)\b/i.test(prompt) || /(غي[ّ]?ر|بد[ّ]?ل|شيل|احذف|امسح|عد[ّ]?ل).{0,60}(اسم|نص|كلم|تاريخ|سعر|حروف|عنوان|كتاب)/.test(prompt);
+
+/** "[Your file](certificate.pdf)" leads nowhere (files come as cards): only its words stay. */
+export const noFileLinks = (text: string): string => text.replace(/\[([^\]\n]{1,120})\]\((?!https?:|mailto:|tel:|#|\/)[^()\s]*(?:\.(?:pdf|psd|svg|png|jpe?g|zip|ai|eps|docx|xlsx|pptx)|(?:file|img|up)_[a-z0-9]+)\)/giu, "$1");

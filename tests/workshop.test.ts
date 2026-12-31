@@ -52,7 +52,9 @@ describe("changing words on a design", () => {
     expect(ran.at(-1)).toContain("--drop 6");
     expect(ran.at(-1)).toContain("-o 'شهادة.pdf' --print A4 &&");
     expect(ran.at(-1)).not.toContain("; id");
-    await expect(t.run({ file, give: true }, ctx)).rejects.toThrow("no finished result yet");
+    const same = await t.run({ file, give: true }, ctx);
+    expect(ran.some((x) => x.includes("design export 'source_files/a.eps' --size keep"))).toBe(true);
+    expect(same.text).toContain("ORIGINAL design, only converted");
     await expect(t.run({ file, changes: [{ n: 4 }] }, ctx)).rejects.toThrow("Say what to do with line 4");
     await expect(t.run({ file, changes: [{ n: 4, was: "a", now: "b", color: "red" }] }, ctx)).rejects.toThrow("not a colour");
     const dir = written[0].path.split("/")[2];
@@ -105,7 +107,7 @@ describe("changing words on a design", () => {
     expect(["a.pdf", "a.png", "psd"].some(isDesignFile)).toBe(false);
     expect(designNote('a"]x.psd', "up_1")).toContain('[Design file "a  x.psd" = up_1:');
     const { routeGroups } = await import("@/lib/tools");
-    for (const q of ["غير الاسم [Design file \"a.psd\" = up_1: open]", "صممي كارت شخصي", "اعملي بوستر", "make an invoice"]) expect(routeGroups(q, false), q).toContain("workshop");
+    for (const q of ["غير الاسم [Design file \"a.psd\" = up_1: open]", "صممي كارت شخصي", "اعملي بوستر", "make an invoice", "منشور انستجرام لمقهى النيل: قهوة طازة"]) expect(routeGroups(q, false), q).toContain("workshop");
     vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "");
     expect(isDesignFile("a.psd")).toBe(false);
   });
@@ -115,6 +117,8 @@ describe("words on a finished picture", () => {
   it("are told apart from changes to what a photo shows", async () => {
     const { changesWords } = await import("@/lib/agent/words");
     for (const p of ['Remove the large script name "Amalia Steven" and fill the area', "Replace the text at the top", "غير الاسم إلى منى"]) expect(changesWords(p), p).toBe(true);
+    const { noFileLinks } = await import("@/lib/agent/words");
+    expect(noFileLinks("الملف [كارت](card-print.pdf) و[موقع](https://a.test/x.pdf)")).toBe("الملف كارت و[موقع](https://a.test/x.pdf)");
     for (const p of ["Remove the car behind the woman", "Make the background blue", "Add snow"]) expect(changesWords(p), p).toBe(false);
   });
 });

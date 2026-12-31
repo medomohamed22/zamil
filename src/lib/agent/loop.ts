@@ -17,7 +17,7 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { changesWords, needsWords, wantsPictureOnly } from "./words";
+import { changesWords, noFileLinks, needsWords, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
 import { truncateForModel } from "./context";
 import { runStepsTool } from "./steps";
@@ -789,6 +789,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const lastDerived = derived[derived.length - 1]?.id;
   const visibleImages = images.filter((i) => {
     if (usedAsIngredient.has(i.id)) return false;
+    // A design corrected and handed over again in the same reply: only the last one counts.
+    const by = madeBy.get(i.id) ?? "";
+    if (/^(change|make)_design$/.test(by) && images.some((x) => x !== i && images.indexOf(x) > images.indexOf(i) && madeBy.get(x.id) === by && x.prompt === i.prompt)) return false;
     if (viewed.has(i.id) && i.id !== lastDerived && madeBy.get(i.id) !== "generate_image") return false;
     return true;
   });
@@ -796,7 +799,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const settled = paused ? todos : settlePlan(todos, { finished: finished && !refused, waiting: waiting || !!draft || !!task, lastToolOk });
   if (settled !== todos && settled) input.emit({ type: "todos", todos: (todos = settled) });
   const reply: AgentReply = {
-    text: dedupeParagraphs(text.trim()),
+    text: noFileLinks(dedupeParagraphs(text.trim())),
     ...(sources.length ? { sources } : {}),
     ...(files.length ? { files } : {}),
     ...(visibleImages.length ? { images: visibleImages } : {}),

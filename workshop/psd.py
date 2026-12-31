@@ -3,6 +3,7 @@
 
   psd info FILE.psd                  every layer, numbered, and preview.png with the same numbers
   psd edit FILE.psd --ops OPS.json --name NAME [--paper A4]
+  psd flat FILE.psd -o OUT.png        the whole page as one picture
   psd check FILE.psd                 opens the file with a second, independent program
 
 OPS.json: a list of {"n": layer number, and any of:
@@ -897,12 +898,26 @@ def cmd_info(a):
                       **({"more": f"{len(rows) - 70} more layers"} if len(rows) > 70 else {}), "preview": "preview.png (blue = text layers, orange = pictures and shapes; the number is the layer's)"}, ensure_ascii=False, indent=1))
 
 
+def cmd_flat(a):
+    psd = open_psd(a.file)
+    r = psd.image_resources.get_data(Resource.RESOLUTION_INFO)
+    dpi = 300
+    try:
+        dpi = round(r.horizontal / 65536) if r.horizontal > 5000 else round(float(r.horizontal))
+    except Exception:
+        pass
+    page_rgb(psd).save(a.out, dpi=(dpi or 300, dpi or 300))
+    print(json.dumps({"saved": a.out, "pixels": list(psd.size)}))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(dest="cmd", required=True)
-    for n in ("info", "edit", "check"):
+    for n in ("info", "edit", "check", "flat"):
         q = s.add_parser(n)
         q.add_argument("file")
+        if n == "flat":
+            q.add_argument("-o", "--out", required=True)
         if n == "edit":
             q.add_argument("--ops", required=True)
             q.add_argument("--name", default="design")
@@ -913,7 +928,7 @@ def main():
     if a.cmd == "check":
         print(json.dumps(check(a.file), ensure_ascii=False))
     else:
-        {"info": cmd_info, "edit": cmd_edit}[a.cmd](a)
+        {"info": cmd_info, "edit": cmd_edit, "flat": cmd_flat}[a.cmd](a)
 
 
 if __name__ == "__main__":

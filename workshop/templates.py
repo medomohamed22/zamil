@@ -72,6 +72,12 @@ class Fields:
         v = self.f.get(k)
         return str(v).strip() if v not in (None, "") else (ar if self.ar else en)
 
+    def need(self, k, what):
+        v = self.get(k)
+        if not v:
+            stop(f'fields.{k} is missing ({what}). Write it as the user gave it; for an empty template write a placeholder there yourself.')
+        return v
+
     def add(self, *ls):
         self.out += [l for l in ls if l and (l["type"] != "text" or str(l["text"]).strip())]
 
@@ -107,7 +113,7 @@ def certificate(s, st):
         T("title", f.get("title", "CERTIFICATE", "شهادة"), x, top + 1, w, 21, 62 if f.ar else 46, head, m, tracking=60),
         T("subtitle", f.get("subtitle", "OF APPRECIATION", "شكر وتقدير"), x, top + 23, w, 10, 18, text, read_on(a, bg, 3.4), tracking=160),
         T("presented", f.get("presented", "This certificate is proudly presented to", "تُمنح هذه الشهادة إلى"), x, top + 42, w, 8, 14, text, soft),
-        T("name", f.get("name", "Full Name", "الاسم الكامل"), x + 6, top + 52, w - 12, 26, 50, name, m),
+        T("name", f.need("name", "who gets the certificate"), x + 6, top + 52, w - 12, 26, 50, name, m),
         {"id": "nameline", "type": "line", "x": cx - w * 0.32, "y": top + 81, "w": w * 0.64, "h": 0, "color": a, "strokeWidth": 0.4},
         T("body", f.get("body", "in recognition of outstanding work and dedication", "تقديراً لجهوده المتميزة وعطائه المستمر"), x + w * 0.1, top + 86, w * 0.8, 24, 14, text, soft, valign="top"),
     )
@@ -148,7 +154,7 @@ def business_card(s, st):
         else:
             f.add(T("company", company, 5 if f.ar else W - 41, 4.5, 36, 7, 8.5, hf, read_on(a, bg), "left" if f.ar else "right"))
         x, w = 6, 74
-    f.add(T("name", f.get("name", "Full Name", "الاسم الكامل"), x, 7.5 if st == 1 else 12.5, w, 9, 14, hf, m, al), T("role", f.get("role"), x, 17 if st == 1 else 25.6, w, 6, 8.5, tf, read_on(a, bg), al))
+    f.add(T("name", f.need("name", "whose card it is"), x, 7.5 if st == 1 else 12.5, w, 9, 14, hf, m, al), T("role", f.get("role"), x, 17 if st == 1 else 25.6, w, 6, 8.5, tf, read_on(a, bg), al))
     rows = [("phone", f.get("phone")), ("email", f.get("email")), ("website", f.get("website")), ("address", f.get("address"))]
     rows = [r for r in rows if r[1]][:4]
     y = 45 - 5 * len(rows)
@@ -197,7 +203,7 @@ def poster(s, st, W=297, H=420, unit="mm"):
     f.add(T("kicker", f.get("kicker"), X, y, w, 12 * v, 20 * pt, sf, read_on(a, bg), al, tracking=120))
     y += 14 * v if f.get("kicker") else 0
     few = len(details) < 2
-    f.add(T("title", f.get("title", "Your title", "عنوان الإعلان"), X, y, w, (84 if few else 62) * v, (96 if few else 74) * pt, hf, ink, al, leading=1.35 if f.ar else 1.05, valign="top"))
+    f.add(T("title", f.need("title", "the main words"), X, y, w, (84 if few else 62) * v, (96 if few else 74) * pt, hf, ink, al, leading=1.35 if f.ar else 1.05, valign="top"))
     y += (88 if few else 66) * v
     sub = f.get("subtitle")
     f.add(T("subtitle", sub, X, y, w, 24 * v, (30 if few else 24) * pt, tf, soft, al, valign="top", below="title", gap=8 * v))
@@ -263,10 +269,10 @@ def invoice(s, st):
     if f.logo:
         f.add({"id": "logo", "type": "image", "file": f.logo, "x": fx(X, 24), "y": y0, "w": 24, "h": 20, "fit": "contain"})
         nx = X + 28
-    f.add(T("company", f.get("company", "Company", "اسم الشركة"), fx(nx, 95), y0 + 1, 95, 11, 20, hf, on, al), T("companyinfo", f.get("company_info"), fx(nx, 95), y0 + 12.5, 95, 9, 9.5, tf, read_on(mix(on, m if st == 1 else bg, 0.2), m if st == 1 else bg), al, valign="top"),
+    f.add(T("company", f.need("company", "who sends the invoice"), fx(nx, 95), y0 + 1, 95, 11, 20, hf, on, al), T("companyinfo", f.get("company_info"), fx(nx, 95), y0 + 12.5, 95, 9, 9.5, tf, read_on(mix(on, m if st == 1 else bg, 0.2), m if st == 1 else bg), al, valign="top"),
           T("title", f.get("title", "INVOICE", "فاتورة"), fx(W - X - 60, 60), y0 + 3, 60, 14, 26, hf, on, ot))
     y = 52
-    f.add(T("tolabel", f.get("to_label", "Bill to", "فاتورة إلى"), fx(X, 90), y, 90, 6, 9.5, sf, read_on(a, bg), al), T("client", f.get("client", "Client", "اسم العميل"), fx(X, 95), y + 6, 95, 8, 14, sf, "#222222", al), T("clientinfo", f.get("client_info"), fx(X, 95), y + 14.5, 95, 10, 9.5, tf, soft, al, valign="top"))
+    f.add(T("tolabel", f.get("to_label", "Bill to", "فاتورة إلى"), fx(X, 90), y, 90, 6, 9.5, sf, read_on(a, bg), al), T("client", f.need("client", "who the invoice is for"), fx(X, 95), y + 6, 95, 8, 14, sf, "#222222", al), T("clientinfo", f.get("client_info"), fx(X, 95), y + 14.5, 95, 10, 9.5, tf, soft, al, valign="top"))
     meta = [("number", f.get("number_label", "Invoice no.", "رقم الفاتورة"), f.get("number")), ("date", f.get("date_label", "Date", "التاريخ"), f.get("date")), ("due", f.get("due_label", "Due", "تاريخ الاستحقاق"), f.get("due"))]
     yy = y
     for k, lab, v in meta:
@@ -315,6 +321,15 @@ def invoice(s, st):
 ALL = {"certificate": certificate, "business_card": business_card, "poster": poster, "flyer": flyer, "social_post": social_post, "invoice": invoice}
 
 
+_P = "kicker title subtitle details date place cta contact"
+KNOWN = {
+    "certificate": "name title subtitle presented body date date_label signer signer_title organization",
+    "business_card": "name role company phone email website address mark",
+    "poster": _P, "flyer": _P, "social_post": _P,
+    "invoice": "title company company_info client client_info to_label number number_label date date_label due due_label currency items discount tax_percent notes footer total_label",
+}
+
+
 def fill(spec):
     k = str(spec["template"])
     if k not in ALL:
@@ -322,5 +337,8 @@ def fill(spec):
     st = int(spec.get("style") or 1)
     if st not in (1, 2):
         stop("style is 1 or 2.")
+    lost = [x for x in (spec.get("fields") or {}) if x not in KNOWN[k].split()]
+    if lost:
+        stop(f"{k} has no fields called {', '.join(lost)}. Its fields: {KNOWN[k].replace(' ', ', ')}. Put the words in one of these, or add a text layer.")
     W, H, unit, bg, layers = ALL[k](spec, st)
     return {"width": W, "height": H, "unit": unit, "background": bg, "layers": layers + (spec.get("layers") or [])}

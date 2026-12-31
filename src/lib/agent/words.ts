@@ -5,6 +5,9 @@ const NONE = /(من غير|بدون|بلا|مش عا[يو]ز|لا تكتب|ما 
 const PICTURE = /(?<!\p{L})(ال|لل|بال)?(صور[ةه]?|رسم[ةه]?)(?!\p{L})|\b(images?|photos?|pictures?|pics?)\b/iu;
 const DESIGN = /تصميم|صمم|اعلان|إعلان|\b(ad|design)\b/iu;
 
+/** The design of a thing (a phone, a car, a shirt) is a picture of it, not a page with words. */
+const THING = /(تصميم|صم[ّ]?م(ي|لي)?)\s+(لي\s+)?(شكل\s+)?(ل)?(ال)?(موبايل|تليفون|هاتف|عربي[ةه]|سيار[ةه]|تيشيرت|تي شيرت|قميص|كوتشي|حذاء|شنط[ةه]|كوباي[ةه]|كوب|مج|علب[ةه]|زجاج[ةه]|ساع[ةه]|غرف[ةه]|شق[ةه]|بيت|فيلا|مطبخ|كرسي|فستان|خاتم|لابتوب)(?!\p{L})|\bdesign (of )?(a|an|the) (new )?(phone|car|shirt|t-shirt|shoe|bag|mug|bottle|watch|room|house|kitchen|chair|dress|ring|laptop)\b/iu;
+
 /** A post for an occasion, an offer or a date says nothing without its words. */
 const OCCASION = /(بوست|ستوري|\b(post|story)\b)[^\n]*(افتتاح|خصم|عرض|تخفيض|سعر|يوم\s*[\d٠-٩]|\b(opening|sale|offer|discount|price)\b)/iu;
 
@@ -14,7 +17,7 @@ export const asksForWords = (text: string): boolean => !NONE.test(text) && WORDS
 export const wantsPictureOnly = (text: string): boolean => NONE.test(text) || (PICTURE.test(text) && !asksForWords(text));
 
 /** The picture alone isn't the finished work: words belong on it. */
-export const needsWords = (text: string): boolean => asksForWords(text) || (!NONE.test(text) && (DESIGN.test(text) || OCCASION.test(text)) && !PICTURE.test(text));
+export const needsWords = (text: string): boolean => asksForWords(text) || (!NONE.test(text) && !putsLogo(text) && !THING.test(text) && (DESIGN.test(text) || OCCASION.test(text)) && !PICTURE.test(text));
 
 /** Closing words that announce a next step: then the work isn't finished. */
 export const promisesMore = (text: string): boolean =>
@@ -43,8 +46,16 @@ export function sayDrawn(reply: string, drawn: "part" | "all" | null): string {
 }
 
 /** A logo is wanted (not: put the finished logo on this poster). */
-export const asksLogo = (text: string): boolean =>
-  /لوجو|لوغو|لوقو|شعار|\blogos?\b|\bbrand mark\b/iu.test(text) && !/(حط|ضع|ضيف|أضف|اضف|ركب|ركّب)[^\n]{0,12}(اللوجو|الشعار|لوجو|شعار)[^\n]{0,25}(على|علي|في|فوق)|\b(put|place|add) (my|our|the|this) logo\b/iu.test(text);
+/** A finished logo goes onto a thing or a picture: nothing is designed anew, and no words are needed. */
+export const putsLogo = (text: string): boolean =>
+  (/(حط|ح[ّ]?طي|ضع|ضيف|أضف|اضف|رك[ّ]?ب|اطبع)(?!\p{L}*\s*(ال)?[اأ]?سم)[^\n]{0,40}(اللوجو|الشعار|لوجو|شعار)/u.test(text) && !/(اسم|كلم[ةه]|كتاب[ةه])[^\n]{0,25}(اللوجو|الشعار)/u.test(text)) ||
+  /\b(put|place|add|print)\b[^\n]{0,20}\blogo\b/iu.test(text);
+
+export const asksLogo = (text: string): boolean => /لوجو|لوغو|لوقو|شعار|\blogos?\b|\bbrand mark\b/iu.test(text) && !putsLogo(text);
+
+/** "ولده بالـ Ai" means with artificial intelligence, not an Illustrator file. */
+export const meansAi = (text: string): boolean =>
+  /(ول[ّ]?د|توليد|اعمل|ارسم|صم[ّ]?م|انش[اأئ]|أنش[ئأ])[^\n]{0,25}(بي|ب|بال|بواسط[ةه]|عن طريق)\s?(ال)?\s?a\.?i\b/iu.test(text) && !/(ملف|صيغ[ةه]|file|illustrator|اليستريتور|psd|eps)/iu.test(text);
 
 /** "Make me one like this": a new design in the style of a picture they sent. */
 export const asksLike = (text: string): boolean =>

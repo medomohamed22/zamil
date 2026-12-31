@@ -33,12 +33,28 @@ async function see(f: ProducedFile, o: Shared, ctx: ToolContext): Promise<Seen> 
   return { file, found: info.found ?? [], pages: info.pages ?? 0, views: await look(box, [`${dir}/pages.png`], [], ctx) };
 }
 
+/** A photo used on two slides looks like nothing else was found. */
+export function sameTwice(args: unknown): string | null {
+  const seen = new Set<string>();
+  for (const [, id] of JSON.stringify(args).matchAll(/"((?:web|img|upload)_[0-9a-z]{6,})"/g)) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return null;
+}
+
 /** Wraps the tools that make or change documents. A look that fails never costs the user their file. */
 export function proofed(o: Shared): (tool: Tool) => Tool {
   let looks = 0;
+  let toldTwice = false;
   return (tool) => ({
     ...tool,
     async run(args, ctx): Promise<ToolResult> {
+      const twice = tool.name === "create_pptx" && !toldTwice ? sameTwice(args) : null;
+      if (twice) {
+        toldTwice = true;
+        throw new Error(`Not made yet: the picture ${twice} stands on more than one slide. Give each slide its own (search find_images once more with other words), or leave the picture off the second one. Then call create_pptx again.`);
+      }
       const r = await tool.run(args, ctx);
       const f = r.files?.length === 1 ? r.files[0] : null;
       if (!f?.base64 || !KINDS.test(f.name) || f.size > 12_000_000 || looks >= MAX_LOOKS) return r;

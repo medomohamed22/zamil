@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto";
 import type { Tool } from "@/lib/agent/types";
 import { extraDb, piDb } from "@/lib/server/pi";
-import type { Brand } from "./kit";
+import { brandOf, type Brand } from "./kit";
+import { realLogo } from "./realLogo";
 import { runInWorkshop, WORK } from "@/lib/server/workshop";
 import { answer, bring, fileName, giveMade, HANDED, kindOf, look, NOT_YET, obj, quote, type Shared, start, str } from "./workshop";
 
@@ -22,6 +23,7 @@ interface Kept {
 const keyOf = (o: Shared) => `lg:${createHash("sha256").update(`${o.uid}:${o.chat}`).digest("hex").slice(0, 40)}`;
 
 export function makeLogoTool(o: Shared): Tool {
+  const checked = new Set<string>();
   return {
     name: "make_logo",
     description:
@@ -53,6 +55,14 @@ export function makeLogoTool(o: Shared): Tool {
       const name = str(args.name, 60);
       const same = last && (!name || name === last.job.name);
       if (!same && !name) throw new Error("There is no logo of yours open here. Start with `name` and `symbols`.");
+      // A company of this name exists and has a logo: the user most likely means that one, and it is never imitated.
+      if (!same && !checked.has(name.toLowerCase())) {
+        checked.add(name.toLowerCase());
+        const real = await realLogo(name, ctx.signal).catch(() => null);
+        if (real && (await brandOf(o.uid))?.name !== name) {
+          return answer([`Not done yet: "${real.name}" exists already (${real.about || "known company"}) and has an official logo. If the user means that company, use find_logo: it gives the real file, in the colour they asked for. Only if the user has said it is their OWN new business of that name, call make_logo again in the same way.`], null, [], null);
+        }
+      }
       const some: Record<string, unknown> = {};
       for (const k of ["second", "line", "font"] as const) if (typeof args[k] === "string") some[k] = str(args[k], 60);
       if (MOODS.includes(String(args.mood))) some.mood = args.mood;

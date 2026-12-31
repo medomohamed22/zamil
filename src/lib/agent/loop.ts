@@ -44,7 +44,7 @@ import type {
 
 
 /** Longest a single tool call may run (a stuck call must not hold the function for minutes). */
-const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_logo: 200_000, brand_kit: 200_000, mockup: 200_000, make_like: 240_000, photo_batch: 270_000, product_ad: 270_000, find_images: 100_000, create_pdf: 120_000, create_docx: 120_000, create_xlsx: 120_000, create_pptx: 120_000, edit_made_file: 120_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
+const TOOL_TIMEOUT_MS: Record<string, number> = { generate_video: 240_000, run_code: 90_000, create_scene: 90_000, computer_list: 60_000, computer_find: 90_000, computer_open: 175_000, computer_write: 175_000, computer_edit: 175_000, computer_move: 175_000, computer_delete: 175_000, computer_undo: 175_000, computer_python: 175_000, computer_pictures: 175_000, remove_background: 110_000, edit_scene: 90_000, edit_media: 90_000, deep_research: 230_000, use_site_tool: 200_000, workshop: 240_000, change_design: 240_000, make_logo: 200_000, brand_kit: 200_000, mockup: 200_000, make_like: 240_000, photo_batch: 270_000, product_ad: 270_000, find_images: 100_000, find_logo: 70_000, create_pdf: 120_000, create_docx: 120_000, create_xlsx: 120_000, create_pptx: 120_000, edit_made_file: 120_000, edit_photo: 240_000, make_design: 240_000, print_ready: 200_000, show_site_picture: 100_000 };
 const DEFAULT_TOOL_TIMEOUT_MS = 90_000;
 
 /** Run a tool with its own abort signal: aborted when the request ends or the time limit passes. */
@@ -365,6 +365,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const videos: ProducedVideo[] = [];
   let text = cp?.text ?? "";
   const usedAsIngredient = new Set<string>(cp?.used);
+  const broughtIn = new Set<string>();
   const viewed = new Set<string>(cp?.viewed);
   /** Tool that made each image of this turn, in order. */
   const madeBy = new Map<string, string>(cp?.madeBy);
@@ -407,7 +408,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (e.type === "approval" || e.type === "site") waiting = true;
       input.emit(e);
     },
-    noteImageUse: (id, how) => (how === "viewed" ? viewed : usedAsIngredient).add(id),
+    noteImageUse: (id, how) => (how === "viewed" ? viewed : how === "brought" ? broughtIn : usedAsIngredient).add(id),
     // Shared by every tool call of the turn (each gets a copy of this object).
     privateFrom: new Set(),
     siteUrls: new Set(),
@@ -861,6 +862,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const lastDerived = derived[derived.length - 1]?.id;
   const visibleImages = images.filter((i) => {
     if (usedAsIngredient.has(i.id)) return false;
+    // Drawn only to be worked on: the finished picture made from it is what the user asked for.
+    if (madeBy.get(i.id) === "generate_image" && broughtIn.has(i.id) && images.some((x, n) => n > images.indexOf(i) && ["edit_photo", "workshop", "make_design", "make_like", "product_ad", "change_design"].includes(madeBy.get(x.id) ?? ""))) return false;
     // A design corrected and handed over again in the same reply: only the last one counts.
     const by = madeBy.get(i.id) ?? "";
     if (/^(change|make)_design$/.test(by) && images.some((x) => x !== i && images.indexOf(x) > images.indexOf(i) && madeBy.get(x.id) === by && x.prompt === i.prompt)) return false;

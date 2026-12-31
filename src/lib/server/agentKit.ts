@@ -28,6 +28,7 @@ import { codeProjectTools } from "@/lib/tools/codeProject";
 import { findImagesTool } from "@/lib/tools/webImages";
 import { activeLessons, lessonsNote } from "./lessons";
 import { brandNote, kitTools, type Brand } from "@/lib/tools/kit";
+import { findLogoTool } from "@/lib/tools/realLogo";
 import { makeLogoTool } from "@/lib/tools/logo";
 import { proofed } from "@/lib/tools/proof";
 import { removeBackgroundTool } from "@/lib/tools/cutout";
@@ -237,7 +238,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
       groups.push({
         name: "workshop",
         description: "editing a real photo on its own pixels (move, put behind, remove, recolour, background, light, crop) without generating anything; real design files: change a finished certificate, poster or card exactly (psd layers, ai, eps, svg, pdf, picture, zip); make logos (the name as part of the mark, svg and pdf); make new certificates, business cards, posters, flyers, posts and invoices as editable psd, pdf, svg; files for a print shop (CMYK, bleed); a Linux computer for other files",
-        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), makeLogoTool(w), ...kitTools(w), printReadyTool(w), workshopTool(w)],
+        tools: [editPhotoTool(w), changeDesignTool(w), makeDesignTool(w), makeLogoTool(w), findLogoTool(w), ...kitTools(w), printReadyTool(w), workshopTool(w)],
         guide: WORKSHOP_GUIDE,
       });
     }

@@ -112,9 +112,13 @@ export async function openWorkshop(uid: string, chat: string, later: (work: () =
   }
 }
 
-/** Run a script in the machine; what it wrote comes back, cut in the middle if long. */
+/**
+ * Without the system rights a command inherits here: they aren't needed, and with them the sandboxed picture
+ * loader of Inkscape refuses to start (every picture in a pdf came out as "missing").
+ * Run a script in the machine; what it wrote comes back, cut in the middle if long.
+ */
 export async function runInWorkshop(box: Sandbox, script: string, signal?: AbortSignal): Promise<{ code: number; out: string }> {
-  const r = await box.runCommand({ cmd: "bash", args: ["-c", `${script}\n`], cwd: WORK, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(RUN_MS)]) : AbortSignal.timeout(RUN_MS) });
+  const r = await box.runCommand({ cmd: "setpriv", args: ["--inh-caps=-all", "--ambient-caps=-all", "bash", "-c", `${script}\n`], cwd: WORK, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(RUN_MS)]) : AbortSignal.timeout(RUN_MS) });
   const out = (await r.output("both")).replace(/[^\S\n]+\n/g, "\n").trim();
   return { code: r.exitCode, out: out.length > 9_000 ? `${out.slice(0, 5_000)}\n… (${out.length - 9_000} characters left out) …\n${out.slice(-4_000)}` : out };
 }

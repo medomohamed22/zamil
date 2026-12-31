@@ -65,7 +65,7 @@ async function photo(url: string, signal?: AbortSignal): Promise<{ bytes: Buffer
   }
 }
 
-async function search(query: string, signal?: AbortSignal): Promise<Found[]> {
+async function search(query: string, signal?: AbortSignal, short = false): Promise<Found[]> {
   const q = encodeURIComponent(`${query} filetype:bitmap`);
   // The picture an encyclopedia article opens with is nearly always the right one: it comes first.
   const lead = await json<{ query?: { pages?: Record<string, { pageimage?: string }> } }>(
@@ -79,7 +79,10 @@ async function search(query: string, signal?: AbortSignal): Promise<Found[]> {
     `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=14&gsrsearch=${q}&${INFO}`,
     signal,
   ).then(fromCommons, (e: unknown) => (failed("commons", e), []));
-  const first = [...lead, ...commons.filter((c) => c.page !== lead[0]?.page)];
+  let first = [...lead, ...commons.filter((c) => c.page !== lead[0]?.page)];
+  // Every word must match there: a long search that finds nothing is asked again with its last two words, which name the place.
+  const words = query.split(/\s+/);
+  if (first.length < 2 && words.length > 2 && !short) first = [...first, ...(await search(words.slice(-2).join(" "), signal, true))].filter((f, i, all) => all.findIndex((x) => x.page === f.page) === i);
   if (first.length >= 2) return first;
   const more = await json<{ results?: { title?: string; url?: string; foreign_landing_url?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number }[] }>(
     `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=8&license_type=commercial,modification&category=photograph`,

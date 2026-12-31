@@ -4,6 +4,7 @@
 
 import { isBeta } from "@/lib/edition";
 import { wrongLayout } from "./layout";
+import { meansAi } from "./words";
 import { isStoredMediaUrl } from "@/lib/server/media";
 import { isUploadId } from "@/lib/uploadId";
 import { MEMORY_KINDS, type ChatTurn, type MemoryItem, type MemoryKind, type MessageContent, type MessageContentPart } from "./types";
@@ -252,8 +253,9 @@ export function noteLayout(turns: ChatTurn[]): ChatTurn[] {
   if (last?.role !== "user") return turns;
   const text = typeof last.content === "string" ? last.content : last.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
   const meant = wrongLayout(text);
-  if (!meant) return turns;
-  const note = `\n\n[Part of this was typed with the wrong keyboard layout. In Arabic it reads: "${meant}". Take that as what the user said, exactly (بس = only); don't mention it unless it stays unclear.]`;
+  const ai = isBeta() && meansAi(text);
+  if (!meant && !ai) return turns;
+  const note = ai ? "\n\n[\"Ai\" here means: made with artificial intelligence (generate the picture). It is not the .ai file format.]" : `\n\n[Part of this was typed with the wrong keyboard layout. In Arabic it reads: "${meant}". Take that as what the user said, exactly (بس = only); don't mention it unless it stays unclear.]`;
   return [...turns.slice(0, -1), { ...last, content: typeof last.content === "string" ? last.content + note : [...last.content, { type: "text", text: note.trim() }] }];
 }
 

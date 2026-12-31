@@ -286,6 +286,23 @@ def contrast(a, b):
     return (x + 0.05) / (y + 0.05)
 
 
+def white_rim(px):
+    """How many pixels at each side (left, top, right, bottom) are a white hair around a design that goes on in colour."""
+    out = []
+    a = px[..., :3].astype(np.float32)
+    for side in (a.transpose(1, 0, 2), a, a[:, ::-1].transpose(1, 0, 2), a[::-1]):
+        n = max(4, int(len(side) * 0.012))
+        ref = side[n + 2]
+        k = 0
+        for i in range(n):
+            other = np.abs(side[i] - ref).max(axis=1) > 24
+            # Most of what differs has gone white there.
+            if other.mean() > 0.25 and side[i][other].min(axis=1).mean() > 225:
+                k = i + 1
+        out.append(k + 1 if k else 0)
+    return out
+
+
 def alike(a, b):
     """How different two pictures of the page are, forgiving the soft edges two programs draw differently."""
     b = b.resize(a.size, Image.LANCZOS)
@@ -568,6 +585,10 @@ def cmd_press(a):
     if not mm:
         stop("--size: WIDTHxHEIGHT in mm (90x50), or A3, A4, A5, Letter")
     kind, thing, px = design.load(design.resolve(a.file))
+    # A thin white rim left by the program that drew the page would show as a line at the cut.
+    rim = white_rim(px)
+    px = px[rim[1]:px.shape[0] - rim[3], rim[0]:px.shape[1] - rim[2]]
+    H0, W0 = px.shape[0] + rim[1] + rim[3], px.shape[1] + rim[0] + rim[2]
     h, w = px.shape[:2]
     if not m and w < h:
         mm = mm[::-1]
@@ -603,7 +624,10 @@ def cmd_press(a):
     else:
         greys(thing)
         # A hair inside its own edge, where the picture below goes on in the same colours: no seam at the cut.
-        q0, i = thing[0].rect, 0.6 / k * thing[0].rect.width / w
+        q0 = thing[0].rect
+        sx, sy = q0.width / W0, q0.height / H0
+        q0 = fitz.Rect(q0.x0 + rim[0] * sx, q0.y0 + rim[1] * sy, q0.x1 - rim[2] * sx, q0.y1 - rim[3] * sy)
+        i = 0.6 / k * sx
         pg.show_pdf_page(r + (0.6, 0.6, -0.6, -0.6), thing, 0, clip=q0 + (i, i, -i, -i), keep_proportion=False)
     # nothing outside the bleed
     for q in (fitz.Rect(0, 0, pg.rect.width, full.y0), fitz.Rect(0, full.y1, pg.rect.width, pg.rect.height), fitz.Rect(0, 0, full.x0, pg.rect.height), fitz.Rect(full.x1, 0, pg.rect.width, pg.rect.height)):

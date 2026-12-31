@@ -68,6 +68,7 @@ export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string 
   make_like: { icon: "edit", en: "Designed in that style", ar: "تصميم بنفس الروح" },
   photo_batch: { icon: "image", en: "Worked on all the photos", ar: "معالجة كل الصور" },
   product_ad: { icon: "image", en: "Made the product ad", ar: "تجهيز إعلان المنتج" },
+  find_logo: { icon: "image", en: "Found the official logo", ar: "إحضار اللوجو الرسمي" },
   make_logo: { icon: "edit", en: "Designed the logo", ar: "تصميم الشعار" },
   make_design: { icon: "image", en: "Made the design", ar: "إنشاء التصميم" },
   print_ready: { icon: "file", en: "Prepared for the print shop", ar: "تجهيز ملف المطبعة" },

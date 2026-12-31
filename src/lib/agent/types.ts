@@ -313,7 +313,7 @@ export interface ToolContext {
   /** The project this chat belongs to, if any (project-scoped memories). */
   projectId?: string;
   /** Record that an image was used as an ingredient of a new one (or only viewed). */
-  noteImageUse?: (id: string, how: "ingredient" | "viewed") => void;
+  noteImageUse?: (id: string, how: "ingredient" | "viewed" | "brought") => void;
   /** Shared-key daily limits; throws a model-readable error when the limit is reached. */
   consumeQuota?: (kind: "image" | "video" | "search", amount?: number) => Promise<void>;
   /** Record what a tool's own model call or paid service cost (micro-dollars). */

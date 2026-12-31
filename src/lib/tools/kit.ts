@@ -114,7 +114,7 @@ export function kitTools(o: Shared): Tool[] {
   const mockup: Tool = {
     name: "mockup",
     description:
-      "Show a logo, design or picture on real things (موك اب، شكله على كوب، تيشيرت، واجهة محل): mug, shirt, bag, phone, shop (sign), cards (business cards: `image` front, `second` back), billboard. The design itself isn't redrawn: right angle, light and folds are kept. For \"how would it look on…\". Never use generate_image or edit_image for this.",
+      "Show a logo, design or picture on real things (موك اب، شكله على كوب، تيشيرت، واجهة محل): mug, shirt, bag, phone (on its SCREEN; a logo on the BACK of a phone is not this: generate_image of the plain back, then edit_photo), shop (sign), cards (business cards: `image` front, `second` back), billboard. The design itself isn't redrawn: right angle, light and folds are kept. For \"how would it look on…\". Never use generate_image or edit_image for this.",
     parameters: {
       type: "object",
       properties: {

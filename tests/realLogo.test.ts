@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { asksLogo, meansAi, needsWords, putsLogo } from "@/lib/agent/words";
-import { oneColour, pickEntity, type Entity } from "@/lib/tools/realLogo";
+import { matchingSvg, oneColour, pickEntity, withoutPlate, type Entity } from "@/lib/tools/realLogo";
 import { sameTwice } from "@/lib/tools/proof";
 
 const logo = (file: string, more: object = {}) => ({ mainsnak: { datavalue: { value: file } }, rank: "normal", ...more });
@@ -24,6 +24,31 @@ describe("the logo of a company that exists", () => {
     expect(at(3, 3)).toEqual([0, 0, 0, 255]);
     expect(at(15, 10)[3]).toBe(0);
     expect(at(55, 10)[3]).toBe(0);
+  });
+});
+
+describe("a logo file that stands on a coloured plate", () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 80 40"><g fill="none"><path d="m0 0h80v40h-80z" fill="#ffc915"/><path d="M20 10h40v20h-40z" fill="#111"/></g></svg>';
+  it("leaves only the mark, in the picture and in the vector file", async () => {
+    const sharp = (await import("sharp")).default;
+    const png = await sharp(Buffer.from(svg)).png().toBuffer();
+    const cut = await withoutPlate(png, true);
+    expect(cut).not.toBeNull();
+    const black = await oneColour(cut!, "#000000");
+    const raw = await sharp(black).raw().toBuffer();
+    const at = (x: number, y: number) => [...raw.subarray((y * 400 + x) * 4, (y * 400 + x) * 4 + 4)];
+    expect(at(10, 10)[3]).toBe(0);
+    expect(at(200, 100)).toEqual([0, 0, 0, 255]);
+    const out = await matchingSvg(svg, black, true, "#000000");
+    expect(out).toContain("#000000");
+    expect(out).not.toContain("ffc915");
+  });
+  it("keeps the plate under white letters, and leaves a clear file alone", async () => {
+    const sharp = (await import("sharp")).default;
+    const white = await sharp(Buffer.from(svg.replace("#111", "#fff"))).png().toBuffer();
+    expect(await withoutPlate(white, true)).toBeNull();
+    expect(await withoutPlate(white, false)).not.toBeNull();
+    expect(await withoutPlate(await sharp(Buffer.from(svg.replace(/<path[^>]*ffc915"\/>/, ""))).png().toBuffer(), true)).toBeNull();
   });
 });
 

@@ -394,5 +394,9 @@ def fill(spec):
     lost = [x for x in (spec.get("fields") or {}) if x not in KNOWN[k].split()]
     if lost:
         stop(f"{k} has no fields called {', '.join(lost)}. Its fields: {KNOWN[k].replace(' ', ', ')}. Put the words in one of these, or add a text layer.")
-    W, H, unit, bg, layers = ALL[k](spec, st)
+    size = {"A3": (297, 420), "A4": (210, 297), "A5": (148, 210), "A6": (105, 148), "Letter": (216, 279)}.get(str(spec.get("paper") or ""))
+    if size and k in ("poster", "flyer"):
+        W, H, unit, bg, layers = poster(spec, st, *size)
+    else:
+        W, H, unit, bg, layers = ALL[k](spec, st)
     return {"width": W, "height": H, "unit": unit, "background": bg, "layers": layers + (spec.get("layers") or [])}

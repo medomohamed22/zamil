@@ -110,6 +110,70 @@ export async function oneColour(png: Buffer, hex: string): Promise<Buffer> {
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
 }
 
+const far = (d: Buffer, i: number, c: number[]) => Math.hypot(d[i] - c[0], d[i + 1] - c[1], d[i + 2] - c[2]);
+
+/** Many logo files stand on a coloured plate. Without it only the mark is left, with clean soft edges; null when there is none to take away. */
+export async function withoutPlate(png: Buffer, keepWhite: boolean): Promise<Buffer | null> {
+  const sharp = (await import("sharp")).default;
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const at = (x: number, y: number) => (y * w + x) * 4;
+  const c0 = at(2, 2);
+  const bg = [data[c0], data[c0 + 1], data[c0 + 2]];
+  const same = (i: number) => data[i + 3] > 250 && far(data, i, bg) < 14;
+  if (![at(2, 2), at(w - 3, 2), at(2, h - 3), at(w - 3, h - 3)].every(same)) return null;
+  let rim = 0;
+  for (let x = 0; x < w; x += 1) rim += Number(same(at(x, 1))) + Number(same(at(x, h - 2)));
+  if (rim < w * 1.2) return null;
+  // The colours of the mark itself, and how far the nearest of them is from the plate.
+  const count = new Map<number, number>();
+  let all = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (far(data, i, bg) < 40) continue;
+    all += 1;
+    const key = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  if (all < w * h * 0.004) return null;
+  const inks = [...count].filter(([, n]) => n > all * 0.06).map(([k]) => [((k >> 8) << 4) + 8, (((k >> 4) & 15) << 4) + 8, ((k & 15) << 4) + 8]);
+  if (!inks.length) return null;
+  // White letters without their plate would be invisible on paper.
+  if (keepWhite && inks.every((c) => Math.min(...c) > 215)) return null;
+  const reach = Math.min(...inks.map((c) => Math.hypot(c[0] - bg[0], c[1] - bg[1], c[2] - bg[2]))) * 0.94;
+  for (let i = 0; i < data.length; i += 4) {
+    const a = Math.min(1, far(data, i, bg) / reach);
+    if (a < 0.04) {
+      data[i + 3] = 0;
+      continue;
+    }
+    for (let k = 0; k < 3; k++) data[i + k] = Math.max(0, Math.min(255, Math.round((data[i + k] - (1 - a) * bg[k]) / a)));
+    data[i + 3] = Math.round(data[i + 3] * a);
+  }
+  return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+}
+
+/** The same change in the vector file, only if it then really looks like the finished picture. */
+export async function matchingSvg(svg: string, target: Buffer, plate: boolean, hex: string | null): Promise<string | null> {
+  const sharp = (await import("sharp")).default;
+  let s = plate ? svg.replace(/<(rect|path)\b[^>]*?(?:\/>|>\s*<\/\1>)/, "") : svg;
+  if (hex) {
+    s = s
+      .replace(/fill="(?!none|url)[^"]*"/g, `fill="${hex}"`)
+      .replace(/fill:\s*(?!none|url)[^;"'}]+/g, `fill:${hex}`)
+      .replace(/<svg\b(?![^>]*\sfill=)/, `<svg fill="${hex}"`);
+  }
+  if (s === svg) return svg;
+  try {
+    const size = { width: 400, height: 200, fit: "fill" as const };
+    const [a, b] = await Promise.all([sharp(Buffer.from(s), { density: 300 }), sharp(target)].map((x) => x.resize(size).ensureAlpha().raw().toBuffer()));
+    let off = 0;
+    for (let i = 0; i < a.length; i += 4) off += Math.abs(a[i + 3] - b[i + 3]) + (a[i + 3] > 200 && b[i + 3] > 200 ? Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) : 0);
+    return off / (a.length / 4) < 12 ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 export function findLogoTool(o: Shared): Tool {
   return {
     name: "find_logo",
@@ -145,20 +209,24 @@ export function findLogoTool(o: Shared): Tool {
       let png: Buffer = await sharp(bytes, density ? { density } : {}).resize({ width: 2_000, height: 2_000, fit: "inside", withoutEnlargement: !svg }).ensureAlpha().png().toBuffer();
       const said = String(args.color ?? "original").toLowerCase();
       const hex = said === "black" ? "#000000" : said === "white" ? "#ffffff" : /^#[0-9a-f]{6}$/.test(said) ? said : null;
+      const plate = await withoutPlate(png, !hex);
+      if (plate) png = plate;
       if (hex) png = await oneColour(png, hex);
+      const drawn = svg ? await matchingSvg(bytes.toString("utf8"), png, Boolean(plate), hex) : null;
+      const vector = svg ? (drawn ? Buffer.from(drawn) : bytes) : null;
       png = await sharp(png).trim({ threshold: 1 }).png().toBuffer().catch(() => png);
       const file = fileName(`${name.replace(/[^\w-]+/g, "-") || "company"}-logo${hex ? `-${said.replace("#", "")}` : ""}`, "logo");
       const image: ProducedImage = await keepPicture(png, file, ctx.signal);
       ctx.emit({ type: "image", image });
       const files: ProducedFile[] = [];
-      if (svg) {
+      if (vector) {
         const id = `file_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-        const stored = await storeMedia({ id, kind: "file", mime: "image/svg+xml", bytes, originalBytes: bytes.length, signal: ctx.signal });
-        files.push({ name: `${fileName(`${name.replace(/[^\w-]+/g, "-") || "company"}-logo`, "logo")}.svg`, mime: "image/svg+xml", base64: "", size: bytes.length, id, url: stored.url, expiresAt: stored.expiresAt });
+        const stored = await storeMedia({ id, kind: "file", mime: "image/svg+xml", bytes: vector, originalBytes: vector.length, signal: ctx.signal });
+        files.push({ name: `${file}.svg`, mime: "image/svg+xml", base64: "", size: vector.length, id, url: stored.url, expiresAt: stored.expiresAt });
         o.files.set(id, stored.url);
       }
       return {
-        text: `This is the real logo of ${hit.name}${hit.about ? ` (${hit.about})` : ""}, file "${hit.file}". The user has it now: png with transparent background${hex ? ` in ${said}` : ""} = ${image.id}${files.length ? `, and the original svg (opens in Illustrator; your id ${files[0].id})` : ""}. If that isn't the company they mean, search again. Reply in one or two lines; the logo belongs to the company, so one short word that public or commercial use needs its permission.`,
+        text: `This is the real logo of ${hit.name}${hit.about ? ` (${hit.about})` : ""}, file "${hit.file}". The user has it now: png with transparent background${hex ? ` in ${said}` : ""} = ${image.id}${files.length ? `, and ${drawn ? "the same as svg" : "the original svg, unchanged (with its own background and colours: say so)"} (opens in Illustrator; your id ${files[0].id})` : ""}${plate ? "; the coloured background of the official file was taken away" : ""}. If that isn't the company they mean, search again. Reply in one or two lines; the logo belongs to the company, so one short word that public or commercial use needs its permission.`,
         images: [image],
         ...(files.length ? { files } : {}),
         sources: [{ title: hit.file, url: info.descriptionurl }],

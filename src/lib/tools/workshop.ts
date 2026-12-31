@@ -136,6 +136,7 @@ async function give(box: Sandbox, names: unknown[], said: string[], o: Shared, c
 }
 
 export const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
+const PAPERS = new Set(["A3", "A4", "A5", "A6", "Letter"]);
 const PAPER = /^(A3|A4|A5|Letter|\d{2,4}x\d{2,4})$/i;
 
 const styleOf = (v: unknown) => (Number(v) === 2 || Number(v) === 3 ? Number(v) : 1);
@@ -360,6 +361,7 @@ export function makeDesignTool(o: Shared): Tool {
       properties: {
         template: { type: "string", enum: ["certificate", "business_card", "poster", "flyer", "social_post", "invitation", "invoice"] },
         style: { type: "integer", enum: [1, 2, 3], description: "certificate: 1 classic frame, 2 modern dark and gold. business_card: 1 light, 2 dark. poster/flyer/social_post: 1 dark and bold (offers, tech), 2 light and elegant (culture, crafts, food), 3 the photo fills the page, or playful shapes without one. invitation: 1 cream and gold, 2 dark red and gold, 3 garden green. invoice: 1 coloured top, 2 plain." },
+        paper: { type: "string", enum: ["A3", "A4", "A5", "A6", "Letter"], description: "poster (A3 unless given) and flyer (A5 unless given): exactly the size the user named" },
         fields: {
           type: "object",
           description:
@@ -414,7 +416,7 @@ export function makeDesignTool(o: Shared): Tool {
       // The template named again without words means the design at hand, not an empty new one.
       const same = typeof args.template === "string" && args.template === last?.spec.template && !Object.keys(obj(args.fields)).length;
       const anew = (typeof args.template === "string" && !same) || (own && Number(args.width) > 0);
-      const partly = adjust.length > 0 || own || ["fields", "colors", "style", "logo", "photo", "formats", "background"].some((k) => args[k] !== undefined);
+      const partly = adjust.length > 0 || own || ["fields", "colors", "style", "logo", "photo", "formats", "background", "paper"].some((k) => args[k] !== undefined);
       const kept = anew ? null : last;
       if (!anew && !kept) {
         throw new Error("There is no design of yours open here. A new one: `template` with `fields`. To change a file made earlier in this chat: change_design with its id (file_…).");
@@ -433,11 +435,12 @@ export function makeDesignTool(o: Shared): Tool {
       if (brand?.colors?.main) said.push("The colours of the user's saved brand were used. (Their logo can go on it: logo: \"brand\", or \"brand_dark\" on a dark page.)");
       const spec: Record<string, unknown> = anew
         ? args.template
-          ? { template: String(args.template), style: styleOf(args.style), fields: some(args.fields), colors: brand?.colors?.main ? { ...brand.colors } : some(args.colors) }
+          ? { template: String(args.template), style: styleOf(args.style), ...(PAPERS.has(String(args.paper)) ? { paper: args.paper } : {}), fields: some(args.fields), colors: brand?.colors?.main ? { ...brand.colors } : some(args.colors) }
           : { width: Number(args.width), height: Number(args.height), unit: args.unit === "px" ? "px" : "mm" }
         : {
             ...was.spec,
             ...(args.style ? { style: styleOf(args.style) } : {}),
+            ...(PAPERS.has(String(args.paper)) ? { paper: args.paper } : {}),
             ...(args.fields ? { fields: { ...obj(was.spec.fields), ...some(args.fields) } } : {}),
             ...(args.colors ? { colors: { ...obj(was.spec.colors), ...some(args.colors) } } : {}),
           };

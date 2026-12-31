@@ -6,10 +6,23 @@ import { t, type UILang } from "@/lib/i18n";
 import { Icon, type IconName } from "./icons";
 import { MarkupCanvas } from "./MarkupCanvas";
 import { ImageViewer } from "./Lightbox";
+import { TouchEdit, type TouchJob } from "./TouchEdit";
+import { VersionsView } from "./Versions";
+import { isBeta } from "@/lib/edition";
+import { canUseStudio } from "@/lib/client/studio";
+import type { Version } from "@/lib/versions";
 import { saveFromApp } from "@/lib/client/download";
 
 export type ImageAction = "edit" | "reference" | "variations" | "markup";
 export type OnImageAction = (img: ProducedImage, action: ImageAction, file?: File) => void;
+
+/** What the test edition can do with a picture besides asking. */
+export interface PictureTools {
+  /** Applies what was done by touch; an error key, or null when it is in the chat. */
+  touch: (img: ProducedImage, job: TouchJob) => Promise<string | null>;
+  versions: (img: ProducedImage) => Version[];
+  back: (v: Version) => void;
+}
 
 async function shareImage(img: ProducedImage, lang: UILang) {
   try {
@@ -41,17 +54,22 @@ function download(img: ProducedImage, lang: UILang) {
 }
 
 /** Full-screen viewer with actions (see ImageViewer for zoom and close). */
-function Lightbox({
+export function Lightbox({
   img,
   lang,
   onClose,
   onAction,
+  tools,
 }: {
   img: ProducedImage;
   lang: UILang;
   onClose: () => void;
   onAction?: OnImageAction;
+  tools?: PictureTools;
 }) {
+  const [special, setSpecial] = useState<"touch" | "versions" | null>(null);
+  const versions = tools ? tools.versions(img) : [];
+  const ar = lang === "ar";
   const [marking, setMarking] = useState(false);
   /** Showing the picture as it was before the words. */
   const [bare, setBare] = useState(false);
@@ -78,9 +96,22 @@ function Lightbox({
       alt={img.prompt}
       caption={img.prompt}
       lang={lang}
-      onClose={marking ? () => setMarking(false) : onClose}
+      onClose={special ? () => setSpecial(null) : marking ? () => setMarking(false) : onClose}
       overlay={
-        marking ? (
+        special === "touch" && tools ? (
+          <TouchEdit
+            img={img}
+            lang={lang}
+            onCancel={() => setSpecial(null)}
+            onApply={async (job) => {
+              const e = await tools.touch(img, job);
+              if (!e) onClose();
+              return e;
+            }}
+          />
+        ) : special === "versions" && tools ? (
+          <VersionsView versions={versions} start={img.id} lang={lang} onBack={(v) => (tools.back(v), onClose())} />
+        ) : marking ? (
           <MarkupCanvas src={img.url} lang={lang} onCancel={() => setMarking(false)} onDone={(file) => act("markup", file)} />
         ) : undefined
       }
@@ -88,6 +119,8 @@ function Lightbox({
         <>
           {btn("download", t(lang, "download"), () => download(bare ? { ...img, id: `${img.id}-clean`, url: img.clean! } : img, lang), true)}
           {img.clean && btn("eye", t(lang, bare ? "withWords" : "withoutWords"), () => setBare((v) => !v))}
+          {tools && isBeta() && canUseStudio() && btn("wave", ar ? "المس وعدّل" : "Touch and edit", () => setSpecial("touch"), true)}
+          {tools && versions.length > 1 && btn("clock", `${ar ? "النسخ" : "Versions"} (${versions.length})`, () => setSpecial("versions"))}
           {onAction && btn("pen", t(lang, "editImage"), () => act("edit"))}
           {onAction && btn("brush", t(lang, "markArea"), () => setMarking(true))}
           {onAction && btn("image", t(lang, "useAsReference"), () => act("reference"))}
@@ -143,11 +176,13 @@ export function ImageGallery({
   pending,
   lang,
   onAction,
+  tools,
 }: {
   images: ProducedImage[];
   pending: Pending[];
   lang: UILang;
   onAction?: OnImageAction;
+  tools?: PictureTools;
 }) {
   const [open, setOpen] = useState<ProducedImage | null>(null);
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
@@ -198,7 +233,7 @@ export function ImageGallery({
           </div>
         ),
       )}
-      {open && <Lightbox img={open} lang={lang} onClose={() => setOpen(null)} onAction={onAction} />}
+      {open && <Lightbox img={open} lang={lang} onClose={() => setOpen(null)} onAction={onAction} tools={tools} />}
     </div>
   );
 }

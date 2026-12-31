@@ -625,6 +625,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (result.files) {
         // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
+        if (isBeta() && tool.name === "edit_made_file" && typeof args.id === "string") result.files = result.files.map((f) => ({ ...f, from: args.id as string }));
         for (const f of result.files) {
           // A corrected version made in the same reply replaces the first one: the user gets one file.
           const id = /"id":"((?:scn|prj|app|doc)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
@@ -632,6 +633,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
           if (old >= 0) files.splice(old, 1);
           files.push(f);
         }
+      }
+      // Which picture or file this one goes on from: the chat shows them as versions.
+      if (isBeta() && result.images) {
+        const given = [args.file, args.image_id, Array.isArray(args.image_ids) ? args.image_ids[0] : undefined].find((x): x is string => typeof x === "string" && /^(img|upload|up)_/.test(x));
+        const from = given?.startsWith("up_") ? ([...(input.originals ?? [])].find(([, v]) => v === given)?.[0] ?? given) : given;
+        if (from && !["make_design", "make_logo", "find_images"].includes(tool.name)) result.images = result.images.map((i) => (i.id === from || i.from ? i : { ...i, from }));
       }
       if (result.images) {
         images.push(...result.images);

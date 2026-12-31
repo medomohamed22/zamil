@@ -23,7 +23,7 @@ import { saveFromApp } from "@/lib/client/download";
 
 /** Files the agent made: name, size, outline, Preview and Download. A
  * stored copy (30 days) keeps them available after a reload. */
-export function FileAttachments({ files: all, lang, onFix }: { files: ChatFile[]; lang: UILang; onFix?: (error: string) => void }) {
+export function FileAttachments({ files: all, lang, onFix, earlier }: { files: ChatFile[]; lang: UILang; onFix?: (error: string) => void; earlier?: (f: ChatFile) => ChatFile[] }) {
   const apps = all.filter(isMiniApp);
   const scenes = all.filter((f) => studioId(f) !== null);
   const rest = all.filter((f) => !isMiniApp(f) && studioId(f) === null && codeProjectId(f) === null);
@@ -39,12 +39,12 @@ export function FileAttachments({ files: all, lang, onFix }: { files: ChatFile[]
       {projects.map((f) => (
         <ProjectCard key={f.id ?? codeProjectId(f)} file={f} lang={lang} />
       ))}
-      {rest.length > 0 && <FileList files={rest} lang={lang} />}
+      {rest.length > 0 && <FileList files={rest} lang={lang} earlier={earlier} />}
     </>
   );
 }
 
-function FileList({ files, lang }: { files: ChatFile[]; lang: UILang }) {
+function FileList({ files, lang, earlier }: { files: ChatFile[]; lang: UILang; earlier?: (f: ChatFile) => ChatFile[] }) {
   const [preview, setPreview] = useState<ChatFile | null>(null);
   function download(file: ChatFile) {
     void saveFromApp({ name: file.name, url: file.base64 ? undefined : file.url, blob: () => fileBlob(file), lang, kind: "file" });
@@ -76,6 +76,17 @@ function FileList({ files, lang }: { files: ChatFile[]; lang: UILang }) {
                 ))}
                 {file.outline.length > 7 && <li>…</li>}
               </ol>
+            )}
+            {(earlier?.(file) ?? []).length > 0 && (
+              <details className="mt-1 text-xs">
+                <summary className="min-h-8 cursor-pointer font-semibold leading-8">{lang === "ar" ? `النسخ السابقة (${earlier!(file).length})` : `Earlier versions (${earlier!(file).length})`}</summary>
+                {earlier!(file).map((f, i, l) => (
+                  <button key={f.id ?? i} type="button" disabled={fileExpired(f)} onClick={() => download(f)} className="flex min-h-9 w-full items-center gap-2 text-start underline underline-offset-4 disabled:opacity-40">
+                    <Icon name="download" className="h-3.5 w-3.5 shrink-0" />
+                    {lang === "ar" ? `نسخة ${l.length - i}` : `Version ${l.length - i}`} · {sizeText(f.size)}
+                  </button>
+                ))}
+              </details>
             )}
           </div>
           {/* Animated checkmark: the file has arrived. */}

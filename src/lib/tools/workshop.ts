@@ -32,7 +32,7 @@ export const inWork = (v: unknown): string | null => {
   return p && !p.startsWith("/") && !p.split("/").some((x) => x === ".." || x.startsWith(".")) && /^[^\u0000-\u001f"'`$\\]+$/.test(p) ? p : null;
 };
 
-export type Shared = { closing?: boolean; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
+export type Shared = { closing?: boolean; /** Touched on the screen: works on exactly the picture shown, with the selections made there. */ direct?: boolean; masks?: Map<string, Buffer>; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
 
 export function workshopTool(o: Shared): Tool {
   return {
@@ -637,7 +637,7 @@ export function editPhotoTool(o: Shared): Tool {
       const root = ctx.originals?.get(from) ?? from;
       const before = (await piDb<{ value?: PhotoJob } | null>("kv_get", { key: jobKey(o, root) }).catch(() => null))?.value ?? null;
       const again = before ? `Already done for the user: file "${before.from}", objects ${JSON.stringify(before.objects)}, changes ${JSON.stringify(before.changes)}.` : "";
-      if (before && before.from !== root) {
+      if (before && before.from !== root && !o.direct) {
         const there = await bring(before.from, o, ctx).then(() => true, () => false);
         if (there) {
           throw new Error(`This picture is a result of edit_photo. Never edit a result again: start from its original, with everything together. ${again} Now call edit_photo with file "${before.from}", the same objects (plus new ones) and ALL changes: the earlier ones with the new numbers ("a bit more to the right" = a larger \`right\` than before; "undo" = left out) and what is asked now.`);
@@ -671,7 +671,10 @@ export function editPhotoTool(o: Shared): Tool {
       for (const v of (Array.isArray(args.objects) ? args.objects : []).slice(0, 8).map(obj)) {
         const name = str(v.name, 40);
         if (!name) throw new Error("Every object needs a name and a box.");
-        objects[name] = { box: v.box, points: v.points, not: v.not, whole_box: v.whole_box === true };
+        const mask = o.masks?.get(name);
+        const file = `mask_${Object.keys(objects).length}.png`;
+        if (mask) await box.writeFiles([{ path: `${WORK}/${dir}/${file}`, content: mask }], { signal: ctx.signal });
+        objects[name] = { box: v.box, points: v.points, not: v.not, whole_box: v.whole_box === true, ...(mask ? { mask: file } : {}) };
       }
       const list = [];
       for (const [i, c] of changes.entries()) {

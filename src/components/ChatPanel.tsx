@@ -6,7 +6,9 @@ import { t, textDir } from "@/lib/i18n";
 import type { UILang } from "@/lib/i18n";
 import { copyText, sizeText } from "@/lib/client/chatUtils";
 import { Icon } from "./icons";
-import { ImageGallery, VideoGallery } from "./ImageGallery";
+import { ImageGallery, Lightbox, VideoGallery, type PictureTools } from "./ImageGallery";
+import { earlierFiles, versionsOf, type Version } from "@/lib/versions";
+import type { TouchJob } from "./TouchEdit";
 import { MarkdownText } from "./Markdown";
 import { SiteConnectCard } from "./SiteCards";
 import {
@@ -78,6 +80,9 @@ interface ChatPanelProps {
   onRegenerate: (messageId: string) => void;
   onFeedback: (messageId: string, f: "like" | "dislike" | undefined) => void;
   onEditMessage: (messageId: string, text: string) => void;
+  /** Test edition: changes made by touching a picture, and going back to an earlier version. */
+  onTouch?: (img: ProducedImage, job: TouchJob) => Promise<string | null>;
+  onVersion?: (v: Version, n: number) => void;
 }
 
 /** Small token line under a reply: total tokens and how much came from cache. */
@@ -102,6 +107,8 @@ export function ChatPanel({
   onRegenerate,
   onFeedback,
   onEditMessage,
+  onTouch,
+  onVersion,
   needsKey,
   userName,
   onOpenSettings,
@@ -167,6 +174,16 @@ export function ChatPanel({
     composerRef.current?.prefill(t(lang, key).replace("{id}", img.id), action === "variations" || action === "reference" ? "image" : null, file);
   }
 
+
+  const [ownPhoto, setOwnPhoto] = useState<ProducedImage | null>(null);
+  const pictureTools: PictureTools | undefined =
+    onTouch && onVersion
+      ? {
+          touch: onTouch,
+          versions: (img) => versionsOf(messages, img),
+          back: (v) => onVersion(v, versionsOf(messages, v.img).findIndex((x) => x.img.id === v.img.id)),
+        }
+      : undefined;
 
   const lastAgent = [...messages].reverse().find((m) => m.role === "agent");
 
@@ -234,6 +251,7 @@ export function ChatPanel({
                               key={a.id}
                               src={a.dataUrl}
                               alt={a.name}
+                              {...(pictureTools ? { role: "button", tabIndex: 0, onClick: () => setOwnPhoto({ id: `upload_${a.id}`, url: a.dataUrl!, mime: a.mime, prompt: a.name }) } : {})}
                               className="h-20 w-20 rounded-xl border border-black/10 object-cover dark:border-white/20"
                             />
                           ) : (
@@ -383,7 +401,7 @@ export function ChatPanel({
                       />
                     )}
                     {((msg.images && msg.images.length > 0) || (msg.pendingImages && msg.pendingImages.length > 0)) && (
-                      <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} onAction={imageAction} />
+                      <ImageGallery images={msg.images ?? []} pending={msg.pendingImages ?? []} lang={lang} onAction={imageAction} tools={pictureTools} />
                     )}
                     {((msg.videos && msg.videos.length > 0) || (msg.pendingVideos && msg.pendingVideos.length > 0)) && (
                       <VideoGallery videos={msg.videos ?? []} pending={msg.pendingVideos ?? []} lang={lang} />
@@ -391,6 +409,7 @@ export function ChatPanel({
                     {msg.files && msg.files.length > 0 && (
                       <FileAttachments
                         files={msg.files}
+                        earlier={onVersion ? (f) => earlierFiles(messages, f) : undefined}
                         lang={lang}
                         onFix={(e) => onSend(lang === "ar" ? `في الصفحة خطأ، أصلحه: ${e}` : `The page has an error, please fix it: ${e}`)}
                       />
@@ -538,6 +557,7 @@ export function ChatPanel({
         </button>
       </div>
 
+      {ownPhoto && <Lightbox img={ownPhoto} lang={lang} onClose={() => setOwnPhoto(null)} tools={pictureTools} />}
       {voiceOpen && (
         <VoiceMode
           lang={lang}

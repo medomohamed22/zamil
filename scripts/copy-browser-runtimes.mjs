@@ -47,6 +47,30 @@ await Promise.all(
   }),
 );
 
+// "Touch and edit": SlimSAM (Apache 2.0) finds the thing that was touched, on the user's own device.
+mkdirSync("public/studio", { recursive: true });
+const touch = "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/5850ab45f587c112167512ffef949107115e26a0/onnx";
+await Promise.all(
+  [
+    ["touch-see.onnx", "vision_encoder_quantized.onnx", "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971"],
+    ["touch-pick.onnx", "prompt_encoder_mask_decoder_quantized.onnx", "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2"],
+  ].map(async ([to, from, want]) => {
+    const file = `public/studio/${to}`;
+    if (existsSync(file) && sha(readFileSync(file)) === want) return;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(`${touch}/${from}`, { signal: AbortSignal.timeout(60_000) });
+        const bytes = Buffer.from(await res.arrayBuffer());
+        if (!res.ok || sha(bytes) !== want) throw new Error(`status ${res.status} or wrong hash`);
+        writeFileSync(file, bytes);
+        return;
+      } catch (e) {
+        if (i === 2) console.warn(`touch and edit: ${to} not available (${e.message})`);
+      }
+    }
+  }),
+);
+
 const fonts = "public/studio/fonts";
 mkdirSync(fonts, { recursive: true });
 for (const [from, to] of [

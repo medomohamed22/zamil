@@ -22,6 +22,8 @@ export interface ProducedFile {
   /** How it was made: {tool, args} as JSON, so the model can change it later
    *  by calling the same tool again with edited arguments. */
   spec?: string;
+  /** The version before this one (doc_…). */
+  from?: string;
   /** An edited copy of the user's file: its id for further edits (kept about a day). */
   upload?: string;
   /** Stored copy (Supabase, 30 days) so the file survives a reload. */
@@ -43,6 +45,8 @@ export interface ProducedImage {
   prompt: string;
   /** The picture under the words and shapes, as it was before them. */
   clean?: string;
+  /** The picture this one was made from (the version before it). */
+  from?: string;
   /** Its layers, when words or shapes were put on it (changed later with edit_design). */
   design?: unknown;
 }

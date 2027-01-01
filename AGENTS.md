@@ -24,6 +24,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Two sites: change only the test edition (owner's instruction, 30 December 2026)
 
+- On 1 January 2027 the owner had everything new brought to the Pi edition (migration `20270126_zamil_pi_features.sql`; features no longer ask `isBeta()`, only accounts, models, limits and the owner's page do). The rules below hold again for what comes after it.
 - Every change the owner asks for is for the test edition (`zamil-beta.vercel.app`) only, until they say otherwise. The Pi edition (`zamil-two.vercel.app`) stays as it is.
 - `main` publishes the Pi edition by itself: do not push to it. Work on the branch `claude/epic-brown-n2hk5w`, then deploy that branch to the Vercel project `zamil-beta` with the production target.
 - Database: change only `zamil_beta.*` and `public.zamil_beta_*`. Do not touch the Pi edition's tables and functions, and do not run `zamil_beta.sync()` expecting new work there.

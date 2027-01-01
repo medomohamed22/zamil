@@ -109,7 +109,7 @@ describe("changing words on a design", () => {
     await printReadyTool(o).run({ file: "file_abc123", width: 90, height: 50, marks: true }, ctx);
     expect(ran.find((x) => x.includes("make press"))).toContain("make press source.pdf --size 90x50 --bleed 3 --marks -o 'print.pdf'");
   });
-  it("design files are attached by id, in the test edition only", async () => {
+  it("design files are attached by id, in both editions", async () => {
     const { isDesignFile, designNote } = await import("@/lib/designFile");
     expect(["a.psd", "A.AI", "x.eps", "l.svg", "t.zip"].every(isDesignFile)).toBe(true);
     expect(["a.pdf", "a.png", "psd"].some(isDesignFile)).toBe(false);
@@ -117,7 +117,7 @@ describe("changing words on a design", () => {
     const { routeGroups } = await import("@/lib/tools");
     for (const q of ["غير الاسم [Design file \"a.psd\" = up_1: open]", "صممي كارت شخصي", "اعملي بوستر", "make an invoice", "منشور انستجرام لمقهى النيل: قهوة طازة"]) expect(routeGroups(q, false), q).toContain("workshop");
     vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "");
-    expect(isDesignFile("a.psd")).toBe(false);
+    expect(isDesignFile("a.psd")).toBe(true);
   });
 });
 
@@ -168,7 +168,7 @@ describe("the workshop", () => {
     expect(bad.files).toBeUndefined();
     expect(bad.text).toContain("Exit code 1");
   });
-  it("is chosen for certificates and print, and explained in the test edition only", async () => {
+  it("is chosen for certificates and print, and explained", async () => {
     const { routeGroups } = await import("@/lib/tools");
     for (const q of ["عدل الاسم في الشهادة", "خليها PDF للطباعة", "open this .ai file", "a certificate template"]) expect(routeGroups(q, false), q).toContain("workshop");
     expect(routeGroups("غير كلمة SIGNATURE خليها المدير", true)).toContain("workshop");

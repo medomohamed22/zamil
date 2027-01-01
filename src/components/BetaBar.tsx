@@ -38,7 +38,7 @@ function useBeta(authHeader: () => Promise<Record<string, string>>, refreshKey: 
 }
 
 /** In the header: which model answers, and what is left to spend. */
-export function BetaBar({ lang, authHeader, refreshKey, onOpen, memory }: { lang: UILang; authHeader: () => Promise<Record<string, string>>; refreshKey: number; onOpen: () => void; memory?: React.ReactNode }) {
+export function BetaBar({ lang, authHeader, refreshKey, onOpen }: { lang: UILang; authHeader: () => Promise<Record<string, string>>; refreshKey: number; onOpen: () => void }) {
   const me = useBeta(authHeader, refreshKey);
   const [model, setModel] = useState(chosenModel);
   if (!me) return null;
@@ -47,7 +47,6 @@ export function BetaBar({ lang, authHeader, refreshKey, onOpen, memory }: { lang
   const left = me.limit - me.spent;
   return (
     <>
-      {memory}
       {me.models.length > 1 && (
         <select
           aria-label={ar ? "النموذج" : "Model"}

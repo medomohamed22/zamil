@@ -91,7 +91,10 @@ http
       if (/خطأ/.test(text)) return json({ error: "upstream_error" }, 502);
       console.log("CAPS", JSON.stringify(q.caps), "ASKED", text.slice(-400));
       lastMedia = /\[Attached [^\]]*?: "([^"]+)"/.exec(text)?.[1] ?? lastMedia;
+      console.log("REFS", JSON.stringify({ files: q.fileRefs, images: q.imageRefs?.length, compact: q.compact, photos: (Array.isArray(last) ? last : []).filter((p) => p.type === "image_url").map((p) => p.original ?? "-") }));
       const { call, ...r } = reply(text);
+      r.context = { used: 21_000, limit: 48_000 };
+      if (/رتب/.test(text)) r.summary = { text: "## Working on now\n- بوستر الافتتاح\n## Decisions and wishes\n- بنفسجي وذهبي", upToId: q.messages[0]?.id };
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       if (/صورة|صورتين/.test(text)) {
         // ZAMIL_IMAGE_MS: how long the waiting square stays.
@@ -102,6 +105,8 @@ http
         await new Promise((s) => setTimeout(s, Number(process.env.ZAMIL_IMAGE_MS ?? 15_000)));
         const url = `data:image/png;base64,${readFileSync(new URL("../assets/icon.png", import.meta.url)).toString("base64")}`;
         r.images = ids.map((id) => ({ id, url, prompt: "test", width: 1536, height: 1024 }));
+        // "صورة نسخة": a changed version of the first picture.
+        if (/نسخة/.test(text)) r.images = [{ id: "img_v2", url: `data:image/png;base64,${readFileSync(new URL("../assets/adaptive-background.png", import.meta.url)).toString("base64")}`, prompt: "test", width: 1024, height: 1024, from: "img_a" }];
         send({ type: "tool", step: { id: "t1", name: "generate_image", status: "done", detail: "A cat on the moon" } });
         for (const image of r.images) send({ type: "image", image });
       }
@@ -115,6 +120,7 @@ http
       }
       return res.end(`data: ${JSON.stringify({ type: "done", reply: r })}\n\n`);
     }
+    if (path === "/api/files/upload") return json({ id: "up_0123456789abcdef01234567", url: "http://localhost:3999/api/put" });
     if (path === "/api/pi/plans") return json(PLANS);
     if (path === "/api/space") return json(space[q.do]?.() ?? { ok: true });
     if (path === "/api/pi/me")

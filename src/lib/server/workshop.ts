@@ -1,5 +1,5 @@
 /**
- * The workshop (test edition): a Linux machine of its own for each chat, with real design and document
+ * The workshop: a Linux machine of its own for each chat, with real design and document
  * programs, on Vercel Sandbox. Every machine is a copy of a prepared one (workshop/setup.sh), has no
  * network at all, holds nothing of ours, and disappears after a few quiet minutes; what it made is kept
  * by us. On the free plan it stops when the month's time is used, and is never billed.
@@ -35,6 +35,22 @@ export async function prepareWorkshop(): Promise<void> {
     throw new Error(`workshop setup: ${(await r.stderr()).slice(-300)}`);
   }
   await box.snapshot({ expiration: 0 });
+}
+
+let looked = false;
+/** Once per running server: when this project has no prepared machine yet, make it now, before somebody waits for it. */
+export async function warmWorkshop(): Promise<void> {
+  if (looked || !process.env.VERCEL) return;
+  looked = true;
+  try {
+    const there = await Sandbox.get({ name: BASE, resume: false }).catch((e: unknown) => {
+      if (status(e) === 404) return null;
+      throw e;
+    });
+    if (!there) await prepareWorkshop();
+  } catch (e) {
+    console.error(JSON.stringify({ event: "workshop_warm_failed", status: status(e), error: e instanceof Error ? e.message.slice(0, 200) : "" }));
+  }
 }
 
 const nameOf = (uid: string, chat: string) => `ws-${createHash("sha256").update(`${uid}:${chat}`).digest("hex").slice(0, 32)}`;

@@ -104,6 +104,12 @@ export const Composer = memo(forwardRef<ComposerHandle>(function Composer(_props
     }
   }
 
+  /** At most 25 seconds: without the original the small copy is used. */
+  async function sendPhoto(id: string, f: { uri: string; name: string; mime: string; size?: number }) {
+    const file = await Promise.race([uploadDoc(f, undefined, true).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), 25_000))]);
+    setAtts((prev) => prev.map((a) => (a.id === id ? { ...a, extract: undefined, ...(file ? { file } : {}) } : a)));
+  }
+
   /** Video and sound stay on the phone; Zamil gets their length and a few frames. */
   async function readMedia(att: Attachment, uri: string) {
     const patch = (p: Partial<Attachment>) => setAtts((prev) => prev.map((a) => (a.id === att.id ? { ...a, ...p } : a)));
@@ -131,6 +137,11 @@ export const Composer = memo(forwardRef<ComposerHandle>(function Composer(_props
           att.mime = "image/jpeg";
         } catch {
           continue;
+        }
+        // The model looks at the small copy; changes are made on the photo itself, so that goes up too.
+        if (/^image\/(jpeg|png|webp)$/.test(f.mime)) {
+          att.extract = "reading";
+          void sendPhoto(att.id, f);
         }
         setAtts((prev) => [...prev, att]);
       } else if (isMedia(att)) {

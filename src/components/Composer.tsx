@@ -5,7 +5,6 @@ import type { Attachment } from "@/lib/agents";
 import { t, textDir, type UILang } from "@/lib/i18n";
 import { sizeText, uid } from "@/lib/client/chatUtils";
 import { DESIGN_ACCEPT, isDesignFile } from "@/lib/designFile";
-import { isBeta } from "@/lib/edition";
 import { MAX_FILE_BYTES, openFile, ReadError, uploadFile } from "@/lib/client/readFile";
 import { isMedia } from "@/lib/studioFile";
 import { canUseStudio, keepMedia, lookAtMedia } from "@/lib/client/studio";
@@ -187,7 +186,7 @@ export function Composer({
       if (f.type.startsWith("image/") && !isDesignFile(f.name)) {
         att.dataUrl = await downscaleImage(f);
         // The model looks at the small copy; changes are made on the photo itself, so that goes up too.
-        if (isBeta() && /^image\/(jpeg|png|webp)$/.test(f.type)) {
+        if (/^image\/(jpeg|png|webp)$/.test(f.type)) {
           att.extract = "reading";
           photos.push([att, f]);
         }
@@ -321,7 +320,7 @@ export function Composer({
               ref={fileInputRef}
               type="file"
               multiple
-              accept={`image/*,video/*,audio/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html${isBeta() ? `,${DESIGN_ACCEPT}` : ""}`}
+              accept={`image/*,video/*,audio/*,.pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.json,.html,${DESIGN_ACCEPT}`}
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}

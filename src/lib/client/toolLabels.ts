@@ -1,5 +1,4 @@
 /** Icon + label per tool step (shared by the website and the Android app). */
-import { isBeta } from "@/lib/edition";
 import type { UILang } from "@/lib/i18n";
 import type { IconName } from "@/components/icons";
 import { appActionLabel } from "./appActions";
@@ -45,7 +44,7 @@ export const TOOL_META: Record<string, { icon: IconName; en: string; ar: string 
   create_pptx: { icon: "file", en: "Created a presentation", ar: "إنشاء عرض PowerPoint" },
   draft_email: { icon: "mail", en: "Drafted a message", ar: "كتابة مسودة" },
   generate_image: { icon: "image", en: "Generated an image", ar: "توليد صورة" },
-  edit_image: isBeta() ? { icon: "image", en: "Drew the change with AI", ar: "رسم التغيير بالذكاء الاصطناعي" } : { icon: "image", en: "Edited an image", ar: "تعديل صورة" },
+  edit_image: { icon: "image", en: "Drew the change with AI", ar: "رسم التغيير بالذكاء الاصطناعي" },
   generate_video: { icon: "video", en: "Generated a video", ar: "توليد فيديو" },
   load_skill: { icon: "book", en: "Loaded a skill", ar: "تحميل مهارة" },
   todo_write: { icon: "list", en: "Updated the plan", ar: "تحديث خطة العمل" },

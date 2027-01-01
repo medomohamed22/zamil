@@ -7,7 +7,6 @@ import { cleanCase, EVAL_TOOLS } from "@/lib/ai/eval";
 import { SpendMeter } from "@/lib/ai/spend";
 import { baseUrlFromEnv } from "@/lib/meta/client";
 import { redact } from "@/lib/redact";
-import { isBeta } from "@/lib/edition";
 import type { Lesson } from "@/lib/server/lessons";
 import { authSession, agentDb, extraDb } from "@/lib/server/pi";
 
@@ -25,9 +24,9 @@ export async function POST(req: NextRequest) {
   if (no) return no;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const id = typeof b.id === "string" && /^[qc]_[0-9a-f]{16}$/.test(b.id) ? b.id : "";
-  const list = async () => NextResponse.json({ ...(await agentDb<object>("quality_list", {})), ...(isBeta() ? { lessons: await extraDb<Lesson[]>("lesson_list", {}) } : {}), tools: EVAL_TOOLS }, { headers: { "Cache-Control": "no-store" } });
+  const list = async () => NextResponse.json({ ...(await agentDb<object>("quality_list", {})), lessons: await extraDb<Lesson[]>("lesson_list", {}), tools: EVAL_TOOLS }, { headers: { "Cache-Control": "no-store" } });
   try {
-    if (isBeta() && typeof b.id === "string" && /^l_[0-9a-f]{16}$/.test(b.id)) {
+    if (typeof b.id === "string" && /^l_[0-9a-f]{16}$/.test(b.id)) {
       if (b.action === "lesson" && ["active", "off", "proposed"].includes(String(b.status))) await extraDb("lesson_set", { id: b.id, status: b.status, ...(typeof b.lesson === "string" ? { lesson: b.lesson.trim().slice(0, 400) } : {}) });
       if (b.action === "lesson_delete") await extraDb("lesson_delete", { id: b.id });
     }

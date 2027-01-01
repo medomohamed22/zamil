@@ -4,7 +4,6 @@
  * Kept in memory during a reply and in the database for 30 days; without a user (tests) only in memory.
  */
 import type { MadeFile, MadeImage, MadeStore } from "@/lib/agent/types";
-import { isBeta } from "@/lib/edition";
 import { agentDb } from "./pi";
 
 export function madeStore(uid?: string): MadeStore {
@@ -24,7 +23,7 @@ export function madeStore(uid?: string): MadeStore {
     async image(id) {
       const here = images.get(id);
       // The saved logo has a name instead of an id, for every tool that takes a picture.
-      if (!here && uid && isBeta() && /^brand(_\w+)?$/.test(id)) {
+      if (!here && uid && /^brand(_\w+)?$/.test(id)) {
         const logo = await (await import("@/lib/tools/kit")).brandPicture(uid, id);
         if (!logo) return null;
         const made = { url: `data:image/png;base64,${logo.toString("base64")}` };

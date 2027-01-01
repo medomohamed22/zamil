@@ -1,8 +1,7 @@
 /** Documents are looked at before the reply: pages as the reader sees them, and Excel files with their results in. Server only. */
 import type { ProducedFile, Tool, ToolContext, ToolResult } from "@/lib/agent/types";
-import { sharedLimit } from "@/lib/server/rateLimit";
 import { openWorkshop, runInWorkshop, WORK } from "@/lib/server/workshop";
-import { closeAfter, look, type Shared } from "./workshop";
+import { closeAfter, look, mayWork, type Shared } from "./workshop";
 
 const KINDS = /\.(pdf|docx|xlsx|pptx)$/i;
 /** Looks per reply: the first version and two corrections. */
@@ -60,7 +59,7 @@ export function proofed(o: Shared): (tool: Tool) => Tool {
       if (!f?.base64 || !KINDS.test(f.name) || f.size > 12_000_000 || looks >= MAX_LOOKS) return r;
       looks += 1;
       try {
-        if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) return r;
+        if (!(await mayWork(o.uid))) return r;
         const signal = ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(MAX_MS)]) : AbortSignal.timeout(MAX_MS);
         const seen = await see(f, o, { ...ctx, signal });
         const last = looks >= MAX_LOOKS;

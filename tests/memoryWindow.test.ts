@@ -8,7 +8,7 @@ describe("the chat's window", () => {
     const turns: ChatTurn[] = Array.from({ length: 80 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "كلمة ".repeat(700), id: `m${i}` }));
     expect(fitToBudget(turns, { budget: WINDOW }).length).toBeLessThan(80);
     const kept = fitToBudget(turns, { budget: KEEP });
-    expect(kept.length).toBeGreaterThan(10);
+    expect(kept.length).toBeGreaterThan(5);
     expect(KEEP).toBeLessThan(WINDOW / 2);
   });
   it("keeps every id with what it was for, over several tidyings", () => {

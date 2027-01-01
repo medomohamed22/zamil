@@ -17,7 +17,6 @@ import type { ThinkingLevel } from "@/lib/agents";
 import { madeStore } from "@/lib/server/made";
 import { validateArgs } from "./validate";
 export { validateArgs };
-import { isBeta } from "@/lib/edition";
 import { Repeats } from "./repeat";
 import { promisesMore, asksLike, asksLogo, changesWords, editingDoes, forbidsDrawing, noFileLinks, needsWords, sayDrawn, wantsPictureOnly } from "./words";
 import { MetaApiError } from "@/lib/meta/client";
@@ -385,7 +384,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   let toldLogo = false;
   let toldLike = false;
   let toldDesign = false;
-  const repeats = isBeta() ? new Repeats() : null;
+  const repeats = new Repeats();
   /** A design that has not reached the user: the reply may not end on "it is ready". */
   let owed: string | null = null;
   let drawn: "part" | "all" | null = null;
@@ -564,7 +563,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
     // A new picture nobody asked to write on stays clean.
     const writes = tool.name === "image_add_text" || (tool.name === "design_compose" && (args.layers as { type?: string }[] | undefined)?.some((l) => l.type === "text"));
-    if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns)) && !(isBeta() && namesIt(input.turns))) {
+    if (writes && [...madeBy.values()].includes("generate_image") && wantsPictureOnly(recentUserText(input.turns)) && !namesIt(input.turns)) {
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: "Not done, on purpose: the user asked for a picture, not for words on it. The picture you made is the finished work. Reply in one short line and offer to add words if they like." });
     }
@@ -598,12 +597,12 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       return JSON.stringify({ ok: false, error: "Not done, on purpose: for a design in the style of a picture they sent there is make_like (tool group workshop). First only `reference` = that picture's id: its slots, colours and shapes come back. Then texts, recolor, look, give. It keeps the style far better than building it from nothing. Call this tool again only if the picture is a photo and not a design." });
     }
     // A designed page comes out far better from the designer's templates than from loose layers.
-    if (isBeta() && tool.name === "design_compose" && !toldDesign && !toldLike && needsWords(lastUserText(input.turns)) && !asksLogo(lastUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
+    if (tool.name === "design_compose" && !toldDesign && !toldLike && needsWords(lastUserText(input.turns)) && !asksLogo(lastUserText(input.turns)) && groups.some((g) => g.tools.some((t) => t.name === "make_design"))) {
       toldDesign = true;
       input.emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
       return JSON.stringify({ ok: false, error: `Not done, on purpose: posts, posters, cards and invitations are made with make_design (tool group workshop): template social_post, poster, flyer, invitation or business_card, the user's words in fields, their saved logo as logo: "brand" if there is one, and a picture from generate_image as photo if it helps. Look, then give: true. Call design_compose again only for something no template fits.` });
     }
-    const stuck = repeats?.before(tool.name, args);
+    const stuck = repeats.before(tool.name, args);
     if (stuck) {
       input.emit({ type: "tool", step: { ...step, status: "error", summary: "" } });
       return JSON.stringify({ ok: false, error: stuck });
@@ -640,7 +639,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       if (result.files) {
         // Keep a 30-day copy so downloads survive a reload (no-op when storage is off).
         result.files = await Promise.all(result.files.map((f) => storeProducedFile(f, input.signal)));
-        if (isBeta() && tool.name === "edit_made_file" && typeof args.id === "string") result.files = result.files.map((f) => ({ ...f, from: args.id as string }));
+        if (tool.name === "edit_made_file" && typeof args.id === "string") result.files = result.files.map((f) => ({ ...f, from: args.id as string }));
         for (const f of result.files) {
           // A corrected version made in the same reply replaces the first one: the user gets one file.
           const id = /"id":"((?:scn|prj|app|doc)_[0-9a-f]+)"/.exec(f.spec ?? "")?.[1];
@@ -650,7 +649,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         }
       }
       // Which picture or file this one goes on from: the chat shows them as versions.
-      if (isBeta() && result.images) {
+      if (result.images) {
         const given = [args.file, args.image_id, Array.isArray(args.image_ids) ? args.image_ids[0] : undefined].find((x): x is string => typeof x === "string" && /^(img|upload|up)_/.test(x));
         const from = given?.startsWith("up_") ? ([...(input.originals ?? [])].find(([, v]) => v === given)?.[0] ?? given) : given;
         if (from && !["make_design", "make_logo", "find_images", "mockup", "make_like", "photo_batch", "product_ad"].includes(tool.name)) result.images = result.images.map((i) => (i.id === from || i.from ? i : { ...i, from }));
@@ -685,7 +684,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       const numbered = numberSources(sources, result.sources);
       resultChars += Math.min(result.text.length, tool.maxResultChars ?? 8_000);
       input.emit({ type: "tool", step: { ...step, status: "done", summary: clip(result.text) } });
-      const again = repeats?.after(tool.name, args, result.text, true);
+      const again = repeats.after(tool.name, args, result.text, true);
       return JSON.stringify({
         ok: true,
         ...(again ? { notice: again } : {}),
@@ -704,7 +703,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       const message = err instanceof Error ? err.message : "Tool failed.";
       input.emit({ type: "tool", step: { ...step, status: "error", summary: clip(message) } });
       toolErrors += 1;
-      const again = repeats?.after(tool.name, args, message, false);
+      const again = repeats.after(tool.name, args, message, false);
       return JSON.stringify({ ok: false, error: message, ...(again ? { notice: again } : {}) });
     }
   };

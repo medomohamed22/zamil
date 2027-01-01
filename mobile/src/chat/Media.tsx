@@ -4,6 +4,9 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ProducedFile, ProducedImage } from "@/lib/agent/types";
 import { sizeText } from "@/lib/client/chatUtils";
+import { earlierFiles } from "@/lib/versions";
+import { useShallow } from "zustand/react/shallow";
+import { useChats } from "~/store/chats";
 import { miniAppId } from "@/lib/miniAppId";
 import { SPACE_TEXT } from "@/lib/spaceText";
 import { api, ApiError } from "~/lib/api";
@@ -57,6 +60,8 @@ const KIND: Record<string, string> = {
   "text/html": "HTML",
 };
 
+const NONE: ProducedFile[] = [];
+
 /** A file Zamil made: open in the phone's app, save to a folder, or share. */
 export function FileCard({ file }: { file: ProducedFile }) {
   const c = useColors();
@@ -67,6 +72,7 @@ export function FileCard({ file }: { file: ProducedFile }) {
   const s = SPACE_TEXT[lang];
   const app = miniAppId(file);
   const [busy, setBusy] = useState(false);
+  const earlier = useChats(useShallow((st) => (file.from ? earlierFiles(st.chats.find((x) => x.id === st.activeId)?.messages ?? [], file) : NONE)));
   /** A page made in the chat gets a public link (checked on the server first). */
   const publish = async () => {
     setBusy(true);
@@ -128,6 +134,12 @@ export function FileCard({ file }: { file: ProducedFile }) {
           ))}
         </View>
       )}
+      {earlier.filter(hasFile).map((f, i) => (
+        <Press key={`${f.id ?? f.name}-${i}`} onPress={() => void openFile(f)} style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Icon name="clock" size={14} color={c.muted} />
+          <Txt size={12.5} muted style={{ flexShrink: 1 }} numberOfLines={1}>{`${lang === "ar" ? "نسخة سابقة" : "Earlier version"} ${earlier.length - i}`}</Txt>
+        </Press>
+      ))}
     </View>
   );
 }

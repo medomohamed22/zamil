@@ -4,6 +4,7 @@ import type { AgentErrorCode, AgentEvent, AgentReply } from "@/lib/agent/types";
 import {
   afterSummary,
   errorKey,
+  fileRefsForApi,
   imageRefsForApi,
   messagesForApi,
   replyPatch,
@@ -119,8 +120,7 @@ function withInlinePhotos(msgs: ChatMessage[]): ChatMessage[] {
 function imageRefs(msgs: ChatMessage[]) {
   return imageRefsForApi(msgs)
     .map((r) => (r.url.startsWith("file:") ? { ...r, url: fileToDataUrl(r.url) ?? "" } : r))
-    .filter((r) => r.url)
-    .slice(-6);
+    .filter((r) => r.url);
 }
 
 async function executeTurn(
@@ -171,6 +171,8 @@ async function executeTurn(
         ...(project ? { project } : {}),
         ...(opts.rewrite ? { rewrite: opts.rewrite, previous: opts.previous } : {}),
         imageRefs: imageRefs(chat.messages),
+        fileRefs: fileRefsForApi(chat.messages),
+        ...(chat.compactNext ? { compact: true } : {}),
         memory: memoryOn,
         ...(chat.messages.slice(-6).some((m) => m.approvals?.length || m.steps?.some((x) => x.name.startsWith("COMPOSIO_"))) ? { appsContext: true } : {}),
         ...(memoryOn ? { memories: memoriesFor(st.memories, chat.projectId) } : {}),
@@ -367,10 +369,12 @@ function applyDone(chatId: string, agentId: string, reply: AgentReply) {
   s().updateMessage(chatId, agentId, (m) => ({ ...replyPatch(reply), videos: m.videos }));
   const summary = reply.summary;
   const groups = reply.toolGroups;
-  if (summary || groups?.length) {
+  const context = reply.context;
+  if (summary || groups?.length || context) {
     s().updateChat(chatId, (c) => ({
       ...c,
-      ...(summary ? { summary } : {}),
+      ...(summary ? { summary, compactNext: undefined } : {}),
+      ...(context ? { context } : {}),
       ...(groups?.length ? { toolGroups: [...(c.toolGroups ?? []).filter((g) => !groups.includes(g)), ...groups].slice(-4) } : {}),
     }));
   }

@@ -39,13 +39,12 @@ const state = (o: Record<string, unknown> = {}) => ({ limit: 5e6, spent: 0, mode
 
 describe("the two editions stay apart", () => {
   it("each asks its own database functions", async () => {
-    const { piDb, agentDb } = await import("@/lib/server/pi");
-    await piDb("x", {});
-    await agentDb("x", {});
+    const { piDb, agentDb, siteDb, extraDb } = await import("@/lib/server/pi");
+    const all = [piDb, agentDb, siteDb, extraDb];
+    for (const f of all) await f("x", {});
     vi.stubEnv("NEXT_PUBLIC_ZAMIL_EDITION", "");
-    await piDb("x", {});
-    await agentDb("x", {});
-    expect(calls.map((c) => c.fn)).toEqual(["zamil_beta_pi_call", "zamil_beta_agent_call", "zamil_pi_call", "zamil_agent_call"]);
+    for (const f of all) await f("x", {});
+    expect(calls.map((c) => c.fn)).toEqual(["zamil_beta_pi_call", "zamil_beta_agent_call", "zamil_beta_sites", "zamil_beta_extra", "zamil_pi_call", "zamil_agent_call", "zamil_sites_call", "zamil_extra_call"]);
   });
   it("the Pi edition has no test sign-in, and the test edition no Pi sign-in or self-delete", async () => {
     expect((await (await import("@/app/api/pi/login/route")).POST(req({ accessToken: "x".repeat(20) }))).status).toBe(404);

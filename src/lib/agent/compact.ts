@@ -7,6 +7,7 @@
 import type { MetaAuth } from "@/lib/meta/client";
 import { aiChat, billed, usageMicros } from "@/lib/ai/chat";
 import { contentText } from "./request";
+import { isBeta } from "@/lib/edition";
 import { turnsAsText } from "./context";
 import type { ChatTurn, ToolContext } from "./types";
 
@@ -43,10 +44,11 @@ export async function summarizeTurns(
 
 /* ---------------- The longer memory of the test edition ---------------- */
 
+/** In the Pi edition smaller: a pass pays for every message it is read again with. */
 /** Tokens of conversation sent word for word. With the instructions and tools this stays about at the price step of 100k. */
-export const WINDOW = 80_000;
+export const WINDOW = isBeta() ? 80_000 : 48_000;
 /** After tidying, this much of the newest part stays as it was said. */
-export const KEEP = 32_000;
+export const KEEP = isBeta() ? 32_000 : 20_000;
 const LEDGER = "## Files and pictures so far (ids still work)";
 const MAX_LEDGER = 40;
 

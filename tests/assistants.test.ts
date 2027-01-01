@@ -128,7 +128,7 @@ describe("assistants", () => {
   let kit: unknown;
   beforeEach(() => {
     Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: "http://db", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "k", ZAMIL_MEDIA_SECRET: "s" });
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(kit)));
+    vi.stubGlobal("fetch", async (u: string) => new Response(JSON.stringify(/zamil_sites_call/.test(u) ? [] : /zamil_extra_call/.test(u) ? null : kit)));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -148,7 +148,7 @@ describe("assistants", () => {
   it("cost nothing when they aren't used", async () => {
     kit = { skills: [], assistant: null, files: [] };
     const k = await buildKit({ ...base, tier: "plus" });
-    expect(k.roleNote).toBe("");
+    expect(k.roleNote).not.toMatch(/Your role|saved brand|Learned from/);
     expect(k.tools.some((t) => t.name === "search_files")).toBe(false);
   });
   it("ready-made ones are complete in both languages", () => {

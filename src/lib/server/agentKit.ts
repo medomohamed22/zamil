@@ -3,7 +3,6 @@
  * background task: core tools, groups to load on demand, connected apps, the
  * expert, and the daily limits behind them.
  */
-import { isBeta } from "@/lib/edition";
 import { listSites } from "./sites";
 import { WORKSHOP_GUIDE, WORKSHOP_NOTE, changeDesignTool, editOnOriginal, editPhotoTool, makeDesignTool, printReadyTool, workshopTool } from "@/lib/tools/workshop";
 import { SITES_GUIDE, sitesNote, siteTools } from "@/lib/tools/sites";
@@ -27,6 +26,7 @@ import { COMPUTER_GUIDE, computerText, computerTools } from "@/lib/tools/compute
 import { codeProjectTools } from "@/lib/tools/codeProject";
 import { findImagesTool } from "@/lib/tools/webImages";
 import { activeLessons, lessonsNote } from "./lessons";
+import { warmWorkshop } from "./workshop";
 import { brandNote, kitTools, type Brand } from "@/lib/tools/kit";
 import { findLogoTool } from "@/lib/tools/realLogo";
 import { makeLogoTool } from "@/lib/tools/logo";
@@ -43,6 +43,8 @@ import { APP_WORDS, appTools, connectorsEnabled, refreshAppToolDefs, savedAppToo
 import { agentDb, appLimitsFor, piDb, piQuota, piQuotaToolError, type Tier, extraDb } from "./pi";
 
 export interface KitOptions {
+  /** Connecting other sites needs the cards of the web app. */
+  client?: "web" | "android";
   uid: string;
   username?: string | null;
   tier: Tier;
@@ -146,9 +148,9 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
   const [{ skills, assistant, files, lists = [] }, apps, sites, brand, lessons] = await Promise.all([
     trial ? NOTHING : agentDb<UserData>("kit", { uid: o.uid, assistant: o.assistantId ?? "" }, o.signal).catch(() => NOTHING),
     connectorsEnabled() && appsAllowed ? connectedApps(o, appLimits) : null,
-    isBeta() ? listSites(o.uid, o.signal).catch(() => []) : null,
-    isBeta() && !trial ? extraDb<Brand | null>("brand_brief", { uid: o.uid }, o.signal).catch(() => null) : null,
-    isBeta() && !trial ? activeLessons() : [],
+    !trial && o.client !== "android" ? listSites(o.uid, o.signal).catch(() => []) : null,
+    !trial ? extraDb<Brand | null>("brand_brief", { uid: o.uid }, o.signal).catch(() => null) : null,
+    !trial ? activeLessons() : [],
   ]);
 
   // An assistant with its own files looks only in those.
@@ -228,10 +230,11 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
         ],
       });
     }
-    if (isBeta()) {
+    {
       tools.push(findImagesTool);
       const w = { uid: o.uid, chat: o.chatId ?? "background", files: o.madeFiles ?? new Map<string, string>(), later: o.later };
       const seen = proofed(w);
+      o.later?.(warmWorkshop);
       groups = groups.map((g) =>
         g.name === "image_editing" ? { ...g, tools: g.tools.map((t) => (t.name === "edit_image" ? editOnOriginal(t, w) : t)) } : g.name === "files" || g.name === "edit_files" ? { ...g, tools: g.tools.map(seen) } : g,
       );
@@ -276,7 +279,7 @@ export async function buildKit(o: KitOptions): Promise<Kit> {
     appsReady: Boolean(apps?.tools.length && apps.asked),
     appsAllowed,
     consumeQuota,
-    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${isBeta() && !trial ? WORKSHOP_NOTE + brandNote(brand) + lessonsNote(lessons) : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
+    roleNote: `${assistant ? roleText(assistant, skills.map((s) => s.name)) : ""}${library.length ? libraryText(library) : ""}${recordsText(lists)}${sites ? sitesNote(sites) : ""}${!trial ? WORKSHOP_NOTE + brandNote(brand) + lessonsNote(lessons) : ""}${o.computer && !trial ? computerText(o.computer) : ""}`,
     skillsNote: skills.length
       ? `\n\n# The user's own saved skills\nWhen they name one or clearly want it, call load_skill with its exact name, then follow it.\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",

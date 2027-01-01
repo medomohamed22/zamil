@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isBeta } from "@/lib/edition";
 import { authSession, siteDb } from "@/lib/server/pi";
 import { sharedLimit } from "@/lib/server/rateLimit";
 import { addSite, decideSite, finishSite, listSites, refreshSite, removeSite, SignInAgain, startSite } from "@/lib/server/sites";
@@ -11,13 +10,12 @@ export const maxDuration = 300;
 const KNOWN = new Set(["not_found", "bad_key", "no_sign_in_page", "expired"]);
 
 /**
- * POST /api/sites { op } — the signed-in person's own connections (test edition):
+ * POST /api/sites { op } — the signed-in person's own connections:
  *   list | add { url, name? } | start { id, key? } | finish { state, code, iss? } | refresh { id }
  *   ask { id, ask } | forget { id } (ask again for every tool) | remove { id }
  *   decide { id, approve, always? } — the answer to an approval card
  */
 export async function POST(req: NextRequest) {
-  if (!isBeta()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const session = await authSession(req.headers);
   if (!session) return NextResponse.json({ error: "auth_required" }, { status: 401 });
   const { uid } = session;

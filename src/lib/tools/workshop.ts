@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import type { Sandbox } from "@vercel/sandbox";
 import type { ProducedFile, ProducedImage, Tool, ToolContext } from "@/lib/agent/types";
+import { isBeta } from "@/lib/edition";
 import { isUploadId } from "@/lib/uploadId";
 import { storeMedia } from "@/lib/server/media";
 import { safeFetch } from "@/lib/server/safeUrl";
@@ -34,6 +35,11 @@ export const inWork = (v: unknown): string | null => {
 
 export type Shared = { closing?: boolean; uid: string; chat: string; files: Map<string, string>; later: (work: () => Promise<unknown>) => void };
 
+const TOO_OFTEN = "The workshop was used very often today. Say so plainly, finish with what you have, and tell the user it opens again later.";
+/** One design takes two to five calls. The machines' time is shared by everyone. */
+export const mayWork = async (uid: string): Promise<boolean> =>
+  isBeta() ? (await sharedLimit("workshop", uid, 120, 3_600_000)).ok : (await sharedLimit("workshop", uid, 40, 3_600_000)).ok && (await sharedLimit("workshop-day", uid, 90, 86_400_000)).ok;
+
 export function workshopTool(o: Shared): Tool {
   return {
     name: "workshop",
@@ -57,7 +63,7 @@ export function workshopTool(o: Shared): Tool {
     maxResultChars: 12_000,
     preview: (a) => (Array.isArray(a.give) && a.give.length ? a.give.map(String).join(", ").slice(0, 80) : /\bdesign (\w+)/.exec(str(a.run, 4_000))?.[0] ?? undefined),
     async run(args, ctx) {
-      if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) throw new Error("The workshop was used very often in the last hour. Finish with what you have.");
+      if (!(await mayWork(o.uid))) throw new Error(TOO_OFTEN);
       const { box, fresh } = await openWorkshop(o.uid, o.chat, o.later, ctx.signal);
       const said: string[] = [];
       if (fresh) said.push("(A clean workshop: files from earlier have to be brought in again.)");
@@ -167,7 +173,7 @@ export function closeAfter(o: Shared, box: Sandbox) {
 }
 
 export async function start(o: Shared, ctx: ToolContext) {
-  if (!(await sharedLimit("workshop", o.uid, 120, 3_600_000)).ok) throw new Error("The workshop was used very often in the last hour. Finish with what you have.");
+  if (!(await mayWork(o.uid))) throw new Error(TOO_OFTEN);
   return openWorkshop(o.uid, o.chat, o.later, ctx.signal);
 }
 

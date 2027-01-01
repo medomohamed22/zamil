@@ -15,7 +15,6 @@
  * runaway model cannot produce a multi-megabyte file in a serverless call.
  */
 
-import { isBeta } from "@/lib/edition";
 import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
@@ -1163,7 +1162,7 @@ export async function createPptx(args: Record<string, unknown>, opts: DocOptions
     // With a picture or chart, text takes one half and the visual the other.
     const half = (W - 2 * PAD - 0.4) / 2;
     // A few short points beside a photo: larger letters, and the photo gets the larger part.
-    const airy = isBeta() && Boolean(pic) && !spec.chart && (text?.length ?? 0) + bullets.join("").length < 420;
+    const airy = Boolean(pic) && !spec.chart && (text?.length ?? 0) + bullets.join("").length < 420;
     const photoW = airy ? W - 2 * PAD - 0.4 - half * 0.9 : half;
     const textBox = airy ? { x: rtl ? W - PAD - half * 0.9 : PAD, w: half * 0.9 } : hasVisual ? { x: rtl ? W - PAD - half : PAD, w: half } : { x: PAD, w: W - 2 * PAD };
     const visualBox = { x: rtl ? PAD : W - PAD - photoW, y: top, w: photoW, h: bodyH };

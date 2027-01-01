@@ -15,6 +15,7 @@ import { Composer, type ComposerHandle } from "~/chat/Composer";
 import { MessageRow } from "~/chat/MessageRow";
 import { StartScreen } from "~/chat/StartScreen";
 import { Welcome } from "~/chat/Welcome";
+import { ChatMemory } from "~/chat/ChatMemory";
 import { UsageRing } from "~/chat/UsageRing";
 import { kv } from "~/lib/kv";
 import { track } from "~/lib/track";
@@ -188,6 +189,7 @@ export function ChatScreen() {
           </Txt>
         )}
       </View>
+      {chat && messages.length > 0 ? <ChatMemory chat={chat} /> : null}
       <UsageRing />
       <IconButton name="compose" label={t("newChat")} onPress={() => useChats.getState().setActive(null)} disabled={!chat} />
     </View>

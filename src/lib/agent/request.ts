@@ -2,7 +2,6 @@
  * Validate and normalize the chat request body (untrusted client input).
  */
 
-import { isBeta } from "@/lib/edition";
 import { wrongLayout } from "./layout";
 import { meansAi } from "./words";
 import { isStoredMediaUrl } from "@/lib/server/media";
@@ -13,7 +12,7 @@ import { MEMORY_KINDS, type ChatTurn, type MemoryItem, type MemoryKind, type Mes
 export const MAX_IMAGE_DATA_URL_CHARS = 8_000_000;
 export const MAX_IMAGES_PER_MESSAGE = 5;
 export const MAX_TEXT_CHARS = 100_000;
-export const MAX_MESSAGES = isBeta() ? 300 : 60;
+export const MAX_MESSAGES = 300;
 
 const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,/;
 
@@ -82,14 +81,14 @@ export function nonEmptyString(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 }
 
-export const MAX_IMAGE_REFS = isBeta() ? 24 : 4;
+export const MAX_IMAGE_REFS = 24;
 const IMAGE_ID = /^img_[a-z0-9]{6,24}$/;
 
 /** Generated images the client sends back so the agent can edit them. */
 /** Files made earlier in this chat: only copies in our own storage. */
 export function parseFileRefs(raw: unknown): Map<string, string> {
   const refs = new Map<string, string>();
-  for (const r of Array.isArray(raw) ? raw.slice(isBeta() ? -40 : -12) : []) {
+  for (const r of Array.isArray(raw) ? raw.slice(-40) : []) {
     const { id, url } = (r ?? {}) as { id?: unknown; url?: unknown };
     if (typeof id === "string" && /^file_[a-z0-9]{6,40}$/.test(id) && typeof url === "string" && url.length < 2000 && isStoredMediaUrl(url)) refs.set(id, url);
   }
@@ -181,7 +180,7 @@ export function parseMemories(raw: unknown): MemoryItem[] {
 export function parseSummary(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const t = raw.trim();
-  return t ? t.slice(0, isBeta() ? 16_000 : 4_000) : null;
+  return t ? t.slice(0, 16_000) : null;
 }
 
 /** Tool hints the "+" menu can attach to a message. */
@@ -253,7 +252,7 @@ export function noteLayout(turns: ChatTurn[]): ChatTurn[] {
   if (last?.role !== "user") return turns;
   const text = typeof last.content === "string" ? last.content : last.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
   const meant = wrongLayout(text);
-  const ai = isBeta() && meansAi(text);
+  const ai = meansAi(text);
   if (!meant && !ai) return turns;
   const note = ai ? "\n\n[\"Ai\" here means: made with artificial intelligence (generate the picture). It is not the .ai file format.]" : `\n\n[Part of this was typed with the wrong keyboard layout. In Arabic it reads: "${meant}". Take that as what the user said, exactly (بس = only); don't mention it unless it stays unclear.]`;
   return [...turns.slice(0, -1), { ...last, content: typeof last.content === "string" ? last.content + note : [...last.content, { type: "text", text: note.trim() }] }];

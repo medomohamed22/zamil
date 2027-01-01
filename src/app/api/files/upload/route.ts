@@ -1,6 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { SpendMeter } from "@/lib/ai/spend";
-import { isBeta } from "@/lib/edition";
 import { isDesignFile } from "@/lib/designFile";
 import { kindOf } from "@/lib/extract";
 import { authSession } from "@/lib/server/pi";
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
   // Files Studio made on the device, only passing through to be downloaded.
   const made = b.made === true && /^(video\/(mp4|webm)|image\/(gif|png|jpeg)|audio\/(mpeg|wav))$/.test(mime);
   // The photo itself, next to the small copy the model looks at: changes are made on this one.
-  const photo = isBeta() && b.photo === true && /^image\/(jpeg|png|webp)$/.test(mime);
+  const photo = b.photo === true && /^image\/(jpeg|png|webp)$/.test(mime);
   if (!made && !photo && !kindOf(name, mime) && !isDesignFile(name)) return NextResponse.json({ error: "unsupported" }, { status: 415 });
   if (!(await sharedLimit("upload", session.uid, 40, 3_600_000)).ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   try {

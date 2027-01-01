@@ -6,7 +6,6 @@
  * expires by itself.
  */
 import { assertRealFile } from "@/lib/extract/safe";
-import { isBeta } from "@/lib/edition";
 import { designNote, isDesignFile } from "@/lib/designFile";
 import { randomBytes } from "node:crypto";
 import { relevantExcerpt } from "@/lib/client/docSearch";
@@ -18,7 +17,7 @@ import { extractFile, kindOf } from "@/lib/extract";
 import { piDb } from "./pi";
 import { looksScanned, readAllowance, readScannedPdf } from "./readPages";
 
-export const MAX_UPLOAD_BYTES = (isBeta() ? 48 : 40) * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 48 * 1024 * 1024;
 /** Longer PDFs are read as text (the matching parts), so one question can't cost a whole book. */
 const SEE_PAGES = 30;
 /** Pages of a scan that are copied out as text. */

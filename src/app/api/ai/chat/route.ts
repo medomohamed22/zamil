@@ -87,11 +87,20 @@ function sse(run: (send: (e: AgentEvent) => void) => Promise<void>): Response {
           open = false;
         }
       };
+      // A long tool sends nothing for a while: these empty lines keep phones and proxies from hanging up.
+      const beat = setInterval(() => {
+        try {
+          if (open) controller.enqueue(encoder.encode(": \n\n"));
+        } catch {
+          open = false;
+        }
+      }, 20_000);
       try {
         await run(send);
       } catch (err) {
         send({ type: "error", ...errorInfo(err) });
       } finally {
+        clearInterval(beat);
         if (open) {
           try {
             controller.close();
@@ -232,7 +241,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "budget_reached", tier: msgQuota.tier }, { status: 429 });
   }
   // An action on a connected site that the person just approved: its answer goes to the model with this message.
-  if (beta && body.approved) {
+  if (body.approved && client === "web") {
     const result = await approvedResult(session.uid, body.approved);
     const last = allTurns[allTurns.length - 1];
     if (result) {
@@ -270,14 +279,14 @@ export async function POST(req: NextRequest) {
   const withFiles = allTurns.map((t) => opened.find(([was]) => was === t)?.[1] ?? t);
   const turnsIn = trial ? trimTrialTurns(withFiles) : withFiles;
   const originals = new Map<string, string>();
-  const labeled = applyRewrite(applyToolHint((beta ? noteLayout : (t: ChatTurn[]) => t)(labelUploads(turnsIn, imageRefs, originals)), toolHint), rewrite, previousAnswer);
+  const labeled = applyRewrite(applyToolHint(noteLayout(labelUploads(turnsIn, imageRefs, originals)), toolHint), rewrite, previousAnswer);
   const prevSummary = parseSummary(body.summary);
   // When the history no longer fits, cut down to ~60% so the summary (and the
   // cache miss it causes) happens once every several turns, not on every turn.
-  // The test edition has a larger window, and on request it is tidied earlier.
-  const room = beta && !trial ? (body.compact === true ? KEEP : WINDOW) : HISTORY_BUDGET;
+  // On request it is tidied earlier.
+  const room = !trial ? (body.compact === true ? KEEP : WINDOW) : HISTORY_BUDGET;
   let kept = fitToBudget(labeled, { budget: room });
-  if (kept.length < labeled.length) kept = fitToBudget(labeled, { budget: beta && !trial ? (body.compact === true ? 8_000 : KEEP) : Math.round(HISTORY_BUDGET * 0.6) });
+  if (kept.length < labeled.length) kept = fitToBudget(labeled, { budget: !trial ? (body.compact === true ? 8_000 : KEEP) : Math.round(HISTORY_BUDGET * 0.6) });
   const dropped = labeled.slice(0, labeled.length - kept.length);
   const started = Date.now();
   const chatKey = nonEmptyString(body.chatId)?.slice(0, 80) ?? `${clientId}:${webSearch ? "s" : "n"}${memoryOn ? "m" : ""}`;
@@ -293,7 +302,8 @@ export async function POST(req: NextRequest) {
     off: cfg.off,
     room: beta?.room,
     siteSeen,
-    madeFiles: beta ? parseFileRefs(body.fileRefs) : undefined,
+    madeFiles: trial ? undefined : parseFileRefs(body.fileRefs),
+    client,
     memoryOn,
     message: labeled[labeled.length - 1],
     typed: typedText(lastText),
@@ -325,16 +335,16 @@ export async function POST(req: NextRequest) {
     const lastDropped = dropped[dropped.length - 1];
     if (dropped.length > 0 && lastDropped?.id) {
       const step = { id: "compact", name: "compact_memory" };
-      if (beta) emit({ type: "tool", step: { ...step, status: "running" } });
+      if (!trial) emit({ type: "tool", step: { ...step, status: "running" } });
       try {
-        summary = await (beta ? workingMemory : summarizeTurns)(auth, beta ? model : driverModel(onClaude), prevSummary, dropped, runSignal, meter.add);
+        summary = await (trial ? summarizeTurns : workingMemory)(auth, beta ? model : driverModel(onClaude), prevSummary, dropped, runSignal, meter.add);
         newSummary = { text: summary, upToId: lastDropped.id };
       } catch {
         // Keep going without a new summary: the older messages are still in the chat and are taken in next time.
       }
-      if (beta) emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
+      if (!trial) emit({ type: "tool", step: { ...step, status: "done", summary: "" } });
     }
-    const turns = [...projectTurns(project), ...(summary ? (beta ? memoryTurns : summaryTurns)(summary) : []), ...kept];
+    const turns = [...projectTurns(project), ...(summary ? (trial ? summaryTurns : memoryTurns)(summary) : []), ...kept];
     const system = systemPromptParts(tools, loadSkills(), new Date(), memories, validTz(body.tz));
     // Close to the question, where the small model follows it best.
     if (isArabicText(typedText(lastText))) system.volatile += ARABIC_NOTE;
@@ -387,7 +397,7 @@ export async function POST(req: NextRequest) {
       memories,
       projectId: project?.id,
       // A longer memory is read again at every step (mostly from the cache); the dollar limit still holds.
-      ...(beta && !trial ? { maxTurnTokens: 900_000 } : {}),
+      ...(!trial ? { maxTurnTokens: 900_000 } : {}),
       ...(trial ? { maxReplyTokens: FREE_TRIAL.replyTokens, maxSteps: 4, noEscalate: true } : {}),
       toolGroups,
       preloadGroups: [
@@ -399,7 +409,7 @@ export async function POST(req: NextRequest) {
           // Groups this chat already used stay loaded, so the tool list (cached prefix) doesn't change.
           ...stickyGroups(body.toolGroups),
           ...(appsReady ? ["apps"] : []),
-          ...(siteSeen ? ["sites", "workshop"] : beta && Array.isArray(body.fileRefs) && body.fileRefs.length ? ["workshop"] : []),
+          ...(siteSeen ? ["sites", "workshop"] : !trial && Array.isArray(body.fileRefs) && body.fileRefs.length ? ["workshop"] : []),
           // A file made earlier in this chat can be edited: keep the file tools ready.
           ...(kept.some((t) => t.role === "assistant" && typeof t.content === "string" && t.content.includes("file spec (to change it")) ? ["files"] : []),
         ]),
@@ -480,7 +490,7 @@ export async function POST(req: NextRequest) {
     // The Android app up to 1.5.0 has no draft card: there the draft is part of the text.
     if (reply.draft && body.client === "android" && !(Array.isArray(body.caps) && body.caps.includes("draft"))) reply.text = `${[reply.draft.subject && `**${reply.draft.subject}**`, reply.draft.body, "---", reply.text].filter(Boolean).join("\n\n")}`;
     if (newSummary) reply.summary = newSummary;
-    if (beta && !trial) reply.context = { used: kept.reduce((n, t) => n + estimateContentTokens(t.content), 0) + estimateTextTokens(summary ?? "") + estimateTextTokens(reply.text), limit: WINDOW };
+    if (!trial) reply.context = { used: kept.reduce((n, t) => n + estimateContentTokens(t.content), 0) + estimateTextTokens(summary ?? "") + estimateTextTokens(reply.text), limit: WINDOW };
     const learn = learnFrom({
       tools: result.toolsUsed,
       toolErrors: result.toolErrors,

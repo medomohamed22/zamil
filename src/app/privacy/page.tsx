@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title={{ ar: "سياسة الخصوصية", en: "Privacy Policy" }}
-      updated="December 29, 2026"
+      updated="January 1, 2027"
       en={[
         { title: "Who we are", body: [
             "Zamil is an AI assistant app built for Pi Network. You open it in the Pi Browser (or at zamil-two.vercel.app), sign in with your Pi account and pay for passes in Pi. This page explains what data we handle and why.",
@@ -28,7 +28,9 @@ export default function PrivacyPage() {
           body: [
             "Your chats, memories and projects, so you can use them on any device. You can delete them in Settings at any time.",
             "Memory: Zamil may save short facts you share that help later — your name, work, language and the style you like — by itself or when you ask. It never saves passwords, card or ID numbers, exact addresses, or health, religious, political or sexual details. See and delete them in Settings → Memory, or turn memory off. When something changes, its earlier value is kept as history with the memory. Once a week Zamil joins duplicates and removes what no longer matters (never what you asked it to remember), and you can undo it. Temporary chats are never remembered.",
-            "Images and files Zamil creates are stored for 30 days, then deleted automatically.",
+            "Images and files Zamil creates are stored for 30 days at most, then deleted automatically.",
+            "Your brand: when Zamil makes a logo for you, it keeps the logo, its colours and the contact details you gave for it, to use them in your next designs. Ask Zamil to delete it at any time.",
+            "Photos and design files you ask Zamil to change: the original is kept for about a day in our private storage. The work is done on a separate computer of our hosting provider that has no internet access, is used for your chat only and is erased within minutes.",
             "Share links: when you tap Share, a read-only copy of that chat is kept for 30 days; anyone with the link can view it.",
             "Your plan and payments: the Pi payment ID, the amount in Pi, the transaction ID and the date. Payments are made in Pi through the Pi Wallet; we never handle card or bank details.",
             "Safety: we count refused attempts (for example a false sign-in) with a fingerprint of the visitor's internet address, never the address itself, for 30 days.",
@@ -42,7 +44,7 @@ export default function PrivacyPage() {
             "Video and sound files you attach stay on your device: Zamil Studio cuts and exports them there. Only their length, size and a small sheet of frames go to the AI provider so it can understand your request. In Pi Browser, a video you save passes through our private storage for about a day, because that browser downloads only from the web.",
             "Usage counts (how many messages, images, app actions and so on you used each day) to apply daily limits, kept for 35 days. What your usage costs us per day (amounts only, no content) is kept for 120 days, to apply fair use.",
             "Service metrics without content (model, token counts, tools used, duration) to keep costs and quality in check, deleted after 90 days.",
-            "If you dislike a reply, you can tell us why. Your message and that reply are attached only if you tick the box; emails, long numbers and link details are removed automatically first, the Zamil team reads them to fix the mistake (with the AI provider's help), and they are deleted after 90 days. When a reply fails we keep only the kind of failure and the tools used.",
+            "If you dislike a reply, you can tell us why. Your message and that reply are attached only if you tick the box; emails, long numbers and link details are removed automatically first, the Zamil team reads them to fix the mistake (with the AI provider's help), and they are deleted after 90 days. From them an automatic report says what went wrong and may suggest a general rule without any personal details; a rule is used only after the owner of Zamil approves it. When a reply fails we keep only the kind of failure and the tools used.",
             "Anonymous visit statistics (Vercel Web Analytics): pages, country and device type, without cookies.",
           ],
         },
@@ -53,13 +55,14 @@ export default function PrivacyPage() {
             "If you connect an app (for example Gmail, Outlook, Google Calendar, Google Tasks, Todoist, Google Drive, Sheets, Docs, Notion, GitHub, Slack, YouTube, LinkedIn or Zoom) in Settings → Apps, you sign in with that service through Composio, which keeps the access securely; Zamil never sees your passwords or tokens.",
             "Zamil uses a connected app only when you ask in a chat. Anything that sends, creates, changes or deletes something waits for you to tap Approve on a card. What it reads (for example email subjects) is used to answer you and appears in that chat; we don't keep a separate copy.",
             "Disconnect any app in Settings → Apps at any time; you can also remove the access from your Google or other account settings.",
+            "Other sites you connect with their own address (MCP), also optional: you sign in on their page, and that sign-in is kept encrypted here until you disconnect. What you ask Zamil to do there, and the pictures you ask it to use, are sent to that site and handled under its own rules.",
           ],
         },
         {
           title: "Who processes your data",
           body: [
             "Pi Network (sign-in, payments, notifications); Anthropic (Claude) and Meta (Muse) — the AI models that answer your messages and search the web; Meta also makes and edits images; Composio (connected apps, only if you connect one); Supabase and Vercel (hosting and storage).",
-            "Public-information services, called without your personal data: Open-Meteo (weather), ExchangeRate-API (currencies), Wikipedia, Google News, Aladhan (prayer times), OpenStreetMap services (places and distances: the area or point you search) and OKX (the live Pi price used to price passes).",
+            "Public-information services, called without your personal data: Open-Meteo (weather), ExchangeRate-API (currencies), Wikipedia, Wikimedia Commons and Openverse (free photos and logos: only the words searched for), Google News, Aladhan (prayer times), OpenStreetMap services (places and distances: the area or point you search) and OKX (the live Pi price used to price passes).",
             "We don't sell your data or use it for advertising.",
           ],
         },
@@ -84,7 +87,9 @@ export default function PrivacyPage() {
           body: [
             "محادثاتك وذاكرتك ومشاريعك، لتستخدمها من أي جهاز، ويمكنك حذفها من الإعدادات في أي وقت.",
             "الذاكرة: قد يحفظ زميل معلومات قصيرة تفيد لاحقًا — اسمك وعملك ولغتك والأسلوب الذي تحبه — من تلقاء نفسه أو عندما تطلب. لا يحفظ أبدًا كلمات السر أو أرقام البطاقات والهوية أو العناوين الدقيقة أو التفاصيل الصحية أو الدينية أو السياسية أو الجنسية. يمكنك رؤيتها وحذفها من الإعدادات ← الذاكرة أو إيقاف الذاكرة. عندما تتغيّر معلومة تُحفظ قيمتها السابقة معها كتاريخ. ومرة كل أسبوع يدمج زميل المكرر ويحذف ما لم يعد مهمًا (ولا يحذف أبدًا ما طلبت تذكّره)، ويمكنك التراجع. المحادثات المؤقتة لا تُحفظ أبدًا.",
-            "الصور والملفات التي يصنعها زميل تُحفظ لمدة 30 يومًا ثم تُحذف تلقائيًا.",
+            "الصور والملفات التي يصنعها زميل تُحفظ لمدة 30 يومًا كحد أقصى ثم تُحذف تلقائيًا.",
+            "هويتك: عندما يصنع زميل شعارًا لك يحتفظ بالشعار وألوانه وبيانات التواصل التي أعطيتها له، ليستخدمها في تصميماتك التالية. اطلب من زميل حذفها في أي وقت.",
+            "الصور وملفات التصميم التي تطلب تعديلها: يُحفظ الأصل نحو يوم في مساحتنا الخاصة. ويتم العمل على جهاز منفصل لدى مزود الاستضافة لا يتصل بالإنترنت، ويُستخدم لمحادثتك وحدها، ويُمسح خلال دقائق.",
             "روابط المشاركة: عند الضغط على «مشاركة» نحفظ نسخة للقراءة فقط لمدة 30 يومًا، ويراها أي شخص معه الرابط.",
             "باقتك ومدفوعاتك: معرّف الدفعة في Pi والمبلغ بعملة Pi ومعرّف المعاملة والتاريخ. الدفع يتم بعملة Pi عبر محفظة Pi، ولا نتعامل مع بطاقات أو حسابات بنكية.",
             "الأمان: نعدّ المحاولات المرفوضة (مثل دخول مزوّر) مع بصمة لعنوان الزائر على الإنترنت، وليس العنوان نفسه، لمدة 30 يومًا.",
@@ -98,7 +103,7 @@ export default function PrivacyPage() {
             "ملفات الفيديو والصوت التي ترفقها تبقى على جهازك، ويقصّها استوديو زميل ويصدّرها هناك. يصل إلى مزود الذكاء الاصطناعي طولها ومقاسها ولقطات صغيرة منها فقط ليفهم طلبك. وفي متصفح Pi يمر الفيديو الذي تحفظه بمساحتنا الخاصة نحو يوم، لأنه لا ينزّل إلا من الإنترنت.",
             "عدادات الاستخدام اليومي (الرسائل والصور وعمليات التطبيقات…) لتطبيق الحدود، وتُحفظ 35 يومًا. وتكلفة استخدامك اليومية علينا (أرقام فقط بلا محتوى) تُحفظ 120 يومًا لتطبيق الاستخدام العادل.",
             "بيانات تشغيل بدون محتوى (النموذج وعدد التوكنز والأدوات والمدة)، وتُحذف بعد 90 يومًا.",
-            "إذا لم يعجبك رد يمكنك أن تخبرنا بالسبب. لا تُرفق رسالتك وهذا الرد إلا إذا وضعت علامة بنفسك؛ تُحذف منها تلقائيًا الإيميلات والأرقام الطويلة وتفاصيل الروابط أولًا، ويقرؤها فريق زميل لإصلاح الخطأ (بمساعدة مزود الذكاء الاصطناعي)، ثم تُحذف بعد 90 يومًا. وعند فشل رد نحتفظ بنوع الفشل والأدوات المستخدمة فقط.",
+            "إذا لم يعجبك رد يمكنك أن تخبرنا بالسبب. لا تُرفق رسالتك وهذا الرد إلا إذا وضعت علامة بنفسك؛ تُحذف منها تلقائيًا الإيميلات والأرقام الطويلة وتفاصيل الروابط أولًا، ويقرؤها فريق زميل لإصلاح الخطأ (بمساعدة مزود الذكاء الاصطناعي)، ثم تُحذف بعد 90 يومًا. ويُستخرج منها تقرير آلي يوضح سبب الخطأ، وقد يقترح قاعدة عامة بلا أي تفاصيل شخصية، ولا تُستخدم القاعدة إلا بعد موافقة صاحب زميل. وعند فشل رد نحتفظ بنوع الفشل والأدوات المستخدمة فقط.",
             "إحصاءات زيارات مجهولة الهوية (Vercel Web Analytics) دون ملفات تعريف ارتباط.",
           ],
         },
@@ -109,13 +114,14 @@ export default function PrivacyPage() {
             "إذا وصّلت تطبيقًا (مثل Gmail أو Outlook أو تقويم جوجل أو مهام جوجل أو Todoist أو Google Drive أو Sheets أو Docs أو Notion أو GitHub أو Slack أو يوتيوب أو LinkedIn أو Zoom) من الإعدادات ← التطبيقات، فإنك تسجّل الدخول في هذه الخدمة عبر Composio التي تحتفظ بصلاحية الوصول بأمان، ولا يرى زميل كلمات سرك أو مفاتيح الوصول.",
             "يستخدم زميل التطبيق المتصل فقط عندما تطلب ذلك في المحادثة. أي عملية ترسل أو تنشئ أو تغيّر أو تحذف شيئًا تنتظر ضغطك على «موافقة» في بطاقة. ما يقرؤه (مثل عناوين الإيميلات) يُستخدم للرد عليك ويظهر في تلك المحادثة، ولا نحتفظ بنسخة منفصلة.",
             "افصل أي تطبيق من الإعدادات ← التطبيقات في أي وقت، ويمكنك أيضًا إلغاء الصلاحية من إعدادات حسابك في جوجل أو غيره.",
+            "المواقع الأخرى التي تربطها بعنوانها (MCP)، وهي اختيارية أيضًا: تسجّل الدخول في صفحتها، ويُحفظ الدخول هنا مشفّرًا حتى تفصلها. ما تطلب من زميل تنفيذه هناك، والصور التي تطلب استخدامها، تُرسل إلى ذلك الموقع وتخضع لقواعده.",
           ],
         },
         {
           title: "من يعالج بياناتك",
           body: [
             "شبكة Pi (الدخول والدفع والإشعارات)، وAnthropic ‏(Claude) وMeta ‏(Muse) — نماذج الذكاء الاصطناعي التي ترد على رسائلك وتبحث في الويب، وMeta تصنع الصور وتعدّلها أيضًا، وComposio (التطبيقات المتصلة، فقط إذا وصّلت تطبيقًا)، وSupabase وVercel (الاستضافة والتخزين).",
-            "خدمات معلومات عامة دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وأخبار جوجل، وAladhan لمواقيت الصلاة، وخدمات OpenStreetMap للأماكن والمسافات (المنطقة أو النقطة التي تبحث حولها)، وOKX لسعر Pi الحالي المستخدم في تسعير الباقات.",
+            "خدمات معلومات عامة دون بياناتك الشخصية: Open-Meteo للطقس، وExchangeRate-API للعملات، وويكيبيديا، وWikimedia Commons وOpenverse (صور وشعارات مجانية: تصلها كلمات البحث فقط)، وأخبار جوجل، وAladhan لمواقيت الصلاة، وخدمات OpenStreetMap للأماكن والمسافات (المنطقة أو النقطة التي تبحث حولها)، وOKX لسعر Pi الحالي المستخدم في تسعير الباقات.",
             "لا نبيع بياناتك ولا نستخدمها للإعلانات.",
           ],
         },

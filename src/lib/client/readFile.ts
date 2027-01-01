@@ -1,10 +1,9 @@
 "use client";
 
 /** Files go to the server as they are; nothing is read or converted on the device. */
-import { isBeta } from "@/lib/edition";
 import { piAuthHeader } from "./pi";
 
-export const MAX_FILE_BYTES = (isBeta() ? 48 : 40) * 1024 * 1024;
+export const MAX_FILE_BYTES = 48 * 1024 * 1024;
 export type ReadErrorCode = "too_large" | "unsupported" | "unreadable" | "limit";
 export class ReadError extends Error {
   constructor(readonly code: ReadErrorCode) {

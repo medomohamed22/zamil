@@ -203,14 +203,14 @@ export function betaDb<T = unknown>(action: string, args: Record<string, unknown
   return rpc<T>("zamil_beta_call", action, args, signal);
 }
 
-/** Test edition: other sites a person connected (see lib/server/sites). */
+/** Other sites a person connected (see lib/server/sites). */
 export function siteDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  return rpc<T>("zamil_beta_sites", action, args, signal, "a");
+  return rpc<T>(isBeta() ? "zamil_beta_sites" : "zamil_sites_call", action, args, signal, "a");
 }
 
-/** Test edition: saved brands and lessons from disliked replies. */
+/** Saved brands and lessons from disliked replies. */
 export function extraDb<T = unknown>(action: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  return rpc<T>("zamil_beta_extra", action, args, signal, "a");
+  return rpc<T>(isBeta() ? "zamil_beta_extra" : "zamil_extra_call", action, args, signal, "a");
 }
 
 async function rpc<T>(fn: string, action: string, args: Record<string, unknown>, signal?: AbortSignal, argsName = "p_args"): Promise<T> {

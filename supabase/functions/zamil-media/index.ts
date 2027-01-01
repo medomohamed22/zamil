@@ -16,10 +16,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BUCKET = "zamil-media";
 const TTL_SECONDS = 30 * 24 * 60 * 60;
-// Free plan has 1 GB of file storage: keep this app under ~800 MB by
+// Free plan has 1 GB of file storage: the test edition has its own 350 MB. Keep this one under 450 MB by
 // evicting the oldest files first.
-const QUOTA_BYTES = 800 * 1024 * 1024;
-const MAX_BYTES = 10 * 1024 * 1024;
+const QUOTA_BYTES = 450 * 1024 * 1024;
+// Photoshop files are large.
+const MAX_BYTES = 49 * 1024 * 1024;
 const MIME_EXT: Record<string, string> = {
   "image/webp": "webp",
   "image/png": "png",
@@ -32,6 +33,10 @@ const MIME_EXT: Record<string, string> = {
   "text/csv": "csv",
   "text/plain": "txt",
   "text/markdown": "md",
+  // From the workshop. Always a download, never shown as a page.
+  "image/svg+xml": "svg",
+  "application/zip": "zip",
+  "application/octet-stream": "bin",
 };
 const IMAGE_MIMES = new Set(["image/webp", "image/png", "image/jpeg"]);
 

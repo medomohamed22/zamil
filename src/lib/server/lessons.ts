@@ -62,5 +62,5 @@ export async function learnFromDislike(qualityId: string, d: Dislike): Promise<v
   }
 }
 
-export const activeLessons = () => extraDb<string[]>("lesson_active", {}).catch(() => [] as string[]);
+export const activeLessons = () => extraDb<string[] | null>("lesson_active", {}).then((l) => l ?? [], () => [] as string[]);
 export const lessonsNote = (l: string[]): string => (l.length ? `\n\n# Learned from real mistakes\n${l.map((x) => `- ${x.replace(/\s+/g, " ")}`).join("\n")}` : "");

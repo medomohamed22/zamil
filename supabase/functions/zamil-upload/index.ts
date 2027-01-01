@@ -9,7 +9,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const BUCKET = "zamil-uploads";
 const KEEP_MS = 24 * 60 * 60 * 1000;
 /** Never more than this at once (the project's storage is shared). */
-const MAX_BYTES = 400 * 1024 * 1024;
+const MAX_BYTES = 150 * 1024 * 1024;
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

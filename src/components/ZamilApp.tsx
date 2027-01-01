@@ -1035,7 +1035,9 @@ export default function ZamilApp() {
             : {}),
           ...(memoryOn && !isTemp ? { memories: memoriesFor(memories, projectId) } : {}),
           stream: true,
-          ...(isBeta() ? { model: chosenModel(), ...takeApproved(approvedRef), fileRefs: fileRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []) } : {}),
+          ...(isBeta() ? { model: chosenModel() } : {}),
+          ...takeApproved(approvedRef),
+          fileRefs: fileRefsForApi(chats.find((c) => c.id === chatId)?.messages ?? []),
           runId,
           steer: true,
           ...(assistantId ? { assistantId } : {}),
@@ -1709,8 +1711,11 @@ export default function ZamilApp() {
               Zamil
             </span>
           )}
+          {account && view === "chat" && activeChat && activeChat.messages.length > 0 && (
+            <ChatMemory key={activeChat.id} lang={lang} chat={activeChat} onTidy={(on) => setChats((prev) => prev.map((c) => (c.id === activeChat.id ? { ...c, compactNext: on || undefined } : c)))} />
+          )}
           {account && view === "chat" && (
-            isBeta() ? <BetaBar lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpen={() => go("settings")} memory={activeChat && activeChat.messages.length > 0 ? <ChatMemory key={activeChat.id} lang={lang} chat={activeChat} onTidy={(on) => setChats((prev) => prev.map((c) => (c.id === activeChat.id ? { ...c, compactNext: on || undefined } : c)))} /> : null} /> : <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
+            isBeta() ? <BetaBar lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpen={() => go("settings")} /> : <UsageRing lang={lang} authHeader={authHeader} refreshKey={usageTick} onOpenPlans={() => go("settings")} />
           )}
           {view === "chat" && (!activeChat || activeChat.messages.length === 0) && (
             <button
@@ -1785,7 +1790,7 @@ export default function ZamilApp() {
               onFeedback={rateReply}
               onRegenerate={(id) => void regenerateMessage(id)}
               onEditMessage={editMessage}
-              onVersion={isBeta() ? backToVersion : undefined}
+              onVersion={backToVersion}
               needsKey={needsKey}
               userName={userName}
               onOpenSettings={() => go("settings")}
@@ -1872,7 +1877,7 @@ export default function ZamilApp() {
                       )}
                       {isBeta() ? <BetaCard lang={lang} login={account.name} authHeader={authHeader} /> : <PlansCard lang={lang} authHeader={authHeader} />}
                       <ConnectorsCard lang={lang} />
-                      {isBeta() && <SitesCard lang={lang} />}
+                      <SitesCard lang={lang} />
                     </>
                   ) : null
                 }

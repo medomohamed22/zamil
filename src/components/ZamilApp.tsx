@@ -1601,7 +1601,7 @@ export default function ZamilApp() {
     const at = Date.now();
     updateChatMessages(activeChatId, (msgs) => [
       ...msgs,
-      { id: uid(), role: "user", text: v.original ? (lang === "ar" ? "ارجع للصورة الأصلية، ونكمل منها." : "Back to the original photo; we go on from it.") : lang === "ar" ? `ارجع للنسخة ${n}، ونكمل منها.` : `Back to version ${n}; we go on from it.`, createdAt: at },
+      { id: uid(), role: "user", text: v.original ? (lang === "ar" ? "ارجع للصورة الأصلية، ونكمل منها." : "Back to the original photo; we go on from it.") : lang === "ar" ? `ارجع ${n ? `للنسخة ${n}` : "للنسخة الأولى"}، ونكمل منها.` : `Back to ${n ? `version ${n}` : "the first version"}; we go on from it.`, createdAt: at },
       { id: uid(), role: "agent", text: lang === "ar" ? "رجعنا إليها. قل لي ما التعديل التالي." : "We are back on it. Tell me the next change.", ...(v.original ? {} : { images: [v.img] }), createdAt: at + 1 },
     ]);
   }

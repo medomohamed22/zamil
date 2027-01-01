@@ -46,7 +46,7 @@ export default function Viewer() {
       updatedAt: at,
       messages: [
         ...c.messages,
-        { id: uid(), role: "user", text: now.original ? (lang === "ar" ? "ارجع للصورة الأصلية، ونكمل منها." : "Back to the original photo; we go on from it.") : lang === "ar" ? `ارجع للنسخة ${n}، ونكمل منها.` : `Back to version ${n}; we go on from it.`, createdAt: at },
+        { id: uid(), role: "user", text: now.original ? (lang === "ar" ? "ارجع للصورة الأصلية، ونكمل منها." : "Back to the original photo; we go on from it.") : lang === "ar" ? `ارجع ${n ? `للنسخة ${n}` : "للنسخة الأولى"}، ونكمل منها.` : `Back to ${n ? `version ${n}` : "the first version"}; we go on from it.`, createdAt: at },
         { id: uid(), role: "agent", text: lang === "ar" ? "رجعنا إليها. قل لي ما التعديل التالي." : "We are back on it. Tell me the next change.", ...(now.original ? {} : { images: [now.img] }), createdAt: at + 1 },
       ],
     }));

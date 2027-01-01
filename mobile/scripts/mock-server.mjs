@@ -94,9 +94,9 @@ http
       console.log("REFS", JSON.stringify({ files: q.fileRefs, images: q.imageRefs?.length, compact: q.compact, photos: (Array.isArray(last) ? last : []).filter((p) => p.type === "image_url").map((p) => p.original ?? "-") }));
       const { call, ...r } = reply(text);
       r.context = { used: 21_000, limit: 48_000 };
-      if (/رتب/.test(text)) r.summary = { text: "## Working on now\n- بوستر الافتتاح\n## Decisions and wishes\n- بنفسجي وذهبي", upToId: q.messages[0]?.id };
+      if (/رتب|tidy/.test(text)) r.summary = { text: "## Working on now\n- بوستر الافتتاح\n## Decisions and wishes\n- بنفسجي وذهبي", upToId: q.messages[0]?.id };
       res.writeHead(200, { "Content-Type": "text/event-stream" });
-      if (/صورة|صورتين/.test(text)) {
+      if (/صورة|صورتين|picture/.test(text)) {
         // ZAMIL_IMAGE_MS: how long the waiting square stays.
         const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
         const ids = /صورتين/.test(text) ? ["img_a", "img_b"] : ["img_a"];
@@ -106,7 +106,7 @@ http
         const url = `data:image/png;base64,${readFileSync(new URL("../assets/icon.png", import.meta.url)).toString("base64")}`;
         r.images = ids.map((id) => ({ id, url, prompt: "test", width: 1536, height: 1024 }));
         // "صورة نسخة": a changed version of the first picture.
-        if (/نسخة/.test(text)) r.images = [{ id: "img_v2", url: `data:image/png;base64,${readFileSync(new URL("../assets/adaptive-background.png", import.meta.url)).toString("base64")}`, prompt: "test", width: 1024, height: 1024, from: "img_a" }];
+        if (/نسخة|version/.test(text)) r.images = [{ id: "img_v2", url: `data:image/png;base64,${readFileSync(new URL("../assets/adaptive-background.png", import.meta.url)).toString("base64")}`, prompt: "test", width: 1024, height: 1024, from: "img_a" }];
         send({ type: "tool", step: { id: "t1", name: "generate_image", status: "done", detail: "A cat on the moon" } });
         for (const image of r.images) send({ type: "image", image });
       }

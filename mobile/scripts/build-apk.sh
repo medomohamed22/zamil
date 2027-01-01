@@ -19,6 +19,18 @@ export EXPO_NO_TELEMETRY=1
 # The web view asks for its own, very old build tools; the app's own are already there.
 sed -i '/classpath("org.jetbrains.kotlin:kotlin-gradle-plugin\|classpath("com.android.tools.build:gradle:/d' node_modules/react-native-webview/android/build.gradle
 
+# A share whose file is gone (or may not be read) must not close the app: it is only reported.
+python3 - <<'PY'
+p = "node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt"
+s = open(p).read()
+if "share failed" not in s:
+    for a, arg in (("            handleShareIntent(it)\n", "it"), ("                handleShareIntent(ExpoShareIntentSingleton.intent!!);\n", "ExpoShareIntentSingleton.intent!!")):
+        assert a in s, "expo-share-intent has changed: look at this patch again"
+        pad = a[: len(a) - len(a.lstrip())]
+        s = s.replace(a, f'{pad}try {{ handleShareIntent({arg}) }} catch (e: Exception) {{ Log.w("ZamilShare", "share failed", e); notifyError("share failed: " + e.message) }}\n', 1)
+    open(p, "w").write(s)
+PY
+
 # After a change in JavaScript only, ZAMIL_FAST=1 keeps the native project: about two minutes.
 if [[ -n "${ZAMIL_FAST:-}" && -d android ]]; then
   cd android && ./gradlew assembleRelease --no-daemon -q
